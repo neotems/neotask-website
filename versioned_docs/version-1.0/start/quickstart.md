@@ -1,0 +1,138 @@
+---
+title: "快速开始"
+description: "安装 NeoTask 1.2.1，提交第一个任务，并选择同步、异步或上下文管理器用法。"
+slug: /quickstart
+sidebar_label: "快速开始"
+sidebar_position: 1
+---
+
+NeoTask 1.x 提供两个入口：`TaskPool` 负责即时任务，`TaskScheduler` 负责任务的延时与周期调度。两者执行模型相同：你提供一个可调用对象，NeoTask 负责排队、并发执行、状态记录与结果回传。
+
+## 环境要求
+
+| 项目 | 要求 |
+| --- | --- |
+| Python | ≥ 3.8 |
+| 基础依赖 | `aiosqlite`、`croniter`、`colorama` |
+| Redis 后端 | `pip install "neotask[redis]"` |
+| 系统指标 | `pip install "neotask[monitor]"` |
+
+```bash
+pip install neotask
+```
+
+## 安装校验
+
+```bash
+python -c "import neotask; print(neotask.__version__)"
+# 1.2.1
+
+neotask --version
+# neotask 1.2.1
+```
+
+如果导入失败，先确认当前 Python 环境与安装位置一致。Redis 后端和系统指标是可选依赖，未安装时不影响内存模式运行。1.0.8 起安装包提供 `neotask` 命令行入口，支持版本查询与轻量基准；完整基准与 API 说明见 [性能基准](../reference/benchmarks.md)。
+
+1.1 起还提供断点续跑、业务失败上报、成本采集与父子任务关联；1.2 新增 `get_metrics()` 轻量监控快照与 `on_metrics()` 周期推送。需要这些能力时，从 [断点续跑](../reliability/checkpoint.md) 或 [监控与健康检查](../reliability/monitoring.md) 开始。
+
+## 轻量性能自测
+
+```bash
+# 内置 5 ms 执行器，200 个任务，10 并发
+neotask --benchmark
+
+# 用自己的执行器并输出 JSON
+neotask --benchmark --executor my_tasks:handle --tasks 2000 --json
+```
+
+基准入口默认关闭健康检查、指标与 Reporter，只测量提交、完成与端到端延迟。它适合验证环境与执行器，不替代完整压测。
+
+## 提交第一个任务
+
+执行器接收一个 `dict`，返回值会作为任务结果保存。返回值必须可 JSON 序列化。
+
+```python
+import asyncio
+from neotask import TaskPool
+
+async def handle(data):
+    await asyncio.sleep(0.1)
+    return {"value": data["value"] * 2}
+
+pool = TaskPool(executor=handle)
+task_id = pool.submit({"value": 21})
+result = pool.wait_for_result(task_id)
+print(result)  # {'value': 42}
+pool.shutdown()
+```
+
+`TaskPool` 首次提交时会自动启动，也可以显式调用 `pool.start()`。
+
+## 三种调用方式
+
+| 方式 | 适用场景 | 示例 |
+| --- | --- | --- |
+| 同步 API | 脚本、普通函数、需要立即拿结果 | `submit()` + `wait_for_result()` |
+| 异步 API | 已在事件循环中的服务 | `await submit_async()` + `await wait_for_result_async()` |
+| 上下文管理器 | 需要确保资源释放 | `with TaskPool(...) as pool:` |
+
+```python
+# 异步
+task_id = await pool.submit_async({"value": 1})
+result = await pool.wait_for_result_async(task_id, timeout=30)
+
+# 同步上下文管理器
+with TaskPool(executor=handle) as pool:
+    task_id = pool.submit({"value": 2})
+    print(pool.wait_for_result(task_id))
+
+# 异步上下文管理器
+async with TaskPool(executor=handle) as pool:
+    task_id = await pool.submit_async({"value": 3})
+    print(await pool.wait_for_result_async(task_id))
+```
+
+## 只提交，不等待
+
+后台任务通常不需要等待结果。提交后通过任务 ID 查询状态或结果：
+
+```python
+task_id = pool.submit({"value": 5})
+pool.get_status(task_id)   # pending / running / success / failed / cancelled
+pool.get_result(task_id)   # 包含 status、result、error、时间戳
+
+# 需要时可阻塞等待
+result = pool.wait_for_result(task_id, timeout=60)
+```
+
+## 批量提交
+
+```python
+task_ids = pool.submit_batch([{"value": i} for i in range(100)])
+results = pool.wait_all(task_ids, timeout=60)
+# {task_id: result}；失败任务的值形如 {"error": "..."}
+```
+
+## 常见错误
+
+| 现象 | 常见原因 | 处理 |
+| --- | --- | --- |
+| `ModuleNotFoundError: neotask` | 安装到了另一个 Python 或虚拟环境 | 确认 `python -m pip` 与运行解释器一致，重新安装 |
+| Redis 连接失败 | 未安装 `redis` 扩展或地址不可达 | 安装 `neotask[redis]`，检查 `redis_url` 与网络 |
+| 任务一直 `pending` | 池未启动、并发为 0 或 Worker 异常 | 显式调用 `pool.start()`，用 `get_stats()` 查看队列与 Worker 状态 |
+| `wait_for_result` 超时 | 任务仍在执行，或同步阻塞函数占住了事件循环 | 调大等待时间；阻塞代码改用 `ThreadExecutor` |
+| `database is locked` | 多个进程共用同一个 SQLite 文件 | 1.0.8 已串行化单进程内写入；跨进程仍建议单写入者，或改用 Redis |
+
+## 下一步
+
+- 调整并发、超时、存储与重试：[配置参考](./configuration.md)
+- 了解任务状态与事件：[任务生命周期](../concepts/task-lifecycle.md)
+- 长任务保存进度：[断点续跑](../reliability/checkpoint.md)
+- 采集 token、API 调用与耗时：[成本与耗时](../reliability/cost-tracking.md)
+- 部署多节点：[分布式部署](../concepts/distributed.md)
+
+:::note
+
+**关于执行器类型：**传入普通同步函数时，`TaskPool` 会自动包装为异步执行器；`TaskPoolConfig.executor_type` 不会改变这一行为。需要在线程或进程中执行，请显式传入 `ThreadExecutor` 或 `ProcessExecutor` 实例，参见 [架构概览](../concepts/architecture.md)。
+
+:::

@@ -1,0 +1,229 @@
+---
+title: "Benchmarks"
+description: "v1.2.1 measurements for submission, completion, prefetch, batching, and SQLite boundaries."
+slug: /benchmarks
+sidebar_label: "Benchmarks"
+sidebar_position: 2
+---
+
+The figures below were measured with the official NeoTask 1.2.1 benchmark scripts and stress suite. They are meant to show relative trends and the effect of configuration, not to serve as a performance promise. Numbers vary with CPU, Python version, storage backend and sidecar components, so re-measure with the same method on your own target environment.
+
+:::note
+
+**Version scope:** the data on this page was collected on 1.2.1 (2026-11-22), running on Python 3.13. 1.2.1 fixed prefetch empty-queue backoff, in-memory queue batch write/remove, blocking metric sampling and Redis batch reads, so the throughput and latency figures are not directly comparable with 1.0.x. After upgrading, re-measure in your target environment with `neotask --benchmark` or the repository benchmark scripts.
+
+:::
+
+
+
+| Metric | Result | Detail |
+| --- | --- | --- |
+| Prefetch throughput | 4,241 tasks/s | 2,000 noop tasks, concurrency 10, prefetch_size=20; after the v1.2.1 empty-queue backoff fix. |
+| Sparse latency | 1.1–2.2 ms | Prefetch off, one task after 1s idle, 8 samples; with prefetch on it is 12.2–26.2 ms. |
+| Queue batch push | 0.471 ms | Push 1,000 items into a 10,000-item in-memory queue; about 2.12M items/s. |
+| Batch remove | 0.668 ms | Remove 1,000 items from an 11,000-item queue; lazy tombstones replace heap rebuilds. |
+
+
+
+## Test environment
+
+
+
+| Item | Configuration |
+| --- | --- |
+| CPU | Intel Core i7, 4 cores / 8 threads |
+| Memory | 16 GB |
+| OS | Windows 10 19045, 64-bit |
+| Python | 3.13 |
+| Storage | memory (micro and prefetch suites); SQLite / Redis (historical storage comparison) |
+| Side components | metrics, health check, reporter, reclaimer, heartbeat, dead letter disabled per suite |
+
+
+
+The micro-benchmarks, the prefetch suite and the cross-storage comparison are three independent measurements taken with different methods; they cannot be merged or compared directly. All numbers come from a single developer machine, with sidecar components disabled per suite.
+
+## Measurement method {#method}
+
+| Metric | Definition |
+| --- | --- |
+| Completion throughput | 2,000 noop tasks at concurrency 10, from submission until all complete; one run with prefetch on and one with prefetch off |
+| Sparse task latency | Submit a single task after 1 idle second, 8 times in a row, recording end-to-end latency |
+| Queue micro-benchmark | Batch write, batch remove, peek and invariant validation on the in-memory priority queue |
+| Cross-storage end to end | One submission-to-completion run each on Memory / SQLite / Redis; scale and concurrency are given in the table |
+
+The prefetch core benchmark (throughput) and sparse latency (single-task response) measure opposite goals: prefetch trades batch dequeue for throughput, at the cost of the fixed latency introduced by the coalescing window. Confirm the method and configuration before comparing.
+
+:::warning
+
+**Two sides of prefetch:** under the same parameters, completion throughput with prefetch on is 4,241 tasks/s and 3,156 tasks/s with prefetch off; but the latency of a single task after idle rises from 1.1–2.2 ms to 12.2–26.2 ms. 1.2.1 fixed exponential backoff on empty queues, so sparse tasks no longer see worst-case 500 ms latency, but the 10 ms prefetch coalescing window still applies.
+
+:::
+
+## Scheduling and execution overhead
+
+
+
+| Operation | Scale | Config | Result | Note |
+| --- | --- | --- | --- | --- |
+| Batch push | 10,000 + 1,000 | memory | 0.471 ms | about 2.12M items/s |
+| Batch remove | 11,000 - 1,000 | memory | 0.668 ms | about 1.5M ops/s |
+| Pop all + validate | 10,000 | memory | no duplicates or leaks | invariants hold |
+| peek(5) | 10,000 | memory | 0.008 ms | heapq.nsmallest |
+| Regression | unit + integration | v1.2.1 | 538 / 87 passed | 12 / 1 skipped |
+
+
+
+Batch write and removal on the in-memory queue have moved from full heap rebuilds to incremental maintenance with lazy tombstones: writing 1,000 tasks at once into a 10,000-task queue takes about 0.471 ms (about 2.12M tasks/s), and batch removal of 1,000 tasks takes about 0.668 ms. The invariant test that pops everything and validates it confirms there are no duplicates and no tombstone leaks; `peek(5)` on a 10,000-task queue takes 0.008 ms. The complete 1.2.1 regression is 538 passed / 12 skipped unit tests and 87 passed / 1 skipped integration tests.
+
+## Prefetch and completion throughput
+
+2,000 noop tasks with 10 workers, comparing prefetch off against `prefetch_size=20`. Prefetch moves tasks from the shared queue to local queues in batches, raising throughput by about 34%, but single-task P50 rises from 1.20 ms to 11.24 ms.
+
+
+
+**Completion throughput**
+
+*Completion throughput · 2,000 noop tasks, 10 workers (linear scale)*
+
+| Configuration | Result |
+| --- | --- |
+| Prefetch off | █████████ 3,156/s |
+| Prefetch 20 | ████████████ 4,241/s |
+
+*Prefetch off 3,156 tasks/s; prefetch 20 gives 4,241 tasks/s on the same machine and parameters.*
+
+
+
+
+| Config | Completion | P50 | P95 |
+| --- | --- | --- | --- |
+| Prefetch off | 3,156/s | 1.20 ms | 3.07 ms |
+| Prefetch 20 | 4,241/s | 11.24 ms | 15.14 ms |
+
+
+
+The throughput bottleneck lies in lifecycle transitions, state persistence and event dispatch, not in the executor itself; simply adding workers cannot break through this ceiling. When task bodies have IO waits or run for longer, the batch gain from prefetch is more obvious; for pure micro-tasks that demand low latency, turning prefetch off is the better fit.
+
+## Sparse task latency
+
+Submit a single task after 1 idle second to simulate a low-frequency event trigger. With prefetch off, end-to-end latency is 1.1–2.2 ms; with prefetch on it is 12.2–26.2 ms, mostly from the prefetcher's coalescing window.
+
+
+
+**Sparse task latency**
+
+*Sparse end-to-end latency · one task after 1s idle (shorter is better)*
+
+| Configuration | Result |
+| --- | --- |
+| Prefetch off | █ ≤ 2.2 ms |
+| Prefetch on | ████████████ ≤ 26.2 ms |
+
+*Prefetch off 1.1–2.2 ms; prefetch on 12.2–26.2 ms. The 10ms coalescing window trades latency for throughput; disable prefetch for sub-10ms tasks.*
+
+
+
+Latency-sensitive scenarios (such as a background action triggered by an interactive request) should disable prefetch or reduce `prefetch_size`; batch, collection and transcoding tasks can keep the default prefetch. See [Prefetch mechanism](../reliability/prefetch.md) for the trade-off between the two.
+
+## Sustained and burst load
+
+Covers four boundary categories: sparse submission, prefetch empty-queue wakeup, batch cancellation and a full queue. The empty-queue backoff fix and lazy tombstones are the main changes in this 1.2.1 round.
+
+
+
+| Scenario | Scale | Config | Result | Note |
+| --- | --- | --- | --- | --- |
+| Sparse · prefetch off | 8 samples | 1s idle | 1.1–2.2 ms | recommended for low latency |
+| Sparse · prefetch on | 8 samples | 1s idle | 12.2–26.2 ms | includes 10ms coalescing |
+| Empty-queue wakeup | continuous | v1.2.1 | no 0.5s backoff | P0 fix |
+| Batch cancel | 1,000 | memory | 0.668 ms | lazy tombstones |
+| Queue full | 10,000 | all backends | False / QueueFullError | consistent semantics |
+
+
+
+:::note
+
+Regression: 538 unit tests passed / 12 skipped; 87 integration tests passed / 1 skipped. One timing-sensitive test is flaky under full concurrency and passes alone. Empty-queue wakeup no longer stacks a 0.5 s backoff, which is the direct cause of sparse task latency dropping from hundreds of milliseconds to the millisecond range; when the queue is full, all three backends return `False` or `QueueFullError`, with consistent semantics.
+
+:::
+
+## Cross-storage comparison
+
+The same business path end to end on three backends: Memory 2,000 tasks, SQLite and Redis 1,000 tasks each. The scale differs, so look only at the order of magnitude and the relative P50 gap.
+
+
+
+| Mode | Workers | Outcome | Details |
+| --- | --- | --- | --- |
+| End-to-end · Memory | 10 | 4,761 tasks/s, p50 297 ms | Scale: 2,000 · Elapsed: 0.42 s |
+| End-to-end · SQLite | 4 | 519 tasks/s, p50 1,036 ms | Scale: 1,000 · Elapsed: 1.93 s |
+| End-to-end · Redis | 4 | 232 tasks/s, p50 2,547 ms | Scale: 1,000 · Elapsed: 4.31 s |
+
+
+
+Memory uses an in-process queue at 4,761 tasks/s; SQLite is constrained by serial single-file writes at 519 tasks/s; Redis is affected by network round trips and serialization at 232 tasks/s. SQLite suits single-machine persistence and low-frequency writes; switch to Redis when you need multi-node sharing or higher concurrency. Always validate in a staging environment before migrating between backends, and note the acceptable loss window for tasks and events.
+
+## Event bus and wakeup
+
+The event bus delivers lifecycle events to subscribers asynchronously. Since 1.2, events with no subscribers are no longer enqueued, reducing idle work; when a bounded queue is full, new events are dropped and counted, and callbacks slower than the threshold log a warning.
+
+
+
+| Capability | Config | Behavior |
+| --- | --- | --- |
+| Unsubscribed events | since v1.2 | not enqueued, less idle work |
+| Bounded queue | event_queue_max_size | drops new events and counts when full |
+| Slow handler warning | event_slow_handler_threshold=1.0s | warns without blocking tasks |
+| Periodic snapshot | on_metrics(interval=1.0) | counts and queue depth without loading tasks |
+| Terminal cleanup | enabled by default | removes SUCCESS/FAILED/CANCELLED by ttl |
+
+
+
+When complete auditing is required, keep the event queue unbounded and move time-consuming callbacks out of the event loop; in production, set `event_queue_max_size` and monitor `dropped_events`. For periodic monitoring, prefer pushing snapshots with `on_metrics()` instead of subscribing to events for each metric separately.
+
+## Choosing a configuration
+
+| Scenario | Recommended configuration | Basis |
+| --- | --- | --- |
+| Pure compute micro-tasks of tens of microseconds | Match the worker count to CPU cores; prefetch may be on or off | Prefetch at 4,241 and prefetch off at 3,156 tasks/s are in the same order of magnitude; prefetch mainly reduces dequeue overhead |
+| Millisecond-scale IO tasks | Keep the default prefetch, start with 16–32 workers | Prefetch dequeues in batches, so the throughput gain is obvious during IO waits |
+| Low latency with sparse submission | Disable prefetch or lower `prefetch_size` below 5 | Prefetch off 1.1–2.2 ms, prefetch on 12.2–26.2 ms |
+| CPU-intensive tasks | ProcessExecutor, workers no more than physical cores | Async workers share the GIL, so oversubscription only adds switching overhead |
+| Single machine, low frequency, must recover after restart | SQLite, single writer | 519 tasks/s, P50 1.0 s; writes are serialized |
+| Multiple nodes or high-concurrency writes | Redis, a unique `node_id` | Shared queues, locks, heartbeat and reclamation are only available in Redis mode |
+| Strict priority ordering | Disable prefetch or lower the batch size | Prefetch takes tasks ahead of time, so a high-priority task submitted later may end up behind already-taken low-priority tasks |
+| Event completeness first | Keep the event queue unbounded and make callbacks return quickly | A bounded queue drops events; slow callbacks delay when `task.completed` is observed |
+
+See [Configuration reference](../start/configuration.md) for field defaults and scope; see [Best practices](../start/best-practices.md) for complete guidance on executors and concurrency.
+
+## Reproducing the numbers
+
+```bash
+# Quick self-test with the built-in 5 ms executor
+neotask --benchmark
+
+# Use your own executor
+neotask --benchmark --executor my_tasks:handle --tasks 2000 --json
+
+# Full benchmark suite in the repository
+git clone https://github.com/neopen/neotask.git
+cd neotask
+pip install -e ".[dev]"
+python tests/benchmark/run_benchmark.py
+```
+
+`neotask --benchmark` ships with the PyPI package and defaults to 200 tasks at concurrency 10, which suits quick comparison; the full benchmark scripts live in the repository under `tests/benchmark/`, and the 1.2.1 regression and suite results come from the same environment. When re-measuring, record the CPU, Python version, storage backend and worker count, otherwise the results are not comparable.
+
+## Interpretation boundaries
+
+- The data comes from a single developer laptop (4 cores / 8 threads, 16 GB, Windows 10, Python 3.13) and does not extrapolate to servers or container environments.
+- Throughput, sparse latency and the cross-storage comparison use different methods; the three sets of numbers must not be mixed.
+- Sidecar components (metrics, health check, reporter, reclaimer, heartbeat, dead letter) are disabled per suite; enabling them lowers throughput.
+- 1.2.1 fixed empty-queue exponential backoff and in-memory queue batch write/remove, so sparse task latency and batch-operation numbers are not directly comparable with 1.0.x; historical figures serve only as a trend reference.
+- Latency percentiles come from a single-run scenario and do not represent long-term stability; evaluate sustained and burst load separately.
+
+:::note
+
+**Do not quote absolute values directly for capacity planning.** Re-measure on your own target environment with the same scripts and the same method, and factor the real duration distribution of your business tasks into the evaluation.
+
+:::

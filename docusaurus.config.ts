@@ -1,21 +1,50 @@
 import type {Config} from '@docusaurus/types';
+import type {SidebarItemsGenerator} from '@docusaurus/plugin-content-docs';
+
+const GITHUB = 'https://github.com/neopen/neotask';
+const PYPI = 'https://pypi.org/project/neotask/';
+const BLOG = 'https://pengline.cn';
+
+const EN_CATEGORY_LABELS: Record<string, string> = {
+  开始使用: 'Get started',
+  核心概念: 'Core concepts',
+  可靠性: 'Reliability',
+  参考: 'Reference',
+  路线图: 'Roadmap',
+};
+
+const sidebarItemsGenerator: SidebarItemsGenerator = async (args) => {
+  const items = await args.defaultSidebarItemsGenerator(args);
+  if (process.env.DOCUSAURUS_CURRENT_LOCALE !== 'en') return items;
+  const translate = (list: any[]): any[] =>
+    list.map((item) =>
+      item.type === 'category'
+        ? {...item, label: EN_CATEGORY_LABELS[item.label] ?? item.label, items: translate(item.items)}
+        : item,
+    );
+  return translate(items);
+};
 
 const config: Config = {
-  title: 'Your Product',
-  tagline: 'A concise description of what your product helps developers build.',
+  title: 'NeoTask',
+  tagline: '轻量级 Python 异步任务队列',
   favicon: 'img/favicon.svg',
-  url: 'https://example.com',
+  url: 'https://task.helpenx.com',
   baseUrl: '/',
-  organizationName: 'YOUR_GITHUB_ORG',
-  projectName: 'YOUR_REPOSITORY',
+  organizationName: 'neopen',
+  projectName: 'neotask-website',
   onBrokenLinks: 'throw',
-  onBrokenMarkdownLinks: 'warn',
+  markdown: {
+    hooks: {
+      onBrokenMarkdownLinks: 'warn',
+    },
+  },
   i18n: {
-    defaultLocale: 'en',
-    locales: ['en', 'zh-Hans'],
+    defaultLocale: 'zh-Hans',
+    locales: ['zh-Hans', 'en'],
     localeConfigs: {
-      en: {label: 'English', htmlLang: 'en'},
       'zh-Hans': {label: '简体中文', htmlLang: 'zh-CN'},
+      en: {label: 'English', htmlLang: 'en'},
     },
   },
   presets: [
@@ -25,13 +54,18 @@ const config: Config = {
         docs: {
           routeBasePath: 'docs',
           sidebarPath: './sidebars.ts',
-          editUrl: 'https://github.com/YOUR_GITHUB_ORG/YOUR_REPOSITORY/tree/main/',
+          lastVersion: '1.0',
+          onlyIncludeVersions: ['1.0'],
+          versions: {
+            '1.0': {
+              label: 'v1.0',
+              path: 'v1.0',
+              badge: true,
+            },
+          },
+          sidebarItemsGenerator,
         },
-        blog: {
-          showReadingTime: true,
-          blogTitle: 'Updates',
-          blogDescription: 'Product news, releases, and engineering notes.',
-        },
+        blog: false,
         theme: {
           customCss: './src/css/custom.css',
         },
@@ -39,26 +73,73 @@ const config: Config = {
     ],
   ],
   themeConfig: {
-    image: 'img/social-card.svg',
+    image: 'img/og.png',
+    metadata: [
+      {name: 'keywords', content: 'Python 任务队列, 异步任务队列, 任务调度器, 定时任务, Cron, asyncio, NeoTask'},
+      {name: 'author', content: 'NeoPen'},
+      {property: 'og:type', content: 'website'},
+    ],
     navbar: {
-      title: 'Your Product',
-      logo: {alt: 'Product mark', src: 'img/logo.svg'},
+      title: 'NeoTask',
+      logo: {alt: 'NeoTask', src: 'img/logo.svg'},
       items: [
-        {to: '/', label: 'Home', position: 'left'},
-        {to: '/#products', label: 'Products', position: 'left'},
-        {to: '/docs/intro', label: 'Documentation', position: 'left'},
-        {to: '/blog', label: 'Blog', position: 'left'},
+        {to: '/#features', label: '产品能力', position: 'left'},
+        {to: '/#performance', label: '性能', position: 'left'},
+        {to: '/docs/v1.0/quickstart', label: '文档', position: 'left'},
+        {href: `${GITHUB}/releases`, label: '更新日志', position: 'left'},
+        {href: `${GITHUB}/discussions`, label: '社区', position: 'left'},
+        {href: 'https://helpenx.com/', label: 'HelpEnx Hub', position: 'left'},
+        {type: 'docsVersionDropdown', position: 'right'},
         {type: 'localeDropdown', position: 'right'},
-        {href: 'https://github.com/YOUR_GITHUB_ORG/YOUR_REPOSITORY', position: 'right', className: 'header-github-link', 'aria-label': 'GitHub repository'},
+        {
+          href: GITHUB,
+          position: 'right',
+          className: 'header-github-link',
+          'aria-label': 'GitHub repository',
+        },
+        {to: '/docs/v1.0/quickstart', label: '快速开始', position: 'right', className: 'navbar-cta'},
       ],
     },
     footer: {
       style: 'light',
       links: [
-        {title: 'Explore', items: [{label: 'Products', to: '/#products'}, {label: 'Documentation', to: '/docs/intro'}]},
-        {title: 'Community', items: [{label: 'GitHub', href: 'https://github.com'}, {label: 'Discussions', href: 'https://github.com'}]},
+        {
+          title: '产品',
+          items: [
+            {label: '产品能力', to: '/#features'},
+            {label: '文档中心', to: '/docs/v1.0/quickstart'},
+            {label: '更新日志', href: `${GITHUB}/releases`},
+            {label: 'PyPI', href: PYPI},
+          ],
+        },
+        {
+          title: '文档',
+          items: [
+            {label: '快速上手', to: '/docs/v1.0/quickstart'},
+            {label: '架构设计', to: '/docs/v1.0/architecture'},
+            {label: 'API 参考', to: '/docs/v1.0/api-reference'},
+            {label: '性能基准', to: '/docs/v1.0/benchmarks'},
+          ],
+        },
+        {
+          title: '社区',
+          items: [
+            {label: 'GitHub', href: GITHUB},
+            {label: 'Issues', href: `${GITHUB}/issues`},
+            {label: 'Discussions', href: `${GITHUB}/discussions`},
+            {label: '示例代码', href: `${GITHUB}/tree/main/examples`},
+          ],
+        },
+        {
+          title: '资源',
+          items: [
+            {label: '技术博客', href: BLOG},
+            {label: 'MIT License', href: `${GITHUB}/blob/main/LICENSE`},
+            {label: 'Release Notes', href: `${GITHUB}/releases`},
+          ],
+        },
       ],
-      copyright: 'Copyright © ' + new Date().getFullYear() + ' Your Product. Built for developers.',
+      copyright: `© ${new Date().getFullYear()} NeoTask · 由 <a href="${BLOG}" target="_blank" rel="noopener">NeoPen 作者</a> 维护 · 基于 MIT 协议开源`,
     },
     prism: {
       theme: require('prism-react-renderer').themes.github,
