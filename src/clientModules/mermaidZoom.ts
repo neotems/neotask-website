@@ -2,6 +2,37 @@ const MIN_SCALE = 0.25;
 const MAX_SCALE = 8;
 const CONTAINER = '.docusaurus-mermaid-container';
 
+const ZH = typeof document !== 'undefined' && document.documentElement.lang.toLowerCase().startsWith('zh');
+const TXT = ZH
+  ? {
+      fallbackTitle: '图表预览',
+      dialogLabel: '图表全屏预览',
+      zoomOut: '缩小',
+      reset: '重置缩放',
+      zoomIn: '放大',
+      close: '关闭预览',
+      hintDesktop: '滚轮 / 双击缩放 · 拖拽移动 · Esc 关闭',
+      hintMobile: '双指缩放 · 拖拽移动',
+      clickToZoom: '点击放大',
+      zoomAria: (title: string) => `放大查看图表：${title}`,
+      zoomBtn: '放大',
+      zoomBtnAria: '全屏查看图表',
+    }
+  : {
+      fallbackTitle: 'Diagram preview',
+      dialogLabel: 'Full-screen diagram preview',
+      zoomOut: 'Zoom out',
+      reset: 'Reset zoom',
+      zoomIn: 'Zoom in',
+      close: 'Close preview',
+      hintDesktop: 'Scroll / double-click to zoom · drag to pan · Esc to close',
+      hintMobile: 'Pinch to zoom · drag to pan',
+      clickToZoom: 'Click to zoom',
+      zoomAria: (title: string) => `Zoom in on diagram: ${title}`,
+      zoomBtn: 'Zoom',
+      zoomBtnAria: 'View diagram full screen',
+    };
+
 function clamp(value: number, lo: number, hi: number) {
   return Math.min(hi, Math.max(lo, value));
 }
@@ -11,13 +42,13 @@ function headingFor(el: HTMLElement): string {
   while (node && node !== document.body) {
     let sib = node.previousElementSibling as HTMLElement | null;
     while (sib) {
-      if (/^H[1-4]$/.test(sib.tagName)) return sib.textContent?.trim() || '图表预览';
+      if (/^H[1-4]$/.test(sib.tagName)) return sib.textContent?.trim() || TXT.fallbackTitle;
       sib = sib.previousElementSibling as HTMLElement | null;
     }
     node = node.parentElement;
   }
   const h1 = document.querySelector('.markdown h1, article h1');
-  return h1?.textContent?.trim() || '图表预览';
+  return h1?.textContent?.trim() || TXT.fallbackTitle;
 }
 
 type Lightbox = {
@@ -38,21 +69,21 @@ function buildLightbox(): Lightbox {
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-modal', 'true');
   box.setAttribute('aria-hidden', 'true');
-  box.setAttribute('aria-label', '图表全屏预览');
+  box.setAttribute('aria-label', TXT.dialogLabel);
   box.innerHTML =
     '<div class="mermaid-lightbox-bar">' +
     '<p class="mermaid-lightbox-title" data-mermaid-title></p>' +
     '<div class="mermaid-lightbox-tools">' +
-    '<button type="button" class="mermaid-tool" data-mermaid-zoom="out" aria-label="缩小">−</button>' +
-    '<button type="button" class="mermaid-tool mermaid-tool-level" data-mermaid-fit aria-label="重置缩放">100%</button>' +
-    '<button type="button" class="mermaid-tool" data-mermaid-zoom="in" aria-label="放大">+</button>' +
-    '<button type="button" class="mermaid-tool mermaid-tool-close" data-mermaid-close aria-label="关闭预览">✕</button>' +
+    `<button type="button" class="mermaid-tool" data-mermaid-zoom="out" aria-label="${TXT.zoomOut}">−</button>` +
+    `<button type="button" class="mermaid-tool mermaid-tool-level" data-mermaid-fit aria-label="${TXT.reset}">100%</button>` +
+    `<button type="button" class="mermaid-tool" data-mermaid-zoom="in" aria-label="${TXT.zoomIn}">+</button>` +
+    `<button type="button" class="mermaid-tool mermaid-tool-close" data-mermaid-close aria-label="${TXT.close}">✕</button>` +
     '</div></div>' +
     '<div class="mermaid-lightbox-stage" data-mermaid-stage>' +
     '<div class="mermaid-lightbox-canvas" data-mermaid-canvas>' +
     '<div class="mermaid-lightbox-content" data-mermaid-content></div>' +
     '</div>' +
-    '<p class="mermaid-lightbox-hint"><span class="mermaid-hint-desktop">滚轮 / 双击缩放 · 拖拽移动 · Esc 关闭</span><span class="mermaid-hint-mobile">双指缩放 · 拖拽移动</span></p>' +
+    `<p class="mermaid-lightbox-hint"><span class="mermaid-hint-desktop">${TXT.hintDesktop}</span><span class="mermaid-hint-mobile">${TXT.hintMobile}</span></p>` +
     '</div>';
   document.body.appendChild(box);
 
@@ -304,14 +335,14 @@ function enhance(container: EnhancedContainer) {
   container.classList.add('mermaid-zoomable');
   container.setAttribute('role', 'button');
   container.setAttribute('tabindex', '0');
-  container.setAttribute('title', '点击放大');
-  container.setAttribute('aria-label', `放大查看图表：${headingFor(container)}`);
+  container.setAttribute('title', TXT.clickToZoom);
+  container.setAttribute('aria-label', TXT.zoomAria(headingFor(container)));
 
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'mermaid-zoom-btn';
-  btn.textContent = '放大';
-  btn.setAttribute('aria-label', '全屏查看图表');
+  btn.textContent = TXT.zoomBtn;
+  btn.setAttribute('aria-label', TXT.zoomBtnAria);
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     (lightbox ??= buildLightbox()).open(container);

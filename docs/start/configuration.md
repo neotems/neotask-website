@@ -62,6 +62,14 @@ pool = TaskPool(executor=handle, config=config)
 | `enable_dead_letter` | `True` | Redis 模式下启用死信队列 |
 | `dead_letter_max_size` | `10000` | 死信队列容量 |
 | `dead_letter_ttl` | `604800` | 死信保留时间（秒，默认 7 天） |
+| `group_limits` | `{}` | 分组准入上限：`{组名: GroupLimit}`；空表示不限流 |
+| `group_limit_default` | `None` | 未登记分组的默认上限；`None` 表示不限流 |
+| `strict_groups` | `False` | 为 `True` 时提交未登记分组抛 `UnknownGroupError` |
+| `rate_limit_defer_interval` | `0.05` | 未准入任务的重新入队延迟（秒） |
+| `waiting_timeout` | `None` | 等待信号的默认超时（秒）；`None` 表示不超时 |
+| `waiting_scan_interval` | `30.0` | 等待超时扫描间隔（秒）；≤ 0 关闭扫描 |
+| `running_persist_delay` | `0.0` | `RUNNING` 落库延迟；开启事件存储时必须为 0 |
+| `event_store` | `EventStoreConfig(enabled=False)` | 持久化事件配置，见下文与 [可靠持久化事件](../reliability/event-store.md) |
 | `node_id` | 主机名 | 节点标识；分布式部署时必须唯一 |
 
 :::note
@@ -89,10 +97,80 @@ pool = TaskPool(executor=handle, config=config)
 | `time_wheel_tick` | `1.0` | 时间轮滴答间隔（秒） |
 | `default_max_runs` | `None` | 周期任务默认最大执行次数 |
 | `default_missed_policy` | `"skip"` | 错过执行的默认策略 |
+| `group_limits` / `group_limit_default` | `{}` / `None` | 分组准入上限，透传给内部 TaskPool |
+| `strict_groups` / `rate_limit_defer_interval` | `False` / `0.05` | 严格分组校验与未准入重排延迟 |
+| `waiting_timeout` / `waiting_scan_interval` | `None` / `30.0` | 等待信号超时与扫描间隔 |
+| `event_store` | `EventStoreConfig(enabled=False)` | 持久化事件配置，透传给内部 TaskPool |
 
 :::warning
 
-**配置只部分向下传递：**`TaskScheduler` 会把存储、`worker_concurrency`、重试、checkpoint、进度写回、缓存上限、停机延时处理与事件总线字段传给内部 `TaskPool`，并根据存储类型设置锁类型。预取、监控、`task_timeout`、队列容量、死信等参数仍需直接构造 `TaskPool` 或修改底层配置；`SchedulerConfig` 当前没有暴露这些字段。
+**配置只部分向下传递：**`TaskScheduler` 会把存储、`worker_concurrency`、重试、checkpoint、进度写回、分组限流、等待超时、事件存储与事件总线字段传给内部 `TaskPool`，并根据存储类型设置锁类型。预取、监控、`task_timeout`、队列容量、死信等参数仍需直接构造 `TaskPool` 或修改底层配置；`SchedulerConfig` 当前没有暴露这些字段。
+
+:::
+
+## 分组限流（1.5）
+
+```python
+from neotask import GroupLimit, TaskPoolConfig
+
+config = TaskPoolConfig(
+    group_limits={
+        "llm": GroupLimit(max_concurrency=3, rate=60, per_seconds=60),
+        "email": GroupLimit(max_concurrency=8),
+    },
+    group_limit_default=None,
+    strict_groups=False,
+)
+pool.submit(data, group="llm")
+```
+
+| 字段 | 默认值 | 说明 |
+| --- | --- | --- |
+| `max_concurrency` | `None` | 同组同时执行的任务上限 |
+| `rate` | `None` | 单位时间启动次数上限 |
+| `per_seconds` | `1.0` | 速率窗口（秒） |
+| `burst` | 等于 `rate` | 突发容量 |
+
+两个维度同时配置时必须同时满足；都为 `None` 表示不限流。准入是非阻塞的，未准入任务带短延迟重新入队，不计入超时与重试预算。完整语义见 [分组限流与周期去重](../concepts/group-limits.md)。
+
+## 持久化事件（1.6）
+
+```python
+from neotask import EventStoreConfig, TaskPoolConfig
+
+config = TaskPoolConfig.sqlite("/var/lib/neotask.db")
+config.event_store = EventStoreConfig(
+    enabled=True,
+    persist_progress=False,
+    max_total_events=1_000_000,
+    delivery_max_attempts=5,
+)
+```
+
+`EventStoreConfig` 字段：
+
+| 字段 | 默认值 | 说明 |
+| --- | --- | --- |
+| `enabled` | `False` | 总开关；关闭时不建表、不建键、无额外写入 |
+| `persist_progress` | `False` | 是否持久化 `task.progress` |
+| `terminal_retention_seconds` | `86400` | 生命周期事件保留期（秒） |
+| `progress_retention_seconds` | `3600` | 进度事件保留期（秒） |
+| `max_total_events` | `1000000` | 单节点事件总量上限 |
+| `max_events_per_task` | `1000` | 单任务事件条数上限 |
+| `overflow_policy` | `"reject"` | 超限策略：`reject` / `prune_terminal` |
+| `prune_interval` | `60.0` | 周期清理间隔（秒）；≤ 0 关闭 |
+| `prune_batch_size` | `1000` | 单批清理条数 |
+| `delivery_poll_interval` | `0.5` | 消费者拉取间隔（秒） |
+| `delivery_batch_size` | `100` | 单次拉取条数 |
+| `delivery_max_attempts` | `5` | 单事件最大投递次数 |
+| `delivery_retry_base_seconds` | `1.0` | 指数退避基数（秒） |
+| `delivery_retry_max_seconds` | `300.0` | 退避上限（秒） |
+| `max_dead_letters` | `10000` | 事件死信容量 |
+| `dead_letter_retention_seconds` | `604800` | 死信保留期（秒） |
+
+:::note
+
+启用事件存储时 `running_persist_delay` 必须为 `0`（默认值即为 0），否则构造配置时抛 `ValueError`。SQLite / Redis 跨重启保留事件与消费者位点，Memory 仅进程内可重放。详见 [可靠持久化事件](../reliability/event-store.md)。
 
 :::
 

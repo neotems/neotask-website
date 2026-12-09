@@ -3,7 +3,7 @@ title: "分布式锁"
 description: "任务级互斥锁、TTL、看门狗续期与手动加锁接口。"
 slug: /distributed-lock
 sidebar_label: "分布式锁"
-sidebar_position: 4
+sidebar_position: 5
 ---
 
 任务锁用于避免同一任务被多个节点同时执行。默认使用内存锁，只在进程内有效；跨节点互斥必须使用 Redis 锁。

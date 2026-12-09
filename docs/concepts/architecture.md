@@ -18,14 +18,20 @@ flowchart LR
     WP["WorkerPool<br/>Executor · Prefetcher · Supervisor<br/>async / thread / process / class"]
     LM["TaskLifecycleManager<br/>Task / Queue / Checkpoint<br/>Repository"]
     EB["EventBus<br/>on_created · started · completed<br/>failed · cancelled · progress<br/>reclaimed · checkpointed · cost_reported"]
+    DE["EventRepository + DurableEventDispatcher<br/>sequence · 消费者位点 · 死信（1.6）"]
+    CO["事件消费者<br/>handler(record) · 至少一次"]
     MC["MemoryContextStore<br/>Blackboard（仅 memory 后端）"]
     LK["LockManager<br/>MemoryLock / RedisLock<br/>+ WatchDog"]
     RD["Redis 模式附加组件<br/>NodeManager · HeartbeatManager<br/>TaskReclaimer · DeadLetterQueue<br/>Coordinator"]
     TP --> TD
     TD --> QS
     TP --> WP
-    TP --> LM
+    WP --> LM
+    LM -. "同事务写入" .-> DE
+    LM --> EB
+    DE --> CO
     TP --> EB
+    TP --> DE
     TP --> MC
     TP --> LK
     TP --> RD
@@ -39,6 +45,8 @@ flowchart LR
 | `TaskLifecycleManager` | 维护状态机、结果、进度与等待者通知；周期清理过期终态任务 |
 | `TaskRepository` | 任务记录持久化；Memory / SQLite / Redis 三种实现 |
 | `CheckpointRepository` | 保存任务中间状态，按版本裁剪；Memory / SQLite / Redis 三种实现，供自动重试与手动重试恢复 |
+| `EventRepository` | 1.6 持久化事件仓储：分配 `sequence`、查询、裁剪与死信；可选的第四类存储组件 |
+| `DurableEventDispatcher` | 1.6 按消费者位点拉取并投递事件，失败重试后进入事件死信 |
 | `MemoryContextStore` | 进程内 Blackboard 键值空间；仅 memory 存储后端创建 |
 | `EventBus` | 异步事件队列；可选有界丢弃、慢回调告警，派发不阻塞任务主链路 |
 | `TaskReclaimer` | 仅 Redis 模式：回收超时、孤儿任务与僵尸锁 |
@@ -48,8 +56,9 @@ flowchart LR
 1. 调用 `submit()` 或 `submit_async()`，`TaskDispatcher` 创建 `PENDING` 任务并写入存储。
 2. `QueueScheduler` 将任务放入优先队列；`delay > 0` 时先进入延时队列，并唤醒等待中的消费者。
 3. `WorkerPool` 出队并将任务置为 `RUNNING`，获取任务锁后绑定 checkpoint、成本与失败登记上下文，再调用执行器。
-4. 执行完成写入 `SUCCESS` / `FAILED`，把事件投递到 EventBus 并唤醒 `wait_for_result()`；业务失败按 `failure_reason` 定稿，执行耗时与成本写入任务记录。
-5. 失败且未超过 `max_retries` 时重置为 `PENDING`，注入最近 checkpoint，按线性延迟重新入队。
+4. 任务调用 `wait_for_signal()` 时转 `waiting`：释放并发槽位并中止本次执行，等待 `signal()` 重新入队。
+5. 执行完成写入 `SUCCESS` / `FAILED`：启用持久化事件时，状态与事件在同一事务内提交；随后把事件投递到 EventBus 并唤醒 `wait_for_result()`。业务失败按 `failure_reason` 定稿，执行耗时与成本写入任务记录。
+6. 失败且未超过 `max_retries` 时重置为 `PENDING`，注入最近 checkpoint，按线性延迟重新入队。
 
 :::note
 
@@ -68,6 +77,17 @@ Worker 不再按固定间隔轮询队列：本地队列见底时预取器立即�
 | `event_slow_handler_threshold` | 单个回调耗时超过阈值时累加 `slow_handler_calls` 并输出告警 |
 
 有界队列保护内存，但会牺牲事件完整性；需要完整审计时保持无界，并确保订阅者不在回调中执行阻塞操作。运行状态可通过 `pool.event_bus.get_stats()` 读取。
+
+## 持久化事件层（1.6）
+
+启用 `event_store` 后，生命周期组件在提交状态时同时写入事件记录：Memory 共享同一把锁，SQLite 走同一 `run_transaction`，Redis 内嵌在同一条 Lua 脚本中。因此状态与事件要么都成功，要么都回滚。
+
+- `EventRepository` 负责序号分配、查询、裁剪与死信；序号在单节点内全局单调。
+- `DurableEventDispatcher` 为每个注册消费者维护位点，轮询拉取并按 `sequence` 串行投递；失败按指数退避重试，超限转入死信。
+- 持久化事件与 EventBus 并行存在，互不转发：EventBus 管实时通知，EventRepository 管重放与审计。
+- 事件是节点本地的：不做跨节点转发，多进程共享 SQLite / Redis 时必须使用不同消费者名。
+
+详见 [可靠持久化事件](../reliability/event-store.md)。
 
 ## 三种部署形态
 

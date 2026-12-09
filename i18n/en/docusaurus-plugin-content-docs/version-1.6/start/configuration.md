@@ -1,0 +1,189 @@
+---
+title: "Configuration reference"
+description: "TaskPoolConfig and SchedulerConfig fields, defaults, scope, and common presets."
+slug: /configuration
+sidebar_label: "Configuration reference"
+sidebar_position: 2
+---
+
+NeoTask configuration is provided by two dataclasses: `TaskPoolConfig` for immediate tasks and `SchedulerConfig` for delayed and periodic tasks. Every field has a default, so a direct instantiation is enough to run.
+
+```python
+from neotask import TaskPool, TaskPoolConfig
+
+config = TaskPoolConfig(
+    storage_type="redis",
+    redis_url="redis://127.0.0.1:6379/0",
+    lock_type="redis",       # must be set explicitly when built by hand; the redis() factory sets it automatically
+    worker_concurrency=20,
+    task_timeout=60,
+    max_retries=3,
+)
+pool = TaskPool(executor=handle, config=config)
+```
+
+## TaskPoolConfig
+
+| Field | Default | Notes |
+| --- | --- | --- |
+| `storage_type` | `"memory"` | `memory` / `sqlite` / `redis` |
+| `sqlite_path` | `"/data/neotask.db"` | SQLite database path |
+| `redis_url` | `None` | Redis connection string; required when using Redis |
+| `executor_type` | `ExecutorType.ASYNC` | Takes effect only when an asynchronous executor is passed |
+| `max_workers` | `10` | Thread/process count inside the executor, depending on the executor implementation |
+| `worker_concurrency` | `10` | Number of tasks executed concurrently |
+| `prefetch_size` | `20` | Tasks prefetched per batch; also determines the local queue capacity (5 times) |
+| `task_timeout` | `None` | Single-task execution timeout in seconds; unlimited by default |
+| `queue_max_size` | `10000` | Queue limit; submission raises `QueueFullError` when full |
+| `priority_levels` | `4` | Number of priority levels; the current implementation is fixed at four |
+| `event_queue_max_size` | `None` | Pending event queue limit; `None` means unbounded |
+| `event_overflow_policy` | `"drop"` | Policy when the queue is full; currently only dropping new events is supported |
+| `event_slow_handler_threshold` | `1.0` | Count and warn when a single event callback exceeds this many seconds |
+| `lock_type` | `"memory"` | `memory` / `redis`; `TaskPoolConfig.redis()` sets it to `redis` automatically |
+| `lock_timeout` | `30` | Task lock TTL in seconds |
+| `enable_metrics` | `True` | Collect task metrics |
+| `enable_health_check` | `True` | Enable storage, queue and system health checks |
+| `enable_reporter` | `False` | Print a console metrics summary every 60 seconds |
+| `max_retries` | `3` | Automatic retries after a failure |
+| `retry_delay` | `1.0` | Retry delay base; the delay of the n-th retry is `retry_delay × n` |
+| `enable_checkpoint` | `True` | Enable checkpoint resume; when off no checkpoint repository is created and the related APIs return 0 / `False` |
+| `checkpoint_keep_versions` | `5` | Checkpoint versions kept per task; 0 means keep none |
+| `enable_prefetch` | `True` | Enable batch prefetch |
+| `prefetch_min_threshold` | `5` | Not effective in the current version; the threshold is derived from `prefetch_size` |
+| `enable_terminal_cleanup` | `True` | Periodically clean up succeeded, failed and cancelled terminal tasks |
+| `terminal_cleanup_interval` | `60.0` | Terminal cleanup scan interval in seconds; not started when ≤ 0 |
+| `terminal_retention_seconds` | `0` | Terminal retention period; 0 means use the task's own `ttl` |
+| `enable_reclaimer` | `True` | Enable the task reclaimer in Redis mode; not created when off |
+| `enable_heartbeat` | `True` | Enable the node heartbeat in Redis mode; not created when off |
+| `drain_delayed_on_shutdown` | `False` | On shutdown, move delayed tasks that are not yet due into the priority queue immediately and wait for execution |
+| `reclaimer_interval` | `30.0` | Reclaimer scan interval in Redis mode in seconds |
+| `heartbeat_interval` | `5` | Heartbeat interval in Redis mode in seconds |
+| `heartbeat_timeout` | `20` | Node heartbeat timeout in seconds |
+| `enable_dead_letter` | `True` | Enable the dead letter queue in Redis mode |
+| `dead_letter_max_size` | `10000` | Dead letter queue capacity |
+| `dead_letter_ttl` | `604800` | Dead letter retention time in seconds (7 days by default) |
+| `group_limits` | `{}` | Group admission limits: `{group_name: GroupLimit}`; empty means no rate limiting |
+| `group_limit_default` | `None` | Default limit for unregistered groups; `None` means no rate limiting |
+| `strict_groups` | `False` | When `True`, submitting to an unregistered group raises `UnknownGroupError` |
+| `rate_limit_defer_interval` | `0.05` | Re-enqueue delay in seconds for tasks that were not admitted |
+| `waiting_timeout` | `None` | Default timeout in seconds for waiting for a signal; `None` means no timeout |
+| `waiting_scan_interval` | `30.0` | Scan interval in seconds for waiting timeouts; ≤ 0 disables the scan |
+| `running_persist_delay` | `0.0` | Delay before `RUNNING` is written to storage; must be 0 when the event store is enabled |
+| `event_store` | `EventStoreConfig(enabled=False)` | Persistent event configuration, see below and [Reliable persistent events](../reliability/event-store.md) |
+| `node_id` | Hostname | Node identifier; must be unique in a distributed deployment |
+
+:::note
+
+**The switches take effect since 1.0.8:** `enable_reclaimer` and `enable_heartbeat` now directly decide whether the reclaimer and heartbeat components are created, and they only apply when `storage_type="redis"` and `redis_url` is configured. Turning off the heartbeat also loses the node liveness view, and orphan reclamation is skipped.
+
+:::
+
+## SchedulerConfig
+
+| Field | Default | Notes |
+| --- | --- | --- |
+| `storage_type` | `"memory"` | Shared with the underlying TaskPool |
+| `sqlite_path` / `redis_url` | Same as TaskPoolConfig | Storage connection parameters |
+| `worker_concurrency` | `10` | Number of tasks executed concurrently |
+| `max_retries` / `retry_delay` | `3` / `1.0` | Failure retry policy |
+| `enable_checkpoint` / `checkpoint_keep_versions` | `True` / `5` | Checkpoint switch and version retention count, passed to the internal TaskPool |
+| `event_queue_max_size` / `event_overflow_policy` | `None` / `"drop"` | Same as TaskPoolConfig, passed to the internal TaskPool |
+| `event_slow_handler_threshold` | `1.0` | Slow event callback warning threshold in seconds |
+| `enable_persistence` | `True` | Periodic tasks are written to SQLite / Redis and can be recovered after a restart |
+| `scan_interval` | `1.0` | Scheduling loop scan interval in seconds |
+| `enable_periodic_manager` | `True` | When off, degrades to a simple in-memory periodic scheduler |
+| `enable_time_wheel` | `False` | Enable the time wheel for delayed tasks |
+| `time_wheel_slots` | `60` | Number of time wheel slots |
+| `time_wheel_tick` | `1.0` | Time wheel tick interval in seconds |
+| `default_max_runs` | `None` | Default maximum runs for periodic tasks |
+| `default_missed_policy` | `"skip"` | Default policy for missed executions |
+| `group_limits` / `group_limit_default` | `{}` / `None` | Group admission limits, passed through to the internal TaskPool |
+| `strict_groups` / `rate_limit_defer_interval` | `False` / `0.05` | Strict group validation and the re-enqueue delay for tasks that were not admitted |
+| `waiting_timeout` / `waiting_scan_interval` | `None` / `30.0` | Signal wait timeout and scan interval |
+| `event_store` | `EventStoreConfig(enabled=False)` | Persistent event configuration, passed through to the internal TaskPool |
+
+:::warning
+
+**Configuration is only passed down in part:** `TaskScheduler` passes storage, `worker_concurrency`, retries, checkpoint, progress write-back, group limits, waiting timeouts, event store and event bus fields to the internal `TaskPool`, and sets the lock type according to the storage type. Prefetch, monitoring, `task_timeout`, queue capacity, dead letter and other parameters still require constructing `TaskPool` directly or modifying the underlying config; `SchedulerConfig` does not expose these fields today.
+
+:::
+
+## Group limits (1.5)
+
+```python
+from neotask import GroupLimit, TaskPoolConfig
+
+config = TaskPoolConfig(
+    group_limits={
+        "llm": GroupLimit(max_concurrency=3, rate=60, per_seconds=60),
+        "email": GroupLimit(max_concurrency=8),
+    },
+    group_limit_default=None,
+    strict_groups=False,
+)
+pool.submit(data, group="llm")
+```
+
+| Field | Default | Notes |
+| --- | --- | --- |
+| `max_concurrency` | `None` | Maximum number of tasks from the same group executing concurrently |
+| `rate` | `None` | Maximum number of starts per unit time |
+| `per_seconds` | `1.0` | Rate window in seconds |
+| `burst` | Equal to `rate` | Burst capacity |
+
+When both dimensions are configured, both must be satisfied; `None` for both means no rate limiting. Admission is non-blocking: tasks that are not admitted are re-enqueued with a short delay and do not consume timeout or retry budget. For the full semantics see [Group limits and periodic deduplication](../concepts/group-limits.md).
+
+## Persistent events (1.6)
+
+```python
+from neotask import EventStoreConfig, TaskPoolConfig
+
+config = TaskPoolConfig.sqlite("/var/lib/neotask.db")
+config.event_store = EventStoreConfig(
+    enabled=True,
+    persist_progress=False,
+    max_total_events=1_000_000,
+    delivery_max_attempts=5,
+)
+```
+
+`EventStoreConfig` fields:
+
+| Field | Default | Notes |
+| --- | --- | --- |
+| `enabled` | `False` | Master switch; when off no tables or keys are created and nothing extra is written |
+| `persist_progress` | `False` | Whether `task.progress` is persisted |
+| `terminal_retention_seconds` | `86400` | Lifecycle event retention period in seconds |
+| `progress_retention_seconds` | `3600` | Progress event retention period in seconds |
+| `max_total_events` | `1000000` | Total event limit per node |
+| `max_events_per_task` | `1000` | Event count limit per task |
+| `overflow_policy` | `"reject"` | Overflow policy: `reject` / `prune_terminal` |
+| `prune_interval` | `60.0` | Periodic cleanup interval in seconds; ≤ 0 disables it |
+| `prune_batch_size` | `1000` | Entries removed per cleanup batch |
+| `delivery_poll_interval` | `0.5` | Consumer poll interval in seconds |
+| `delivery_batch_size` | `100` | Entries fetched per poll |
+| `delivery_max_attempts` | `5` | Maximum delivery attempts per event |
+| `delivery_retry_base_seconds` | `1.0` | Exponential backoff base in seconds |
+| `delivery_retry_max_seconds` | `300.0` | Backoff cap in seconds |
+| `max_dead_letters` | `10000` | Event dead letter capacity |
+| `dead_letter_retention_seconds` | `604800` | Dead letter retention period in seconds |
+
+:::note
+
+When the event store is enabled, `running_persist_delay` must be `0` (which is the default), otherwise constructing the configuration raises `ValueError`. SQLite / Redis keep events and consumer offsets across restarts; Memory can replay them only within the process. See [Reliable persistent events](../reliability/event-store.md) for details.
+
+:::
+
+## Common presets
+
+| Scenario | Configuration |
+| --- | --- |
+| Local development | `TaskPoolConfig.memory()` |
+| Single-machine persistence | `TaskPoolConfig.sqlite("/var/lib/neotask.db")`; writes are already serialized, but a single writer is still recommended |
+| Shared queue across nodes | `TaskPoolConfig.redis("redis://host:6379/0", node_id="worker-1")` |
+| Scheduled tasks | `SchedulerConfig.redis("redis://host:6379/0")` or `SchedulerConfig.sqlite(path)` |
+| Low-latency delayed tasks | `SchedulerConfig.high_performance()` (time wheel enabled) |
+
+## Environment variables {#env-vars}
+
+This version does not read environment variables; all configuration is passed in code. In containerized deployments, construct the configuration object explicitly in your startup script.

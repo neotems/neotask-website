@@ -57,13 +57,18 @@ const config: Config = {
         docs: {
           routeBasePath: 'docs',
           sidebarPath: './sidebars.ts',
-          lastVersion: '1.0',
-          onlyIncludeVersions: ['1.0'],
+          lastVersion: '1.6',
+          onlyIncludeVersions: ['1.6', '1.0'],
           versions: {
-            '1.0': {
-              label: 'v1.0',
-              path: 'v1.0',
+            '1.6': {
+              label: 'v1.6',
+              path: 'v1.6',
               badge: true,
+            },
+            '1.0': {
+              label: 'v1.0 (存档)',
+              path: 'v1.0',
+              badge: false,
             },
           },
           sidebarItemsGenerator,
@@ -94,8 +99,8 @@ const config: Config = {
       items: [
         {to: '/#features', label: '产品能力', position: 'left'},
         {to: '/#performance', label: '性能', position: 'left'},
-        {to: '/docs/v1.0/quickstart', label: '快速开始', position: 'left'},
-        {to: '/docs/v1.0/quickstart', label: '文档', position: 'left'},
+        {to: '/docs/v1.6/quickstart', label: '快速开始', position: 'left'},
+        {to: '/docs/v1.6/quickstart', label: '文档', position: 'left'},
         {href: `${GITHUB}/releases`, label: '更新日志', position: 'left'},
         {href: `${GITHUB}/discussions`, label: '社区', position: 'left'},
         {href: 'https://helpenx.com/', label: 'HelpEnx Hub', position: 'left'},
@@ -116,7 +121,7 @@ const config: Config = {
           title: '产品',
           items: [
             {label: '产品能力', to: '/#features'},
-            {label: '文档中心', to: '/docs/v1.0/quickstart'},
+            {label: '文档中心', to: '/docs/v1.6/quickstart'},
             {label: '更新日志', href: `${GITHUB}/releases`},
             {label: 'PyPI', href: PYPI},
           ],
@@ -124,10 +129,10 @@ const config: Config = {
         {
           title: '文档',
           items: [
-            {label: '快速上手', to: '/docs/v1.0/quickstart'},
-            {label: '架构设计', to: '/docs/v1.0/architecture'},
-            {label: 'API 参考', to: '/docs/v1.0/api-reference'},
-            {label: '性能基准', to: '/docs/v1.0/benchmarks'},
+            {label: '快速上手', to: '/docs/v1.6/quickstart'},
+            {label: '架构设计', to: '/docs/v1.6/architecture'},
+            {label: 'API 参考', to: '/docs/v1.6/api-reference'},
+            {label: '性能基准', to: '/docs/v1.6/benchmarks'},
           ],
         },
         {

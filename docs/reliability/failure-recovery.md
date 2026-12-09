@@ -58,6 +58,35 @@ Redis 模式下，下列情况会写入死信队列：
 
 死信保存在 `neotask:dead_letter` 列表与 `neotask:dead_letter:index` 哈希中，默认保留 7 天、最多 10000 条。当前版本没有公开的查询或重放 API，需要人工通过 Redis 客户端读取 `DeadLetterQueue` 数据结构，或自行封装。
 
+## 事件侧的可恢复性（1.6）
+
+上面的回收、重试与死信解决的是“任务本身”的失败恢复。1.6 引入持久化事件后，多了一条独立的恢复路径：任务的状态变化先原子写入事件存储，再由后台投递器异步派发给订阅者与消费者。
+
+| 故障 | 任务侧结果 | 事件侧结果 |
+| --- | --- | --- |
+| 进程在投递前崩溃 | 任务状态已按配置持久化 | 事件仍在存储中，重启后按游标继续投递 |
+| 订阅者回调抛异常 | 不影响任务 | 按 `delivery_max_attempts` 重试，超限转入事件死信 |
+| 进程重启 | running 任务按任务侧规则处理 | 消费者从已提交的 offset 继续，至少投递一次 |
+| 存储写满/超容量 | 任务写入回滚 | 按 `overflow_policy` 拒绝提交或裁剪已结束事件 |
+
+任务死信队列与事件死信是两套独立机制：前者存 Redis 中的失败任务记录，后者存投递失败的事件。事件死信通过 `list_dead_letters()` 查询、`replay_dead_letter()` 重放；任务死信仍需人工处理。
+
+```python
+# 查看并重放投递失败的事件
+for letter in pool.list_dead_letters(limit=20):
+    print(letter.event_id, letter.consumer, letter.reason, letter.attempts)
+
+pool.replay_dead_letter(letter.event_id)
+```
+
+:::warning
+
+**启用事件存储前先备份：**关闭 `persist_progress` 可显著降低写入量，但进度事件将无法在崩溃后回放。生产环境建议先测出事件写入对吞吐的影响，再决定 `max_total_events` 与保留期。
+
+:::
+
+投递语义是“至少一次”而非“恰好一次”：消费者需要按 `event_id` 或业务键做幂等。完整配置、游标与崩溃矩阵见 [持久化事件](./event-store.md)。
+
 ## 业务失败与系统异常
 
 1.1 起，执行器可以主动登记“业务判定不通过”。它与抛异常的处理方式不同：业务失败直接定稿为 `failed`，不进入自动重试，也不写入死信队列。

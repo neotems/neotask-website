@@ -3,7 +3,7 @@ title: "延时与周期任务"
 description: "延时、指定时间、固定间隔与 Cron 任务的提交、管理和错过策略。"
 slug: /delayed-tasks
 sidebar_label: "延时与周期任务"
-sidebar_position: 5
+sidebar_position: 6
 ---
 
 延时任务是“在某个时间点执行一次”，周期任务是“按间隔或 Cron 重复执行”。两者都由 `TaskScheduler` 提供，底层复用 `TaskPool` 的执行与存储。

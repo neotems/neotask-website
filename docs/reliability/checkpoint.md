@@ -3,7 +3,7 @@ title: "断点续跑"
 description: "保存任务中间状态，并在自动重试、手动重试或显式提交时从最近 checkpoint 恢复。"
 slug: /checkpoint
 sidebar_label: "断点续跑"
-sidebar_position: 2
+sidebar_position: 3
 ---
 
 1.1 起 NeoTask 支持断点续跑：任务在执行过程中把中间状态写入 checkpoint 仓储，任务被重试或重新提交时，最近一次状态会注入 `data["__checkpoint__"]`，业务代码不必从头开始。它适合分页导入、批量处理、长链路调用等可以按进度切分的任务。

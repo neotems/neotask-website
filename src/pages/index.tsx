@@ -7,7 +7,7 @@ import Heading from '@theme/Heading';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import styles from './index.module.css';
 
-const DOCS = '/docs/v1.0';
+const DOCS = '/docs/v1.6';
 const GITHUB = 'https://github.com/neopen/neotask';
 const PYPI = 'https://pypi.org/project/neotask/';
 const INSTALL = 'pip install neotask';
@@ -198,7 +198,7 @@ pool.start()`,
 
 const COPY = {
   'zh-Hans': {
-    announce: 'NeoTask v1.2.1 已发布',
+    announce: 'NeoTask v1.6.0 已发布',
     announceLink: '查看更新',
     eyebrow: '轻量级 Python 异步任务队列',
     heroA: '把异步任务从',
@@ -217,7 +217,7 @@ const COPY = {
       ['0.471', 'ms SQLite 单次写入'],
       ['0', '必需外部服务'],
     ],
-    proofNote: '数据来源 v1.2.1 内置基准，环境与方法见性能基准页。',
+    proofNote: '数据来源官方内置基准（1.2.1 实测），事件存储默认关闭，口径与环境见性能基准页。',
     whyEyebrow: '为什么是 NeoTask',
     whyTitle: '少写胶水代码，多交付业务',
     whyLede: '把调度、并发、重试和状态管理留在库内部，业务代码只关心「做什么」。',
@@ -333,7 +333,7 @@ const COPY = {
     ],
     benchEyebrow: '性能',
     benchTitle: '先看数字，再看场景',
-    benchLede: '以下为 v1.2.1 内置基准在 4 vCPU / 8 GB 环境下的结果，完整报告见性能基准页。',
+    benchLede: '以下为官方内置基准在 4 vCPU / 8 GB 环境下的结果（1.2.1 实测，1.6 默认关闭事件存储），完整报告见性能基准页。',
     bench: [
       {label: '吞吐', value: '4,241', unit: 'tasks/s', note: '200 并发，5 ms 执行器'},
       {label: 'p99 延迟', value: '1.1–2.2', unit: 'ms', note: '提交到结果回传'},
@@ -343,15 +343,19 @@ const COPY = {
     benchLink: '查看完整基准与方法',
     docsEyebrow: '文档',
     docsTitle: '从安装到多节点，一条路径走完',
-    docsLede: '文档按版本发布，当前版本 v1.0 覆盖 1.x 全部能力。',
+    docsLede: '文档按版本发布，当前 v1.6 覆盖 1.6 全部能力，v1.0 保留为历史存档。',
     docsLinks: [
       {cat: '开始', title: '快速开始', desc: '安装、校验与第一个任务', slug: 'quickstart'},
       {cat: '开始', title: '配置参考', desc: '并发、超时、存储与重试参数', slug: 'configuration'},
       {cat: '核心', title: '架构概览', desc: '分层设计与执行模型', slug: 'architecture'},
       {cat: '核心', title: '任务生命周期', desc: '状态流转与事件', slug: 'task-lifecycle'},
+      {cat: '核心', title: '等待与信号', desc: '人工审批与外部回调', slug: 'human-in-the-loop'},
+      {cat: '核心', title: '分组限流', desc: '并发配额与周期去重', slug: 'group-limits'},
+      {cat: '可靠性', title: '可靠持久化事件', desc: '原子写入、重放与死信', slug: 'event-store'},
       {cat: '可靠性', title: '断点续跑', desc: '长任务保存与恢复', slug: 'checkpoint'},
       {cat: '可靠性', title: '监控与健康检查', desc: '指标快照与推送', slug: 'monitoring'},
       {cat: '参考', title: 'API 参考', desc: '公开接口与参数', slug: 'api-reference'},
+      {cat: '参考', title: 'Web 操作台', desc: '浏览器查看与操作任务', slug: 'web-console'},
       {cat: '参考', title: '性能基准', desc: '吞吐、延迟与方法', slug: 'benchmarks'},
     ],
     docsAll: '浏览全部文档',
@@ -360,7 +364,8 @@ const COPY = {
     faq: [
       ['NeoTask 和 Celery 有什么区别？', 'NeoTask 面向 asyncio 原生、单进程可跑的场景，内置定时调度、断点续跑与成本采集，不需要先搭 Redis 与 beat。规模上到多节点时再切 Redis 后端。'],
       ['必须安装 Redis 吗？', '不必须。默认内存模式零配置运行，生产可用 SQLite 落盘；只有多节点共享队列时才需要 Redis。'],
-      ['支持 Python 3.8 吗？', '支持。要求 Python ≥ 3.8，基础依赖为 aiosqlite、croniter 与 colorama。'],
+      ['支持 Python 3.8 吗？', '不支持。1.6 起要求 Python ≥ 3.10，基础依赖为 aiosqlite、croniter 与 colorama。'],
+      ['进程重启后事件还在吗？', '开启 1.6 持久化事件后，生命周期事件与任务状态同事务落库，SQLite / Redis 重启后可查询与重放；默认关闭，关闭时性能与 1.5 一致。'],
       ['任务失败了会怎样？', '按配置的重试策略自动重试，每次尝试的错误都会写入任务记录；超过重试上限后进入 failed 状态并可查询原因。'],
       ['能跑阻塞函数吗？', '可以。传入普通同步函数会被包装为异步执行器；CPU 密集型或阻塞 IO 建议显式使用 ThreadExecutor 或 ProcessExecutor。'],
     ],
@@ -373,7 +378,7 @@ const COPY = {
     codeLink: '查看快速开始',
   },
   en: {
-    announce: 'NeoTask v1.2.1 is out',
+    announce: 'NeoTask v1.6.0 is out',
     announceLink: 'See what changed',
     eyebrow: 'Lightweight async task queue for Python',
     heroA: 'Turn async work from ',
@@ -392,7 +397,7 @@ const COPY = {
       ['0.471', 'ms SQLite write'],
       ['0', 'required services'],
     ],
-    proofNote: 'Numbers from the v1.2.1 built-in benchmark. Environment and method on the benchmarks page.',
+    proofNote: 'Numbers from the official built-in benchmark (measured on 1.2.1; the 1.6 event store is off by default). Environment and method on the benchmarks page.',
     whyEyebrow: 'Why NeoTask',
     whyTitle: 'Less glue code, more product',
     whyLede: 'Scheduling, concurrency, retries, and state live inside the library. Your code only says what to do.',
@@ -508,7 +513,7 @@ const COPY = {
     ],
     benchEyebrow: 'Performance',
     benchTitle: 'Numbers first, context second',
-    benchLede: 'Results from the v1.2.1 built-in benchmark on 4 vCPU / 8 GB. The full report lives on the benchmarks page.',
+    benchLede: 'Official built-in benchmark results on 4 vCPU / 8 GB (measured on 1.2.1, with the 1.6 event store off). The full report lives on the benchmarks page.',
     bench: [
       {label: 'Throughput', value: '4,241', unit: 'tasks/s', note: '200 concurrent, 5 ms executor'},
       {label: 'p99 latency', value: '1.1–2.2', unit: 'ms', note: 'Submit to result delivery'},
@@ -518,15 +523,19 @@ const COPY = {
     benchLink: 'Read the full benchmark',
     docsEyebrow: 'Documentation',
     docsTitle: 'From install to multi-node, one path',
-    docsLede: 'Docs ship per version. The current v1.0 line covers every 1.x capability.',
+    docsLede: 'Docs ship per version. The current v1.6 line covers every 1.6 capability; v1.0 is kept as an archive.',
     docsLinks: [
       {cat: 'Start', title: 'Quickstart', desc: 'Install, verify, first task', slug: 'quickstart'},
       {cat: 'Start', title: 'Configuration', desc: 'Concurrency, timeouts, storage, retries', slug: 'configuration'},
       {cat: 'Core', title: 'Architecture', desc: 'Layers and execution model', slug: 'architecture'},
       {cat: 'Core', title: 'Task lifecycle', desc: 'States and events', slug: 'task-lifecycle'},
+      {cat: 'Core', title: 'Waiting & signals', desc: 'Approvals and external callbacks', slug: 'human-in-the-loop'},
+      {cat: 'Core', title: 'Group limits', desc: 'Concurrency quotas and slot dedup', slug: 'group-limits'},
+      {cat: 'Reliability', title: 'Durable events', desc: 'Atomic writes, replay, dead letters', slug: 'event-store'},
       {cat: 'Reliability', title: 'Checkpoints', desc: 'Save and resume long tasks', slug: 'checkpoint'},
       {cat: 'Reliability', title: 'Monitoring', desc: 'Metric snapshots and pushes', slug: 'monitoring'},
       {cat: 'Reference', title: 'API reference', desc: 'Public interfaces and parameters', slug: 'api-reference'},
+      {cat: 'Reference', title: 'Web console', desc: 'Inspect and drive tasks in a browser', slug: 'web-console'},
       {cat: 'Reference', title: 'Benchmarks', desc: 'Throughput, latency, method', slug: 'benchmarks'},
     ],
     docsAll: 'Browse all docs',
@@ -535,7 +544,8 @@ const COPY = {
     faq: [
       ['How is NeoTask different from Celery?', 'NeoTask targets asyncio-native, single-process workloads with built-in scheduling, checkpoints, and cost tracking — no Redis or beat required upfront. Switch to Redis when you need multiple nodes.'],
       ['Do I need Redis?', 'No. The default in-memory mode needs no configuration; SQLite adds durability for production. Redis is only needed for shared queues across nodes.'],
-      ['Does it support Python 3.8?', 'Yes. Python ≥ 3.8 with aiosqlite, croniter, and colorama as base dependencies.'],
+      ['Does it support Python 3.8?', 'No. Since 1.6 it requires Python ≥ 3.10, with aiosqlite, croniter, and colorama as base dependencies.'],
+      ['Do events survive a restart?', 'With the 1.6 durable event store enabled, lifecycle events and task state commit in one transaction, so SQLite / Redis keep them queryable and replayable after a restart. It is off by default, and performance matches 1.5 when disabled.'],
       ['What happens when a task fails?', 'It retries per the configured policy. Each attempt and error is recorded; after the retry limit the task enters failed with a queryable reason.'],
       ['Can I run blocking functions?', 'Yes. Plain sync callables are wrapped automatically. For CPU-bound or blocking IO, use ThreadExecutor or ProcessExecutor explicitly.'],
     ],
@@ -706,15 +716,16 @@ function FeatureVisual({kind, t}: {kind: string; t: (typeof COPY)['zh-Hans']}): 
 
 export default function Home(): JSX.Element {
   const {i18n} = useDocusaurusContext();
-  const t = COPY[i18n.currentLocale === 'zh-Hans' ? 'zh-Hans' : 'en'];
-  const snippets = SNIPPETS[i18n.currentLocale === 'zh-Hans' ? 'zh-Hans' : 'en'];
+  const isZh = i18n.currentLocale === 'zh-Hans';
+  const t = COPY[isZh ? 'zh-Hans' : 'en'];
+  const snippets = SNIPPETS[isZh ? 'zh-Hans' : 'en'];
   const [activeSnippet, setActiveSnippet] = useState(0);
   const snippet = snippets[activeSnippet];
 
   return (
     <Layout
-      title="NeoTask · 轻量级 Python 异步任务队列"
-      description="asyncio 原生的 Python 任务队列与调度器：即时任务、Cron 定时、持久化、分布式锁、断点续跑与可观测性。">
+      title={isZh ? 'NeoTask · 轻量级 Python 异步任务队列' : 'NeoTask · Lightweight async task queue for Python'}
+      description={isZh ? 'asyncio 原生的 Python 任务队列与调度器：即时任务、Cron 定时、持久化、分布式锁、断点续跑与可观测性。' : 'An asyncio-native Python task queue and scheduler: immediate tasks, Cron scheduling, persistence, distributed locks, checkpoints and observability.'}>
       <main className={styles.page}>
         <section className={styles.hero}>
           <div className={styles.heroGridBg} aria-hidden="true" />
@@ -801,7 +812,7 @@ export default function Home(): JSX.Element {
                 <p>{t.featuresLede}</p>
               </div>
               <Link className={styles.textLink} to={`${DOCS}/architecture`}>
-                架构设计
+                {isZh ? '架构设计' : 'Architecture'}
                 <Icon name="arrow" className={styles.iconXs} />
               </Link>
             </div>
@@ -823,8 +834,18 @@ export default function Home(): JSX.Element {
               ))}
             </div>
             <p className={styles.sectionNote}>
-              需要完整参数与行为约定？参见 <Link to={`${DOCS}/configuration`}>配置参考</Link> 与{' '}
-              <Link to={`${DOCS}/api-reference`}>API 参考</Link>。
+              {isZh ? (
+                <>
+                  需要完整参数与行为约定？参见 <Link to={`${DOCS}/configuration`}>配置参考</Link> 与{' '}
+                  <Link to={`${DOCS}/api-reference`}>API 参考</Link>。
+                </>
+              ) : (
+                <>
+                  Need the full parameters and behavior contract? See{' '}
+                  <Link to={`${DOCS}/configuration`}>Configuration</Link> and{' '}
+                  <Link to={`${DOCS}/api-reference`}>API reference</Link>.
+                </>
+              )}
             </p>
           </div>
         </section>

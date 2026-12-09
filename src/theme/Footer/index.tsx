@@ -15,13 +15,13 @@ const copy = {
         嵌入你的应用，不需要额外部署中间件。
       </>
     ),
-    status: 'v1.2.1 · 发布于 2026-11-22',
+    status: 'v1.6.0 · 发布于 2026-12-08',
     columns: [
       {
         title: '产品',
         links: [
           {label: '产品能力', to: '/#features'},
-          {label: '文档中心', to: '/docs/v1.0/quickstart'},
+          {label: '文档中心', to: '/docs/v1.6/quickstart'},
           {label: '更新日志', href: `${GITHUB}/releases`},
           {label: 'PyPI', href: PYPI},
         ],
@@ -29,10 +29,10 @@ const copy = {
       {
         title: '文档',
         links: [
-          {label: '快速上手', to: '/docs/v1.0/quickstart'},
-          {label: '架构设计', to: '/docs/v1.0/architecture'},
-          {label: 'API 参考', to: '/docs/v1.0/api-reference'},
-          {label: '性能基准', to: '/docs/v1.0/benchmarks'},
+          {label: '快速上手', to: '/docs/v1.6/quickstart'},
+          {label: '架构设计', to: '/docs/v1.6/architecture'},
+          {label: 'API 参考', to: '/docs/v1.6/api-reference'},
+          {label: '性能基准', to: '/docs/v1.6/benchmarks'},
         ],
       },
       {
@@ -71,13 +71,13 @@ const copy = {
         Embed it in your app — no extra middleware to deploy.
       </>
     ),
-    status: 'v1.2.1 · released 2026-11-22',
+    status: 'v1.6.0 · released 2026-12-08',
     columns: [
       {
         title: 'Product',
         links: [
           {label: 'Capabilities', to: '/#features'},
-          {label: 'Documentation', to: '/docs/v1.0/quickstart'},
+          {label: 'Documentation', to: '/docs/v1.6/quickstart'},
           {label: 'Changelog', href: `${GITHUB}/releases`},
           {label: 'PyPI', href: PYPI},
         ],
@@ -85,10 +85,10 @@ const copy = {
       {
         title: 'Docs',
         links: [
-          {label: 'Quickstart', to: '/docs/v1.0/quickstart'},
-          {label: 'Architecture', to: '/docs/v1.0/architecture'},
-          {label: 'API reference', to: '/docs/v1.0/api-reference'},
-          {label: 'Benchmarks', to: '/docs/v1.0/benchmarks'},
+          {label: 'Quickstart', to: '/docs/v1.6/quickstart'},
+          {label: 'Architecture', to: '/docs/v1.6/architecture'},
+          {label: 'API reference', to: '/docs/v1.6/api-reference'},
+          {label: 'Benchmarks', to: '/docs/v1.6/benchmarks'},
         ],
       },
       {

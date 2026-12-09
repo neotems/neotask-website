@@ -3,7 +3,7 @@ title: "优先级队列"
 description: "四级优先级的排序规则、同级 FIFO 边界与批量提交行为。"
 slug: /priority-queue
 sidebar_label: "优先级队列"
-sidebar_position: 4
+sidebar_position: 5
 ---
 
 NeoTask 使用四级优先级。数值越小越优先，`CRITICAL` 最先被取出。优先级在提交时确定，任务执行期间不会改变。

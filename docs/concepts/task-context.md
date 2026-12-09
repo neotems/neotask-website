@@ -3,7 +3,7 @@ title: "任务关联与共享上下文"
 description: "父子任务关联、外部指定 task_id 的唯一性语义，以及仅 memory 后端可用的 Blackboard。"
 slug: /task-context
 sidebar_label: "任务关联与共享上下文"
-sidebar_position: 3
+sidebar_position: 4
 ---
 
 1.1 补齐了三类“任务之间”的能力：父子任务关联、外部指定 `task_id`，以及 memory 模式下的进程内共享上下文（Blackboard）。NeoTask 只负责记录、查询与保存，不做依赖编排、状态汇总或跨节点共享。

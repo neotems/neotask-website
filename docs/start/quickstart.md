@@ -1,6 +1,6 @@
 ---
 title: "快速开始"
-description: "安装 NeoTask 1.2.1，提交第一个任务，并选择同步、异步或上下文管理器用法。"
+description: "安装 NeoTask 1.6.0，提交第一个任务，并选择同步、异步或上下文管理器用法。"
 slug: /quickstart
 sidebar_label: "快速开始"
 sidebar_position: 1
@@ -12,10 +12,11 @@ NeoTask 1.x 提供两个入口：`TaskPool` 负责即时任务，`TaskScheduler`
 
 | 项目 | 要求 |
 | --- | --- |
-| Python | ≥ 3.8 |
+| Python | ≥ 3.10（3.8 / 3.9 已 EOL） |
 | 基础依赖 | `aiosqlite`、`croniter`、`colorama` |
 | Redis 后端 | `pip install "neotask[redis]"` |
 | 系统指标 | `pip install "neotask[monitor]"` |
+| Web 操作台 | `pip install "neotask[ui]"` |
 
 ```bash
 pip install neotask
@@ -25,15 +26,15 @@ pip install neotask
 
 ```bash
 python -c "import neotask; print(neotask.__version__)"
-# 1.2.1
+# 1.6.0
 
 neotask --version
-# neotask 1.2.1
+# neotask 1.6.0
 ```
 
 如果导入失败，先确认当前 Python 环境与安装位置一致。Redis 后端和系统指标是可选依赖，未安装时不影响内存模式运行。1.0.8 起安装包提供 `neotask` 命令行入口，支持版本查询与轻量基准；完整基准与 API 说明见 [性能基准](../reference/benchmarks.md)。
 
-1.1 起还提供断点续跑、业务失败上报、成本采集与父子任务关联；1.2 新增 `get_metrics()` 轻量监控快照与 `on_metrics()` 周期推送。需要这些能力时，从 [断点续跑](../reliability/checkpoint.md) 或 [监控与健康检查](../reliability/monitoring.md) 开始。
+1.3 起支持人工介入（等待与信号），1.4 提供 Web 操作台，1.5 增加分组限流与周期 slot 去重，1.6 引入可靠持久化事件。需要这些能力时，从 [可靠持久化事件](../reliability/event-store.md) 或 [监控与健康检查](../reliability/monitoring.md) 开始。
 
 ## 轻量性能自测
 
@@ -113,6 +114,24 @@ results = pool.wait_all(task_ids, timeout=60)
 # {task_id: result}；失败任务的值形如 {"error": "..."}
 ```
 
+## 可选：可靠持久化事件（1.6）
+
+需要进程重启后补做回调或审计任务历史时，开启持久化事件：
+
+```python
+from neotask import EventStoreConfig, TaskPool, TaskPoolConfig
+
+config = TaskPoolConfig.sqlite("tasks.db")
+config.event_store = EventStoreConfig(enabled=True)
+
+with TaskPool(executor=handle, config=config) as pool:
+    pool.register_event_consumer("audit", audit_handler, start_from="earliest")
+    task_id = pool.submit({"value": 1})
+    print(pool.list_task_events(task_id))
+```
+
+事件与任务状态同事务写入，消费者按位点至少一次投递。完整配置、游标、死信与只读视图见 [可靠持久化事件](../reliability/event-store.md)。
+
 ## 常见错误
 
 | 现象 | 常见原因 | 处理 |
@@ -127,8 +146,11 @@ results = pool.wait_all(task_ids, timeout=60)
 
 - 调整并发、超时、存储与重试：[配置参考](./configuration.md)
 - 了解任务状态与事件：[任务生命周期](../concepts/task-lifecycle.md)
+- 需要审批或人工介入：[等待与信号](../concepts/human-in-the-loop.md)
+- 限制第三方 API 并发：[分组限流与周期去重](../concepts/group-limits.md)
+- 可靠回调、审计与重启续读：[可靠持久化事件](../reliability/event-store.md)
+- 浏览器里查看与操作任务：[Web 操作台](../reference/web-console.md)
 - 长任务保存进度：[断点续跑](../reliability/checkpoint.md)
-- 采集 token、API 调用与耗时：[成本与耗时](../reliability/cost-tracking.md)
 - 部署多节点：[分布式部署](../concepts/distributed.md)
 
 :::note

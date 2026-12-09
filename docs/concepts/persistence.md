@@ -3,10 +3,10 @@ title: "持久化存储"
 description: "Memory、SQLite、Redis 三种后端的适用场景、数据语义与切换方式。"
 slug: /persistence
 sidebar_label: "持久化存储"
-sidebar_position: 6
+sidebar_position: 7
 ---
 
-存储后端决定任务记录、队列和周期定义在进程退出后是否保留。NeoTask 1.x 提供 memory、SQLite、Redis 三种实现，通过 `storage_type` 选择。
+存储后端决定任务记录、队列和周期定义在进程退出后是否保留。NeoTask 1.x 提供 memory、SQLite、Redis 三种实现，通过 `storage_type` 选择；1.6 的持久化事件复用同一后端，开启后事件与位点也按这里的规则保留。
 
 ## 对比
 
@@ -17,6 +17,7 @@ sidebar_position: 6
 | 队列 | 堆 | 表 | ZSET |
 | 跨进程共享 | 否 | 有限（同一文件） | 是 |
 | 故障回收 | 无 | 无 | 有 |
+| 持久化事件（1.6） | 进程内 | 跨重启 | 跨重启 |
 | 适用规模 | 开发与测试 | 单机低频 | 多节点、高并发 |
 
 ## memory
@@ -44,6 +45,17 @@ pool = TaskPool(executor=handle, config=config)
 | `queue` | 待执行任务的 ID、优先级、入队时间 |
 | `task_checkpoints` | 断点续跑状态，按 `(task_id, version)` 保存 |
 | `periodic_tasks` / `periodic_executions` | 周期任务定义与执行记录（启用持久化时） |
+
+开启 `event_store` 后额外创建事件表，关闭时不会创建：
+
+| 表 | 内容 |
+| --- | --- |
+| `task_events` | 持久化事件主体，`sequence` 全局单调，`event_id` 为 `evt_{sequence}` |
+| `event_store_meta` | 序号水位、已清理水位与事件计数 |
+| `task_event_meta` | 单任务事件计数，用于 `max_events_per_task` |
+| `event_consumer_offsets` | 每个消费者已提交的位点 |
+| `event_delivery_retries` | 待重试的投递记录与下次尝试时间 |
+| `event_dead_letters` | 投递重试耗尽的事件快照 |
 
 :::warning
 
@@ -75,6 +87,7 @@ pool = TaskPool(executor=handle, config=config)
 | `neotask:nodes` | Set | 节点集合 |
 | `neotask:node:{node_id}` | Hash | 节点信息与心跳 |
 | `neotask:dead_letter` | List | 死信队列 |
+| `neotask:events:*` | String / Hash / ZSET | 1.6 持久化事件：序号、事件体、索引、时间索引、消费者与死信 |
 | `periodic_task:{id}` | String | 周期任务定义 |
 | `periodic_tasks` | Set | 周期任务 ID 集合 |
 
@@ -90,7 +103,9 @@ pool = TaskPool(executor=handle, config=config)
 | Checkpoint | 是（SQLite / Redis） | memory 仅进程内；任务删除或终态清理时一并删除 |
 | Blackboard 上下文 | 否 | 仅 memory 后端提供，进程退出即丢失 |
 | 延时堆 / 时间轮 | 否 | 仅进程内，重启后等待中的任务不会自动入队 |
-| 指标、事件、进度回调 | 否 | 运行时数据 |
+| EventBus 实时事件 | 否 | 进程内尽力而为，不跨重启 |
+| 持久化事件与消费者位点 | 是（SQLite / Redis，需启用 `event_store`） | memory 仅进程内；事件有独立保留期，不随任务删除 |
+| 指标、进度回调 | 否 | 运行时数据；进度事件在 `persist_progress=True` 时才持久化 |
 
 ## 老库自动升级（1.1）
 
@@ -118,3 +133,5 @@ pool.cleanup_terminal_tasks()
 ```
 
 任务级 `ttl` 同时用于回收器判断 `running` 超时，因此它既影响故障回收，也影响默认的终态保留时长。需要长期保留审计记录时，应关闭自动清理或设置更大的 `terminal_retention_seconds`，并自行归档。被清理任务的 checkpoint 会一并删除；死信队列仍按 `dead_letter_ttl`（默认 7 天）过期，不受终态清理影响。
+
+持久化事件有独立的清理循环：生命周期事件按 `terminal_retention_seconds`、进度事件按 `progress_retention_seconds`，每 `prune_interval` 清理一批。**删除任务或终态清理不会删除事件**，事件按自身策略保留；需要立即移除时调用 `purge_task_events(task_id)`。上限由 `max_total_events` 与 `max_events_per_task` 控制，超限行为见 [可靠持久化事件](../reliability/event-store.md)。
