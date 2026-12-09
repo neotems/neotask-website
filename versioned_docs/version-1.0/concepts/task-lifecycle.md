@@ -14,8 +14,9 @@ sidebar_position: 2
 | --- | --- | --- |
 | `pending` | 已创建，等待 Worker 出队 | 否 |
 | `running` | 已被某个节点取走并开始执行 | 否 |
+| `waiting` | 1.3 执行中主动挂起，等待外部 `signal()`；不占 Worker 槽位 | 否 |
 | `success` | 执行完成且返回值已保存 | 是 |
-| `failed` | 执行失败且重试已耗尽、被回收器判定失败，或执行器上报业务失败 | 是 |
+| `failed` | 执行失败且重试已耗尽、被回收器判定失败、等待超时，或执行器上报业务失败 | 是 |
 | `cancelled` | 被显式取消 | 是 |
 | `scheduled` | 枚举中预留；1.x 的延时任务在等待期间仍为 `pending` | 否 |
 
@@ -25,12 +26,16 @@ sidebar_position: 2
 stateDiagram-v2
     [*] --> pending: submit()
     pending --> running
+    running --> waiting: wait_for_signal()
+    waiting --> pending: signal(payload)
+    waiting --> failed: 等待超时
     running --> success
     running --> failed: 执行失败 / 超时 / 回收
     failed --> pending: 自动重试
     failed --> [*]: 重试耗尽
     pending --> cancelled: 未开始取消
     running --> cancelled: 运行中取消
+    waiting --> cancelled: 等待中取消
     success --> [*]
     cancelled --> [*]
 ```
@@ -64,14 +69,19 @@ stateDiagram-v2
 | `on_cancelled` | `task.cancelled` | `None` |
 | `on_progress` | `task.progress` | `{"progress": 0.5, "message": "...", "timestamp": ...}` |
 | `on_reclaimed` | `task.reclaimed` | 回收原因等信息 |
+| `event_bus.subscribe("task.waiting", handler)` | `task.waiting`（1.3） | 等待键与到期时间 |
+| `event_bus.subscribe("task.signal_received", handler)` | `task.signal_received`（1.3） | 唤醒 payload |
+| `event_bus.subscribe("task.signal_reverted", handler)` | `task.signal_reverted`（1.3） | 唤醒后入队失败的回滚原因 |
 | `event_bus.subscribe("task.checkpointed", handler)` | `task.checkpointed` | `{"version": 3}` |
 | `event_bus.subscribe("task.cost_reported", handler)` | `task.cost_reported` | 本次上报的成本明细 |
 
 :::note
 
-**1.1 新增事件没有便捷方法：**`task.checkpointed` 与 `task.cost_reported` 只能通过 `pool.event_bus.subscribe("事件名", handler)` 订阅，`TaskPool` 没有提供 `on_checkpointed()` / `on_cost_reported()`。
+**1.1 / 1.3 新增事件没有便捷方法：**`task.checkpointed`、`task.cost_reported`、`task.waiting`、`task.signal_received`、`task.signal_reverted` 只能通过 `pool.event_bus.subscribe("事件名", handler)` 订阅。
 
 :::
+
+启用 [持久化事件](../reliability/event-store.md) 后，上表中的状态迁移事件会与任务状态同事务写入事件存储：`created`、`started`、`waiting`、`signal_received`、`signal_reverted`、`completed`、`failed`、`cancelled`、`retry`、`deleted` 可查询与重放；`reclaimed`、`progress`（默认）、`checkpointed`、`cost_reported` 不在持久化范围内。
 
 ```python
 import asyncio
@@ -103,7 +113,7 @@ print(pool.event_bus.get_stats())
 
 :::warning
 
-**慢订阅者会延后事件时刻：**事件由独立消费任务处理，`task.completed` 的观测时间可能晚于任务实际完成时间。需要精确执行耗时时，在任务体内打点或用 `get_task()` 的时间戳；不要把事件延迟当作执行延迟。
+**慢订阅者会延后事件时刻**：事件由独立消费任务处理，`task.completed` 的观测时间可能晚于任务实际完成时间。需要精确执行耗时时，在任务体内打点或用 `get_task()` 的时间戳；不要把事件延迟当作执行延迟。
 
 :::
 
@@ -156,18 +166,18 @@ def thread_task(data):
 
 | 操作 | 行为 | 限制 |
 | --- | --- | --- |
-| `cancel(task_id)` | 从队列移除并置为 `cancelled` | 仅 `pending` / `running` 可取消；正在执行的业务代码不会被强制终止 |
+| `cancel(task_id)` | 从队列移除并置为 `cancelled` | 仅 `pending` / `running` / `waiting` 可取消；正在执行的业务代码不会被强制终止 |
 | `retry(task_id, delay=0)` | 把终态任务重置为 `pending` 并重新入队，同时注入最近一次 checkpoint | 仅 `failed` / `cancelled` 可重试；`retry_count` 保留 |
 | `delete(task_id)` | 删除任务记录并清理等待者 | 不会停止已经开始执行的代码 |
 
 :::note
 
-**自动重试：**执行失败后，若 `retry_count < max_retries`，任务回到 `pending` 并以 `retry_delay × n` 的延迟重新入队。自动重试与手动重试都会把最近一次 checkpoint 注入 `data["__checkpoint__"]`；重试耗尽后写入 `failed`，Redis 模式下同时投递死信队列。
+**自动重试**：执行失败后，若 `retry_count < max_retries`，任务回到 `pending` 并以 `retry_delay × n` 的延迟重新入队。自动重试与手动重试都会把最近一次 checkpoint 注入 `data["__checkpoint__"]`；重试耗尽后写入 `failed`，Redis 模式下同时投递死信队列。
 
 :::
 
 :::note
 
-**业务失败：**执行器调用 `report_failure(reason, detail)` 后，任务在本次执行结束时直接置为 `failed`，记录 `failure_reason`，不消耗重试预算、不写入死信队列。判定与外部终结方式见 [故障恢复](../reliability/failure-recovery.md)。
+**业务失败**：执行器调用 `report_failure(reason, detail)` 后，任务在本次执行结束时直接置为 `failed`，记录 `failure_reason`，不消耗重试预算、不写入死信队列。判定与外部终结方式见 [故障恢复](../reliability/failure-recovery.md)。
 
 :::

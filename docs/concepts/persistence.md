@@ -59,7 +59,7 @@ pool = TaskPool(executor=handle, config=config)
 
 :::warning
 
-**并发写入限制：**SQLite 单连接写入已串行化，同一进程内的多个 Worker 并发提交不会报 `database is locked`，但写入仍是一个接一个执行，多 Worker 不会带来线性扩展。1.2.1 端到端对照中，1,000 任务、4 Worker 为 519 tasks/s、P50 1.0 s；Memory 同路径为 4,761 tasks/s。生产环境仍建议单写入者；需要高并发写入时改用 Redis。
+**并发写入限制**：SQLite 单连接写入已串行化，同一进程内的多个 Worker 并发提交不会报 `database is locked`，但写入仍是一个接一个执行，多 Worker 不会带来线性扩展。1.2.1 端到端对照中，1,000 任务、4 Worker 为 519 tasks/s、P50 1.0 s；Memory 同路径为 4,761 tasks/s。生产环境仍建议单写入者；需要高并发写入时改用 Redis。
 
 :::
 

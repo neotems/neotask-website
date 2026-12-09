@@ -54,7 +54,7 @@ pip install -e ".[dev]"
 | `pre-commit` | 提交前自动检查 |
 | `build` / `twine` | 构建与发布 |
 
-最低 Python 为 3.8，CI 覆盖 3.8 / 3.10 / 3.12。本地开发建议使用 3.10 以上，便于获得更完整的类型提示。
+最低 Python 为 3.10（3.8 / 3.9 已 EOL），CI 覆盖 3.10 / 3.13。本地开发建议使用 3.13，与官方基准环境一致。
 
 ## 本地开发 {#local-development}
 
@@ -102,7 +102,7 @@ pytest tests/ -q --timeout=60
 | `tests/chaos` | 故障注入与恢复 |
 | `tests/benchmark` | 性能回归与基准脚本 |
 
-当前仓库约有 500+ 个单元测试；1.2.1 的完整回归结果见 [性能基准 · 测量环境](./benchmarks.md#method)。新增行为应同时补充单元测试与至少一个集成用例。
+当前仓库有 1000+ 个单元与集成测试；1.6.0 的完整回归为 1149 通过 / 21 跳过，性能口径见 [性能基准](./benchmarks.md)。新增行为应同时补充单元测试与至少一个集成用例。
 
 ## 构建 {#build}
 
@@ -159,7 +159,7 @@ pre-commit run --all-files
 
 :::note
 
-**相关：**贡献流程的完整版本见仓库 [CONTRIBUTING.md](https://github.com/neopen/neotask/blob/main/CONTRIBUTING.md)；安全问题请遵循下方[安全策略](#security)，不要公开提交漏洞细节。
+**相关**：贡献流程的完整版本见仓库 [CONTRIBUTING.md](https://github.com/neopen/neotask/blob/main/CONTRIBUTING.md)；安全问题请遵循下方[安全策略](#security)，不要公开提交漏洞细节。
 
 :::
 

@@ -18,14 +18,20 @@ flowchart LR
     WP["WorkerPool<br/>Executor · Prefetcher · Supervisor<br/>async / thread / process / class"]
     LM["TaskLifecycleManager<br/>Task / Queue / Checkpoint<br/>Repository"]
     EB["EventBus<br/>on_created · started · completed<br/>failed · cancelled · progress<br/>reclaimed · checkpointed · cost_reported"]
+    DE["EventRepository + DurableEventDispatcher<br/>sequence · consumer offsets · dead letter (1.6)"]
+    CO["Event consumer<br/>handler(record) · at-least-once"]
     MC["MemoryContextStore<br/>Blackboard (memory backend only)"]
     LK["LockManager<br/>MemoryLock / RedisLock<br/>+ WatchDog"]
     RD["Redis-mode components<br/>NodeManager · HeartbeatManager<br/>TaskReclaimer · DeadLetterQueue<br/>Coordinator"]
     TP --> TD
     TD --> QS
     TP --> WP
-    TP --> LM
+    WP --> LM
+    LM -. "same transaction" .-> DE
+    LM --> EB
+    DE --> CO
     TP --> EB
+    TP --> DE
     TP --> MC
     TP --> LK
     TP --> RD
@@ -39,6 +45,8 @@ flowchart LR
 | `TaskLifecycleManager` | Maintains the state machine, results, progress and waiter notifications; periodically cleans up expired terminal tasks |
 | `TaskRepository` | Persists task records; Memory / SQLite / Redis implementations |
 | `CheckpointRepository` | Stores intermediate task state, pruned by version; Memory / SQLite / Redis implementations, used for recovery from automatic and manual retries |
+| `EventRepository` | 1.6 durable event repository: allocates `sequence`, queries, prunes and dead-letters events; an optional fourth storage component |
+| `DurableEventDispatcher` | 1.6 pulls and delivers events per consumer offset; failed deliveries are retried and then move to the event dead letter |
 | `MemoryContextStore` | In-process Blackboard key-value space; created only with the memory storage backend |
 | `EventBus` | Asynchronous event queue; optional bounded dropping and slow-callback warnings, and dispatch never blocks the main task path |
 | `TaskReclaimer` | Redis mode only: reclaims timed-out tasks, orphan tasks and zombie locks |
@@ -48,8 +56,9 @@ flowchart LR
 1. Call `submit()` or `submit_async()`; `TaskDispatcher` creates a `PENDING` task and writes it to storage.
 2. `QueueScheduler` places the task in the priority queue; with `delay > 0` it enters the delayed queue first and wakes waiting consumers.
 3. `WorkerPool` dequeues the task and sets it to `RUNNING`, acquires the task lock, binds the checkpoint, cost and failure-reporting contexts, then invokes the executor.
-4. On completion it writes `SUCCESS` / `FAILED`, publishes the event to the EventBus and wakes `wait_for_result()`; business failures are finalized by `failure_reason`, and execution duration and cost are written to the task record.
-5. If the task failed and `max_retries` is not exceeded, it is reset to `PENDING`, the latest checkpoint is injected, and it is re-enqueued with a linear delay.
+4. When the task calls `wait_for_signal()` it switches to `waiting`: the concurrency slot is released and the current execution is aborted, waiting for `signal()` to re-enqueue it.
+5. On completion it writes `SUCCESS` / `FAILED`: with durable events enabled, the state and the event are committed in the same transaction; the event is then published to the EventBus and `wait_for_result()` is woken. Business failures are finalized by `failure_reason`, and execution duration and cost are written to the task record.
+6. If the task failed and `max_retries` is not exceeded, it is reset to `PENDING`, the latest checkpoint is injected, and it is re-enqueued with a linear delay.
 
 :::note
 
@@ -68,6 +77,17 @@ Workers no longer poll the queue at a fixed interval: when the local queue runs 
 | `event_slow_handler_threshold` | When a single callback exceeds the threshold, `slow_handler_calls` is incremented and a warning is logged |
 
 A bounded queue protects memory at the cost of event completeness; keep it unbounded when you need a full audit trail, and make sure subscribers do not perform blocking work inside callbacks. Runtime state is available through `pool.event_bus.get_stats()`.
+
+## Durable event layer (1.6)
+
+With `event_store` enabled, the lifecycle component writes event records in the same step as the state commit: Memory shares the same lock, SQLite goes through the same `run_transaction`, and Redis embeds both in a single Lua script. State and event therefore either both succeed or both roll back.
+
+- `EventRepository` handles sequence allocation, queries, pruning and dead letters; the sequence is globally monotonic within a single node.
+- `DurableEventDispatcher` keeps an offset for each registered consumer, polls and delivers serially by `sequence`; failures are retried with exponential backoff and move to the dead letter once the limit is exceeded.
+- Durable events and the EventBus coexist and never forward to each other: the EventBus handles real-time notification, the EventRepository handles replay and audit.
+- Events are node-local: nothing is forwarded across nodes, and multiple processes sharing SQLite / Redis must use different consumer names.
+
+See [Reliable durable events](../reliability/event-store.md) for details.
 
 ## Three deployment topologies
 
@@ -97,6 +117,6 @@ In Redis mode every node consumes the same queue; there is no primary node, lead
 
 :::note
 
-**Related pages:**[Task lifecycle](./task-lifecycle.md) · [Priority queue](./priority-queue.md) · [Distributed deployment](./distributed.md) · [Persistence](./persistence.md)
+**Related pages:** [Task lifecycle](./task-lifecycle.md) · [Priority queue](./priority-queue.md) · [Distributed deployment](./distributed.md) · [Persistence](./persistence.md)
 
 :::

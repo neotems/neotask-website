@@ -3,7 +3,7 @@ title: "Distributed deployment"
 description: "Shared queues, node heartbeats, task reclaim, and Redis requirements."
 slug: /distributed
 sidebar_label: "Distributed deployment"
-sidebar_position: 7
+sidebar_position: 8
 ---
 
 Multi-node deployments use Redis as shared storage. All nodes consume the same queue, with no primary node, leader election or task assignment; any node can submit and execute tasks.
@@ -85,6 +85,32 @@ pool.get_active_nodes()
 - Register periodic tasks on a single scheduler instance;
 - or make the periodic task itself idempotent and add distributed mutual exclusion on the application side;
 - nodes that only need immediate tasks can use `TaskPool` alone and should not start `TaskScheduler`.
+
+## Multi-node group limits
+
+The group concurrency and rate limits added in 1.5 are counted **per node**: when multiple nodes share Redis, `max_concurrency` and `rate` are not aggregated across nodes, so N nodes multiply the quota by N. When you need a global quota, control it separately on the application side with Redis counters or distributed locks.
+
+## Durable events and multiple nodes (1.6)
+
+On the Redis backend, events, consumer offsets and dead letters all live in the shared key space, therefore:
+
+- any node can query events written by other nodes (`neotask events --storage redis` likewise reads the shared storage directly);
+- consumers are registered inside each process and are **not sharded across nodes**: running the same consumer name in two processes at once causes duplicate delivery, so every process must use a unique name;
+- after a restart a process can resume reading from the committed offset under the same consumer name, but two consumers with the same name must not run at the same time;
+- 1.6 provides no consumer groups, leases or automatic failover; when a node goes down its consumers stop advancing, and a new process must take over that consumer name.
+
+```python
+import os
+from neotask import EventStoreConfig, TaskPoolConfig
+
+config = TaskPoolConfig.redis("redis://10.0.0.10:6379/0", node_id="worker-1")
+config.event_store = EventStoreConfig(enabled=True)
+
+pool = TaskPool(executor=handle, config=config)
+pool.register_event_consumer(
+    f"billing-{os.getpid()}", billing_handler, start_from="earliest"
+)
+```
 
 ## Scaling
 

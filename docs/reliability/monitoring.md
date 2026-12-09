@@ -147,7 +147,7 @@ bus = pool.event_bus.get_stats()
 
 :::note
 
-**终态清理影响计数：**默认每 60 秒清理过期终态任务，`completed` / `failed` / `cancelled` 是当前存储中的记录数，不是历史累计值。累计口径请看 `metrics.total_completed` 等计数器。
+**终态清理影响计数**：默认每 60 秒清理过期终态任务，`completed` / `failed` / `cancelled` 是当前存储中的记录数，不是历史累计值。累计口径请看 `metrics.total_completed` 等计数器。
 
 :::
 
@@ -167,7 +167,7 @@ bus = pool.event_bus.get_stats()
 
 :::note
 
-**采样窗口：**耗时分位数基于滑动窗口（默认 1000 条），不是全量历史。窗口填满后旧样本会被丢弃，长尾指标需结合外部监控系统。
+**采样窗口**：耗时分位数基于滑动窗口（默认 1000 条），不是全量历史。窗口填满后旧样本会被丢弃，长尾指标需结合外部监控系统。
 
 :::
 

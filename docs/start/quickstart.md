@@ -155,6 +155,6 @@ with TaskPool(executor=handle, config=config) as pool:
 
 :::note
 
-**关于执行器类型：**传入普通同步函数时，`TaskPool` 会自动包装为异步执行器；`TaskPoolConfig.executor_type` 不会改变这一行为。需要在线程或进程中执行，请显式传入 `ThreadExecutor` 或 `ProcessExecutor` 实例，参见 [架构概览](../concepts/architecture.md)。
+**关于执行器类型**：传入普通同步函数时，`TaskPool` 会自动包装为异步执行器；`TaskPoolConfig.executor_type` 不会改变这一行为。需要在线程或进程中执行，请显式传入 `ThreadExecutor` 或 `ProcessExecutor` 实例，参见 [架构概览](../concepts/architecture.md)。
 
 :::

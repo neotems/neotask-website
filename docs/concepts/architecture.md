@@ -62,7 +62,7 @@ flowchart LR
 
 :::note
 
-**执行上下文：**checkpoint、成本与业务失败登记都通过 contextvars 绑定到单次执行。异步与线程执行器可直接使用模块级函数；进程执行器运行在独立进程中，拿不到这些上下文，需要在父进程调用 `pool.save_checkpoint()`、`pool.report_cost()` 或 `pool.report_failure()`。
+**执行上下文**：checkpoint、成本与业务失败登记都通过 contextvars 绑定到单次执行。异步与线程执行器可直接使用模块级函数；进程执行器运行在独立进程中，拿不到这些上下文，需要在父进程调用 `pool.save_checkpoint()`、`pool.report_cost()` 或 `pool.report_failure()`。
 
 :::
 

@@ -3,7 +3,7 @@ title: "Checkpoints"
 description: "Save intermediate state and resume from the latest checkpoint on retry or explicit submission."
 slug: /checkpoint
 sidebar_label: "Checkpoints"
-sidebar_position: 2
+sidebar_position: 3
 ---
 
 Since 1.1, NeoTask supports resuming from a checkpoint: while a task runs it writes intermediate state to the checkpoint repository, and when the task is retried or resubmitted the latest state is injected into `data["__checkpoint__"]`, so business code does not have to start over. It suits paged imports, batch processing, long call chains and any task that can be split by progress.

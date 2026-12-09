@@ -1,9 +1,9 @@
 ---
 title: "Monitoring and health checks"
-description: "Metric snapshots and periodic push, health checks, event backpressure, UI, and Prometheus."
+description: "Metric snapshots and periodic push, health checks, event bus backpressure, optional monitoring entry points and Prometheus reporting."
 slug: /monitoring
 sidebar_label: "Monitoring and health checks"
-sidebar_position: 6
+sidebar_position: 7
 ---
 
 NeoTask offers three capabilities: task metrics, health checks and metric reporting. Core metrics are in-process data and no HTTP endpoint starts by default; when you need a UI or a JSON entry point, you can start the lightweight `WebUIServer` manually.
@@ -69,6 +69,50 @@ unsubscribe = pool.on_metrics(push_snapshot, interval=30)
 **Choosing among the three observation interfaces:** `get_stats()` is for manual investigation and a complete summary; `get_metrics()` is for high-frequency probes and periodic reporting; `get_health_status()` is for readiness and liveness probes. Do not poll `get_stats()` at high frequency from a probe.
 
 :::
+
+## Persistent event monitoring (1.6)
+
+Once the event store is enabled, `get_metrics()` gains an `event_store` section; when it is disabled the section is `{"enabled": false}`:
+
+```json
+{
+  "event_store": {
+    "enabled": true,
+    "latest_sequence": 42,
+    "oldest_sequence": 1,
+    "pruned_total": 0,
+    "dead_letter_count": 0,
+    "consumers": {"billing": 40, "audit": 42},
+    "consumer_lag": {"billing": 2, "audit": 0},
+    "delivery": {"delivered": 42, "retried": 3, "dead_lettered": 0}
+  }
+}
+```
+
+| Field | Description |
+| --- | --- |
+| `latest_sequence` / `oldest_sequence` | The largest sequence number assigned and the smallest one currently retained |
+| `pruned_total` | Events pruned since this process started |
+| `dead_letter_count` | Current total number of event dead letters |
+| `consumers` | Consumer name → committed offset |
+| `consumer_lag` | Consumer name → `latest_sequence - offset` |
+| `delivery` | Cumulative counts of successful deliveries, retries and dead-lettered events |
+
+- A sustained rise in `consumer_lag` means consumers cannot keep up or are head-of-line blocked; use `delivery.retried` to tell whether they are merely slow or the downstream keeps failing.
+- When `dead_letter_count` grows, inspect `list_dead_letters()` and replay after fixing with `replay_dead_letter()`.
+- When `pruned_total` rises quickly, check the retention and capacity configuration so that lagging consumers do not repeatedly hit expired cursors.
+
+Persistent events also expose read-only HTTP and CLI views that reuse the same query interface:
+
+| Entry | Description |
+| --- | --- |
+| `GET /api/events` | All events; supports cursors and type filters |
+| `GET /api/events/{event_id}` | A single event |
+| `GET /api/tasks/{id}/events` | Events of a single task |
+| `GET /api/events/stream` | SSE incremental push |
+| `neotask events` | Reads SQLite / Redis directly; supports `--task-id`, `--after`, `--event-type`, `--json` |
+
+Returns `501` when the feature is disabled and `409` when the cursor has expired. For full semantics and configuration see [Reliable persistent events](./event-store.md).
 
 ## Event bus status
 
@@ -178,27 +222,37 @@ pool = TaskPool(executor=handle, config=config)
 
 When enabled, a `get_stats()` summary is printed to the console every 60 seconds. It suits local observation, not production monitoring.
 
-## Lightweight monitoring entry point (optional)
+## Embedded console (optional, 1.4)
 
-1.0.8 does not start a web service automatically. If you need an HTTP metrics entry point, install `neotask[ui]` and start `WebUIServer` manually. It serves a root page and `/api/stats`, the latter returning the result of `get_stats()`.
+NeoTask never starts a web service on its own. When you need to inspect tasks visually, filter waiting tasks or perform cancel / retry / signal, install `neotask[ui]` and start `WebUIServer` manually:
 
 ```python
 from neotask.web.server import WebUIServer
 
-server = WebUIServer(scheduler, host="127.0.0.1", port=8080)
+server = WebUIServer(
+    scheduler,
+    host="127.0.0.1",
+    port=8080,
+    token="console-secret",   # optional: protect write operations
+    enable_metrics=True,      # optional: mount /metrics for Prometheus scraping
+)
 server.start()   # starts uvicorn in a background thread
 
-# GET http://127.0.0.1:8080/api/stats
+# page        http://127.0.0.1:8080
+# stats API   GET /api/stats
+# task API    GET /api/tasks, /api/tasks/{id}
+# event API   GET /api/events (event store required)
 # call server.stop() on exit
 ```
 
-- This is a lightweight monitoring entry point; it provides no task orchestration, editing, authentication or history storage.
+- The console is aimed at single-node operations; it provides no multi-tenancy, orchestration views or historical audit storage.
 - `TaskPool` / `TaskScheduler` do not mount it automatically; instantiate it yourself.
-- It listens on localhost only by default. Put it behind an authenticated proxy before exposing it to other hosts.
+- It listens on localhost only by default. For remote access, put it behind an authenticated proxy and enable `token`.
+- For the complete page capabilities, interfaces and write-operation security see [Web console](../reference/web-console.md).
 
 ## Prometheus
 
-The library includes `PrometheusReporter`, which pushes metrics through a Pushgateway and does not expose a `/metrics` endpoint.
+The library includes `PrometheusReporter`, which pushes metrics through a Pushgateway and does not expose a `/metrics` endpoint; alternatively, set `enable_metrics=True` on the `WebUIServer` above and let the embedded `MetricsExporter` expose a pull-based `/metrics`.
 
 ```python
 from neotask import ReporterManager, PrometheusReporter

@@ -3,7 +3,7 @@ title: "分布式部署"
 description: "多节点共享队列、节点心跳、任务回收与 Redis 部署要求。"
 slug: /distributed
 sidebar_label: "分布式部署"
-sidebar_position: 7
+sidebar_position: 8
 ---
 
 多节点部署使用 Redis 作为共享存储。所有节点消费同一个队列，没有主节点、选主或任务指派；任意节点都可以提交和执行任务。
@@ -85,6 +85,32 @@ pool.get_active_nodes()
 - 周期任务只在一个调度器实例上注册；
 - 或让周期任务本身具备幂等性，并在业务侧加分布式互斥；
 - 仅需即时任务的节点使用 `TaskPool` 即可，不要启动 `TaskScheduler`。
+
+## 分组限流的多节点口径
+
+1.5 的分组并发与速率在**单节点**内统计：多节点共享 Redis 时，`max_concurrency` 与 `rate` 不会跨节点汇总，N 个节点相当于放大了 N 倍配额。需要全局配额时，在业务侧用 Redis 计数或分布式锁另行控制。
+
+## 持久化事件与多节点（1.6）
+
+Redis 后端下事件、消费者位点与死信都在共享键空间，因此：
+
+- 任一节点都能查询其他节点写入的事件（`neotask events --storage redis` 同样直接读共享存储）；
+- 消费者注册在每个进程内，**不跨节点分摊**：同一消费者名同时在两个进程运行会导致重复投递，必须为每个进程使用唯一名称；
+- 进程重启后可用同一消费者名续读已提交位点，但不要同时启动两个同名消费者；
+- 1.6 不提供消费者组、租约或自动故障转移；节点宕机后其消费者停止推进，需要由新进程接管该消费者名。
+
+```python
+import os
+from neotask import EventStoreConfig, TaskPoolConfig
+
+config = TaskPoolConfig.redis("redis://10.0.0.10:6379/0", node_id="worker-1")
+config.event_store = EventStoreConfig(enabled=True)
+
+pool = TaskPool(executor=handle, config=config)
+pool.register_event_consumer(
+    f"billing-{os.getpid()}", billing_handler, start_from="earliest"
+)
+```
 
 ## 扩缩容
 

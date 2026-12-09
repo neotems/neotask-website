@@ -75,7 +75,7 @@ PRD_{periodic_task_id}_{slot}
 
 :::warning
 
-**不要解析周期执行任务的 task_id：**1.5 起 ID 改为确定性格式，仅用于去重。依赖旧格式 `PRD_{timestamp}_{random}` 的脚本需要调整，应通过 `parent_task_id` 或业务字段关联。
+**不要解析周期执行任务的 task_id**：1.5 起 ID 改为确定性格式，仅用于去重。依赖旧格式 `PRD_{timestamp}_{random}` 的脚本需要调整，应通过 `parent_task_id` 或业务字段关联。
 
 :::
 

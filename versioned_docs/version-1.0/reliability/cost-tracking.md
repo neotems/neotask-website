@@ -3,7 +3,7 @@ title: "成本与耗时"
 description: "上报 token、API 调用与预估费用，读取排队/执行耗时，并聚合跨任务成本。"
 slug: /cost-tracking
 sidebar_label: "成本与耗时"
-sidebar_position: 3
+sidebar_position: 4
 ---
 
 1.1 起，任务记录会保存执行耗时与业务成本。耗时由 NeoTask 自动计算；成本需要执行器主动上报 token、API 调用次数与预估费用。NeoTask 只做累加与查询，不负责定价、计费或对账。

@@ -159,7 +159,7 @@ pre-commit run --all-files
 
 :::note
 
-**相关：**贡献流程的完整版本见仓库 [CONTRIBUTING.md](https://github.com/neopen/neotask/blob/main/CONTRIBUTING.md)；安全问题请遵循下方[安全策略](#security)，不要公开提交漏洞细节。
+**相关**：贡献流程的完整版本见仓库 [CONTRIBUTING.md](https://github.com/neopen/neotask/blob/main/CONTRIBUTING.md)；安全问题请遵循下方[安全策略](#security)，不要公开提交漏洞细节。
 
 :::
 

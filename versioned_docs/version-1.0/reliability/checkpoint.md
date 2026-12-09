@@ -3,7 +3,7 @@ title: "断点续跑"
 description: "保存任务中间状态，并在自动重试、手动重试或显式提交时从最近 checkpoint 恢复。"
 slug: /checkpoint
 sidebar_label: "断点续跑"
-sidebar_position: 2
+sidebar_position: 3
 ---
 
 1.1 起 NeoTask 支持断点续跑：任务在执行过程中把中间状态写入 checkpoint 仓储，任务被重试或重新提交时，最近一次状态会注入 `data["__checkpoint__"]`，业务代码不必从头开始。它适合分页导入、批量处理、长链路调用等可以按进度切分的任务。
@@ -67,7 +67,7 @@ state = pool.load_checkpoint(task_id)
 
 :::note
 
-**返回 False 的含义：**执行器内的函数在任务上下文外被调用、任务已结束或 checkpoint 未启用时返回 `False` / `None`，不抛异常。业务代码应把保存失败视为“这次没有进度可续”，而不是任务失败。
+**返回 False 的含义**：执行器内的函数在任务上下文外被调用、任务已结束或 checkpoint 未启用时返回 `False` / `None`，不抛异常。业务代码应把保存失败视为“这次没有进度可续”，而不是任务失败。
 
 :::
 
@@ -83,7 +83,7 @@ state = pool.load_checkpoint(task_id)
 
 :::warning
 
-**同一个 `task_id` 不能重复提交：**只要任务记录仍存在（包括已经成功或失败），`submit()` 都会抛 `TaskAlreadyExistsError`。要复用已有记录从断点继续，应调用 `retry(task_id)`；只有记录被删除、或在另一个进程中首次创建时，才使用 `resume_from_checkpoint=True` 的提交方式。
+**同一个 `task_id` 不能重复提交**：只要任务记录仍存在（包括已经成功或失败），`submit()` 都会抛 `TaskAlreadyExistsError`。要复用已有记录从断点继续，应调用 `retry(task_id)`；只有记录被删除、或在另一个进程中首次创建时，才使用 `resume_from_checkpoint=True` 的提交方式。
 
 :::
 

@@ -3,10 +3,10 @@ title: "Persistence"
 description: "Memory, SQLite, and Redis backends: use cases, data semantics, and switching."
 slug: /persistence
 sidebar_label: "Persistence"
-sidebar_position: 6
+sidebar_position: 7
 ---
 
-The storage backend determines whether task records, queues and periodic definitions survive a process exit. NeoTask 1.x provides three implementations — memory, SQLite and Redis — selected with `storage_type`.
+The storage backend determines whether task records, queues and periodic definitions survive a process exit. NeoTask 1.x provides three implementations — memory, SQLite and Redis — selected with `storage_type`. The durable events added in 1.6 reuse the same backend: once enabled, events and consumer offsets are retained under the same rules described here.
 
 ## Comparison
 
@@ -17,6 +17,7 @@ The storage backend determines whether task records, queues and periodic definit
 | Queue | Heap | Table | ZSET |
 | Cross-process sharing | No | Limited (same file) | Yes |
 | Failure reclamation | None | None | Yes |
+| Durable events (1.6) | In-process | Across restarts | Across restarts |
 | Suitable scale | Development and testing | Single host, low volume | Multiple nodes, high concurrency |
 
 ## memory
@@ -44,6 +45,17 @@ The database contains four groups of tables:
 | `queue` | ID, priority and enqueue time of tasks waiting to execute |
 | `task_checkpoints` | Checkpoint state for resuming, stored by `(task_id, version)` |
 | `periodic_tasks` / `periodic_executions` | Periodic task definitions and execution records (when persistence is enabled) |
+
+With `event_store` enabled, additional event tables are created; when it is disabled they are not created:
+
+| Table | Contents |
+| --- | --- |
+| `task_events` | Durable event bodies; `sequence` is globally monotonic and `event_id` is `evt_{sequence}` |
+| `event_store_meta` | Sequence watermark, pruned watermark and event counts |
+| `task_event_meta` | Per-task event count, used by `max_events_per_task` |
+| `event_consumer_offsets` | Committed offset of each consumer |
+| `event_delivery_retries` | Deliveries awaiting retry with their next attempt time |
+| `event_dead_letters` | Snapshots of events whose delivery retries are exhausted |
 
 :::warning
 
@@ -75,6 +87,7 @@ Main key spaces:
 | `neotask:nodes` | Set | Set of nodes |
 | `neotask:node:{node_id}` | Hash | Node information and heartbeat |
 | `neotask:dead_letter` | List | Dead letter queue |
+| `neotask:events:*` | String / Hash / ZSET | 1.6 durable events: sequences, event bodies, indexes, time indexes, consumers and dead letters |
 | `periodic_task:{id}` | String | Periodic task definition |
 | `periodic_tasks` | Set | Set of periodic task IDs |
 
@@ -90,7 +103,9 @@ All nodes must connect to the same Redis database and use a unique `node_id`. Re
 | Checkpoints | Yes (SQLite / Redis) | Memory keeps them in-process only; deleted together with the task or when terminal records are cleaned up |
 | Blackboard context | No | Provided only by the memory backend; lost on process exit |
 | Delayed heap / time wheel | No | In-process only; waiting tasks are not enqueued automatically after a restart |
-| Metrics, events, progress callbacks | No | Runtime data |
+| EventBus real-time events | No | Best effort inside the process; does not survive restarts |
+| Durable events and consumer offsets | Yes (SQLite / Redis, requires `event_store`) | Memory keeps them in-process only; events have their own retention period and are not deleted with the task |
+| Metrics, progress callbacks | No | Runtime data; progress events are persisted only when `persist_progress=True` |
 
 ## Automatic upgrade of existing databases (1.1)
 
@@ -118,3 +133,5 @@ pool.cleanup_terminal_tasks()
 ```
 
 A task-level `ttl` is also what the reclaimer uses to detect a `running` timeout, so it affects both failure reclamation and the default terminal retention period. To keep audit records long term, disable automatic cleanup or set a larger `terminal_retention_seconds` and archive records yourself. Checkpoints of cleaned-up tasks are deleted as well; the dead letter queue still expires per `dead_letter_ttl` (7 days by default) and is unaffected by terminal cleanup.
+
+Durable events have their own pruning loop: lifecycle events follow `terminal_retention_seconds` and progress events follow `progress_retention_seconds`, pruned in batches every `prune_interval`. **Deleting a task or cleaning up terminal records never deletes events**; events are retained under their own policy, and `purge_task_events(task_id)` removes them immediately when needed. The upper bounds are controlled by `max_total_events` and `max_events_per_task`; see [Reliable durable events](../reliability/event-store.md) for the behavior when they are exceeded.

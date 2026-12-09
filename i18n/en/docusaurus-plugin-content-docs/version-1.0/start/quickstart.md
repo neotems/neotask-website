@@ -1,6 +1,6 @@
 ---
 title: "Quickstart"
-description: "Install NeoTask 1.2.1, submit your first task, and choose sync, async, or context manager usage."
+description: "Install NeoTask 1.6.0, submit your first task, and choose sync, async, or context manager usage."
 slug: /quickstart
 sidebar_label: "Quickstart"
 sidebar_position: 1
@@ -12,10 +12,11 @@ NeoTask 1.x provides two entry points: `TaskPool` handles immediate tasks, and `
 
 | Item | Requirement |
 | --- | --- |
-| Python | ≥ 3.8 |
+| Python | ≥ 3.10 (3.8 / 3.9 are EOL) |
 | Core dependencies | `aiosqlite`, `croniter`, `colorama` |
 | Redis backend | `pip install "neotask[redis]"` |
 | System metrics | `pip install "neotask[monitor]"` |
+| Web console | `pip install "neotask[ui]"` |
 
 ```bash
 pip install neotask
@@ -25,15 +26,15 @@ pip install neotask
 
 ```bash
 python -c "import neotask; print(neotask.__version__)"
-# 1.2.1
+# 1.6.0
 
 neotask --version
-# neotask 1.2.1
+# neotask 1.6.0
 ```
 
 If the import fails, first confirm that the current Python environment matches the install location. The Redis backend and system metrics are optional dependencies; when they are missing, the memory mode still runs. Since 1.0.8 the package ships a `neotask` CLI entry point for version queries and lightweight benchmarks; see [Benchmarks](../reference/benchmarks.md) for the full benchmarks and the API details.
 
-Since 1.1 NeoTask also provides checkpoint resume, business failure reporting, cost collection and parent/child task links; 1.2 adds the lightweight `get_metrics()` monitoring snapshot and periodic `on_metrics()` push. When you need these capabilities, start with [Checkpoints](../reliability/checkpoint.md) or [Monitoring and health checks](../reliability/monitoring.md).
+Since 1.3 NeoTask supports human-in-the-loop work (waiting and signals); 1.4 provides the Web console; 1.5 adds group limits and periodic slot deduplication; 1.6 introduces reliable persistent events. When you need these capabilities, start with [Reliable persistent events](../reliability/event-store.md) or [Monitoring and health checks](../reliability/monitoring.md).
 
 ## Lightweight benchmark
 
@@ -113,6 +114,24 @@ results = pool.wait_all(task_ids, timeout=60)
 # {task_id: result}; the value of a failed task looks like {"error": "..."}
 ```
 
+## Optional: reliable persistent events (1.6)
+
+Enable persistent events when callbacks must be replayed after a process restart, or when you need to audit task history:
+
+```python
+from neotask import EventStoreConfig, TaskPool, TaskPoolConfig
+
+config = TaskPoolConfig.sqlite("tasks.db")
+config.event_store = EventStoreConfig(enabled=True)
+
+with TaskPool(executor=handle, config=config) as pool:
+    pool.register_event_consumer("audit", audit_handler, start_from="earliest")
+    task_id = pool.submit({"value": 1})
+    print(pool.list_task_events(task_id))
+```
+
+Events are written in the same transaction as task state, and consumers receive at-least-once delivery from their offset. For the full configuration, cursors, dead letters and the read-only view see [Reliable persistent events](../reliability/event-store.md).
+
 ## Common errors
 
 | Symptom | Common cause | What to do |
@@ -127,8 +146,11 @@ results = pool.wait_all(task_ids, timeout=60)
 
 - Tune concurrency, timeouts, storage and retries: [Configuration reference](./configuration.md)
 - Learn about task states and events: [Task lifecycle](../concepts/task-lifecycle.md)
+- Need approvals or human intervention: [Waiting and signals](../concepts/human-in-the-loop.md)
+- Limit concurrency against third-party APIs: [Group limits and periodic deduplication](../concepts/group-limits.md)
+- Reliable callbacks, auditing and resume after restart: [Reliable persistent events](../reliability/event-store.md)
+- Inspect and operate tasks in a browser: [Web console](../reference/web-console.md)
 - Save progress in long tasks: [Checkpoints](../reliability/checkpoint.md)
-- Collect tokens, API calls and duration: [Cost and timing](../reliability/cost-tracking.md)
 - Deploy across nodes: [Distributed deployment](../concepts/distributed.md)
 
 :::note

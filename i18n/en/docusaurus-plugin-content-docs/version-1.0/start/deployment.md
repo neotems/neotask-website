@@ -155,8 +155,8 @@ See [Configuration · Environment variables](./configuration.md#env-vars) for th
 
 - Keep the SQLite file on local persistent disk, never on NFS / SMB mounts.
 - Enable AOF or periodic RDB on Redis, and accept a bounded loss window for tasks and events.
-- Terminal records are cleaned up per `ttl` or `terminal_retention_seconds`; export them in event callbacks when you need long-term audit.
-- 1.2.1 automatically adds missing columns to SQLite databases created by 1.0.x; cross-backend migration still uses the migration scripts in the repository.
+- Terminal records are cleaned up per `ttl` or `terminal_retention_seconds`; enable the 1.6 persistent events and export them when you need long-term audit.
+- 1.6 automatically adds missing columns to SQLite databases created by 1.0.x; with `event_store` enabled the event tables are also created automatically. Cross-storage migration still uses the migration scripts in the repository.
 
 ## Network configuration {#network}
 

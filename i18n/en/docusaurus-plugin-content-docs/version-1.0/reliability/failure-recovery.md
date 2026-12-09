@@ -58,6 +58,35 @@ In Redis mode, the dead letter queue receives tasks in the following cases:
 
 Dead letters are stored in the `neotask:dead_letter` list and the `neotask:dead_letter:index` hash, kept for 7 days and up to 10,000 entries by default. The current version exposes no query or replay API, so you must read the `DeadLetterQueue` data structures manually through a Redis client or wrap them yourself.
 
+## Event-side recoverability (1.6)
+
+The reclamation, retries and dead letters above cover failure recovery of the task itself. With persistent events in 1.6 there is a second, independent recovery path: task state changes are written atomically to the event store first, and a background deliverer then dispatches them asynchronously to subscribers and consumers.
+
+| Failure | Task-side outcome | Event-side outcome |
+| --- | --- | --- |
+| Process crashes before delivery | Task state already persisted as configured | The event is still in the store; delivery resumes from the cursor after a restart |
+| Subscriber callback raises | The task is unaffected | Retried per `delivery_max_attempts`; moved to the event dead letter once exceeded |
+| Process restart | Running tasks handled by the task-side rules | Consumers resume from the committed offset and receive at-least-once delivery |
+| Storage full / over capacity | The task write is rolled back | Submission rejected or finished events pruned per `overflow_policy` |
+
+The task dead letter queue and the event dead letter are two independent mechanisms: the former stores records of failed tasks in Redis, the latter stores events whose delivery failed. Event dead letters are queried with `list_dead_letters()` and replayed with `replay_dead_letter()`; task dead letters still need manual handling.
+
+```python
+# Inspect and replay events whose delivery failed
+for letter in pool.list_dead_letters(limit=20):
+    print(letter.event_id, letter.consumer, letter.reason, letter.attempts)
+
+pool.replay_dead_letter(letter.event_id)
+```
+
+:::warning
+
+**Back up before enabling the event store:** turning off `persist_progress` significantly reduces write volume, but progress events can then no longer be replayed after a crash. In production, measure the impact of event writes on throughput first, then decide on `max_total_events` and the retention periods.
+
+:::
+
+Delivery semantics are at-least-once rather than exactly-once: consumers must be idempotent by `event_id` or a business key. For the full configuration, cursors and crash matrix see [Persistent events](./event-store.md).
+
 ## Business failures versus system errors
 
 Since 1.1 an executor can explicitly register a "business check failed" outcome. It is handled differently from an exception: a business failure is finalized as `failed` immediately, does not enter automatic retry, and is not written to the dead letter queue.

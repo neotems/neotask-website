@@ -3,7 +3,7 @@ title: "Prefetch"
 description: "Demand-driven prefetch triggers, batch sizing, and effects on latency and priority."
 slug: /prefetch
 sidebar_label: "Prefetch"
-sidebar_position: 5
+sidebar_position: 6
 ---
 
 The prefetcher moves tasks from the shared queue to each worker's local queue in batches, reducing dequeue requests to Redis or the storage layer. It is on by default. Refill is driven by consumption progress on the local queue and woken by enqueue events when idle; since 1.2.1 an empty queue no longer adds exponential backoff, so sparse tasks are not slowed to hundreds of milliseconds by prefetching.

@@ -1,16 +1,16 @@
 ---
 title: "Benchmarks"
-description: "v1.2.1 measurements for submission, completion, prefetch, batching, and SQLite boundaries."
+description: "Measured v1.2.1 data for submission, completion, prefetch, batching and SQLite boundaries, 1.6 persistent event overhead, a configuration decision table and reproduction steps."
 slug: /benchmarks
 sidebar_label: "Benchmarks"
 sidebar_position: 2
 ---
 
-The figures below were measured with the official NeoTask 1.2.1 benchmark scripts and stress suite. They are meant to show relative trends and the effect of configuration, not to serve as a performance promise. Numbers vary with CPU, Python version, storage backend and sidecar components, so re-measure with the same method on your own target environment.
+The figures below were measured with the official NeoTask 1.2.1 benchmark scripts and stress suite, with the separately measured overhead of 1.6 persistent events added. They are meant to show relative trends and the effect of configuration, not to serve as a performance promise. Numbers vary with CPU, Python version, storage backend and sidecar components, so re-measure with the same method on your own target environment.
 
 :::note
 
-**Version scope:** the data on this page was collected on 1.2.1 (2026-11-22), running on Python 3.13. 1.2.1 fixed prefetch empty-queue backoff, in-memory queue batch write/remove, blocking metric sampling and Redis batch reads, so the throughput and latency figures are not directly comparable with 1.0.x. After upgrading, re-measure in your target environment with `neotask --benchmark` or the repository benchmark scripts.
+**Version scope:** the data in the main tables was collected on 1.2.1 (2026-11-22), running on Python 3.13. 1.2.1 fixed prefetch empty-queue backoff, in-memory queue batch write/remove, blocking metric sampling and Redis batch reads, so the throughput and latency figures are not directly comparable with 1.0.x. The [persistent event overhead](#persistent-events) was collected separately from the 1.6.0 acceptance run (2026-12-08) and uses a different task scale and A/B method. After upgrading, re-measure in your target environment with `neotask --benchmark` or the repository benchmark scripts.
 
 :::
 
@@ -181,6 +181,26 @@ The event bus delivers lifecycle events to subscribers asynchronously. Since 1.2
 
 When complete auditing is required, keep the event queue unbounded and move time-consuming callbacks out of the event loop; in production, set `event_queue_max_size` and monitor `dropped_events`. For periodic monitoring, prefer pushing snapshots with `on_metrics()` instead of subscribing to events for each metric separately.
 
+## Persistent event overhead (1.6) {#persistent-events}
+
+The reliable events in 1.6 write additional event rows within the same transaction. The official acceptance run used 300 tasks and 3 interleaved A/B rounds (events on / off executed alternately) and took the median, measuring the end-to-end cost once events are explicitly enabled:
+
+| Backend | Events off | Events on | Factor |
+| --- | --- | --- | --- |
+| Memory | 0.13 s | 0.17 s | 1.28× |
+| SQLite | 1.14 s | 2.14 s | 1.87× |
+| Redis | 0.74 s | 0.84 s | 1.14× |
+
+SQLite shows the largest increase: each task adds on average 3 lifecycle events plus their indexes, and writes are already serial. Redis embeds the event write in the same Lua script, so the number of round trips is unchanged and the cost rises only slightly. Integrity under burst load was measured separately: with events enabled on SQLite, a single round of 1,500 tasks produced 4,500 events, and a consumer read sequences 1..4500 continuously with no gaps, lag=0 and no dead letters.
+
+:::note
+
+**This is the cost of explicitly enabling events, not a default.** The 1.6 event store is disabled by default, and performance with it disabled matches 1.5.x. Enable it only when you need replay, auditing or compensation; for single-machine SQLite deployments, budget roughly 2× the completion time from the table above.
+
+:::
+
+For configuration fields and capacity limits see [Reliable persistent events](../reliability/event-store.md); when re-measuring, keep the same task scale, event toggle and consumer state.
+
 ## Choosing a configuration
 
 | Scenario | Recommended configuration | Basis |
@@ -193,6 +213,7 @@ When complete auditing is required, keep the event queue unbounded and move time
 | Multiple nodes or high-concurrency writes | Redis, a unique `node_id` | Shared queues, locks, heartbeat and reclamation are only available in Redis mode |
 | Strict priority ordering | Disable prefetch or lower the batch size | Prefetch takes tasks ahead of time, so a high-priority task submitted later may end up behind already-taken low-priority tasks |
 | Event completeness first | Keep the event queue unbounded and make callbacks return quickly | A bounded queue drops events; slow callbacks delay when `task.completed` is observed |
+| Event replay / auditing required | `event_store.enabled=True`, budget overhead per backend | SQLite completion time is about 1.87×, Redis about 1.14×, Memory about 1.28× |
 
 See [Configuration reference](../start/configuration.md) for field defaults and scope; see [Best practices](../start/best-practices.md) for complete guidance on executors and concurrency.
 
@@ -220,6 +241,7 @@ python tests/benchmark/run_benchmark.py
 - Throughput, sparse latency and the cross-storage comparison use different methods; the three sets of numbers must not be mixed.
 - Sidecar components (metrics, health check, reporter, reclaimer, heartbeat, dead letter) are disabled per suite; enabling them lowers throughput.
 - 1.2.1 fixed empty-queue exponential backoff and in-memory queue batch write/remove, so sparse task latency and batch-operation numbers are not directly comparable with 1.0.x; historical figures serve only as a trend reference.
+- The 1.6 persistent event overhead comes from a separate acceptance method (300 tasks, median of 3 interleaved A/B rounds) and cannot be merged directly with the 2,000 / 1,000 task suites above.
 - Latency percentiles come from a single-run scenario and do not represent long-term stability; evaluate sustained and burst load separately.
 
 :::note

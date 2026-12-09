@@ -1,12 +1,12 @@
 ---
 title: "API reference"
-description: "Public TaskPool and TaskScheduler methods, 1.2 additions, parameter defaults, and return semantics."
+description: "Public TaskPool and TaskScheduler methods, APIs added in 1.6, parameter defaults, and return semantics."
 slug: /api-reference
 sidebar_label: "API reference"
 sidebar_position: 1
 ---
 
-The public entry points are `TaskPool` and `TaskScheduler`. Unless noted otherwise, every synchronous method has an `_async` counterpart with the same parameters and return value. This documentation is based on 1.2.1; methods and events marked 1.1 and 1.2 are additions from those releases.
+The public entry points are `TaskPool` and `TaskScheduler`. Unless noted otherwise, every synchronous method has an `_async` counterpart with the same parameters and return value. This documentation is based on 1.6.0; version markers in the tables indicate the release in which a capability became available.
 
 ```python
 from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig
@@ -26,10 +26,13 @@ TaskPool(executor=None, config=None)
 | --- | --- |
 | `start()` | Explicit start; the first submission also starts it automatically |
 | `shutdown(graceful=True, timeout=30)` | Stop accepting new tasks, wait for the queue to drain and then shut down |
-| `submit(data, task_id=None, priority=NORMAL, delay=0, ttl=3600, parent_task_id=None, resume_from_checkpoint=False)` | Submit a task and return its ID; `resume_from_checkpoint` requires an explicit `task_id` |
-| `submit_batch(tasks, priority=NORMAL, ttl=3600, partial_on_error=False)` | Submit a list of tasks one by one and return a list of IDs; parent/child parameters are not supported |
-| `create_pending_task(data, task_id=None, priority=NORMAL, ttl=3600, resume_from_checkpoint=False)` | Create the record only; do not enqueue it |
+| `submit(data, task_id=None, priority=NORMAL, delay=0, ttl=3600, parent_task_id=None, resume_from_checkpoint=False, group=None)` | Submit a task and return its ID; `resume_from_checkpoint` requires an explicit `task_id`; `group` (1.5) participates in group rate limiting |
+| `submit_many(tasks, priority=NORMAL, ttl=3600, group=None)` | 1.1 batch submission; creation and enqueueing each use a single batch write; returns a list of IDs |
+| `submit_batch(tasks, priority=NORMAL, ttl=3600, partial_on_error=False, group=None)` | All-or-nothing batch submission; `partial_on_error=True` returns a `BatchSubmitResult` |
+| `create_pending_task(data, task_id=None, priority=NORMAL, ttl=3600, resume_from_checkpoint=False, group=None)` | Create the record only; do not enqueue it |
 | `enqueue_task(task_id)` | Enqueue a `pending` task; returns `False` for states other than `pending` |
+
+`submit_many` and `submit_batch` differ in error semantics: the former submits one task at a time and stops at the first failure; the latter rolls back the whole batch by default. In batch scenarios prefer these two over calling `submit()` in a loop.
 
 ### Waiting and queries
 
@@ -41,15 +44,17 @@ TaskPool(executor=None, config=None)
 | `get_result(task_id)` | Result summary dictionary, or `None` |
 | `get_task(task_id)` | Full task dictionary, or `None` |
 | `task_exists(task_id)` | Whether the task exists |
+| `list_tasks(status=None, limit=100, offset=0)` | List tasks by status with pagination; `status` accepts a `TaskStatus` or a lowercase status name, and passing `"waiting"` queries tasks in the waiting state |
 
 ### Task management
 
 | Method | Description |
 | --- | --- |
-| `cancel(task_id)` | Remove the queue entry and set the task to `cancelled`; valid for `pending` / `running` only |
+| `cancel(task_id)` | Remove the queue entry and set the task to `cancelled`; valid for `pending` / `running` / `waiting` only |
 | `retry(task_id, delay=0)` | Reset a terminal task and enqueue it again |
 | `delete(task_id)` | Delete the task record |
 | `cleanup_terminal_tasks()` / `cleanup_terminal_tasks_async()` | Clean up terminal tasks past their retention period immediately; returns the number deleted |
+| `cleanup_expired_waiting()` | 1.3 process timed-out waiting tasks immediately; returns the number moved to `failed` |
 | `pause()` / `resume()` | Pause / resume dequeueing; submissions are still accepted |
 | `clear_queue()` | Clear the queue; existing task records are not modified |
 
@@ -74,6 +79,17 @@ Inside executors use the module-level functions: `await save_checkpoint(state)` 
 
 Inside executors use `report_failure(reason, detail)` and `report_cost(...)`; both are synchronous functions. See [Failure recovery](../reliability/failure-recovery.md) and [Cost and duration](../reliability/cost-tracking.md).
 
+### Human-in-the-loop (1.3)
+
+| Method / function | Description |
+| --- | --- |
+| `signal(task_id, payload=None)` | Wake a `waiting` task: write the payload, move it to `pending`, enqueue it again and publish `task.signal_received`; returns `False` if the task is not `waiting` or has already been woken |
+| `wait_for_signal(signal, timeout=None)` | Module-level async function that suspends the task inside the executor; returns the payload passed to `signal()` |
+| `wait_for_signal_sync(signal, timeout=None)` | Synchronous version for thread executors; raises when called on the event loop thread |
+| `cleanup_expired_waiting()` | Scan immediately and mark timed-out waiting tasks as `failed`; returns the count |
+
+Like `report_failure`, `wait_for_signal` is a module-level function imported directly from `neotask`, not a `TaskPool` method. The timeout defaults to `waiting_timeout`, and the `timeout` argument takes precedence; after being woken the executor reruns the task from the start, so side effects must be idempotent. See [Human-in-the-loop](../concepts/human-in-the-loop.md).
+
 ### Blackboard (1.1, memory only)
 
 | Method | Description |
@@ -89,7 +105,7 @@ Calling these on a non-memory backend raises `UnsupportedFeatureError`. The scop
 | Method | Description |
 | --- | --- |
 | `get_stats()` | Queue, task counters, metrics, reclamation and prefetch summary |
-| `get_metrics()` | 1.2 lightweight monitoring snapshot: counters, queue depth by priority, age of the oldest pending task, retry queue, storage health and checkpoint count, without loading task entities |
+| `get_metrics()` | 1.2 lightweight monitoring snapshot: counters, queue depth by priority, age of the oldest pending task, retry queue, storage health and checkpoint count, without loading task entities; includes an `event_store` section when persistent events are enabled (1.6) |
 | `on_metrics(handler, interval=60)` | 1.2 periodic push of `get_metrics()` snapshots; returns an unsubscribe function |
 | `get_worker_stats()` | Busy state and counters for each worker |
 | `get_health_status()` | Storage, queue and system health checks; cached for 5 seconds |
@@ -123,6 +139,26 @@ Calling these on a non-memory backend raises `UnsupportedFeatureError`. The scop
 
 The two events added in 1.1 have no `on_*` convenience methods; subscribe to them through `event_bus.subscribe()` only.
 
+### Persistent events (1.6)
+
+The methods below are available when `event_store.enabled=True`; when it is not enabled they raise `UnsupportedFeatureError`. Query methods return `EventRecord` (`event_id`, `sequence`, `event_type`, `task_id`, `timestamp`, `node_id`, `schema_version`, `data`) or a list of them.
+
+| Method | Description |
+| --- | --- |
+| `list_task_events(task_id, after_sequence=0, limit=100, event_types=None)` | Query by task, ascending by `sequence` |
+| `list_events(after_sequence=0, limit=100, event_types=None)` | Query across tasks, for replay |
+| `get_event(event_id)` | Read a single event by ID; returns `None` if it does not exist |
+| `latest_event_sequence()` | The largest sequence number assigned so far |
+| `purge_task_events(task_id)` | Delete all events of a task; returns the count |
+| `register_event_consumer(name, handler, start_from="latest")` | Register a consumer; `start_from` is `latest` / `earliest`, and an existing offset takes precedence |
+| `unregister_event_consumer(name)` | Unregister and keep the offset |
+| `reset_event_consumer(name, sequence)` | Move the offset backward / forward; raises `ValueError` when it passes the latest sequence |
+| `list_dead_letters(consumer=None, limit=100, offset=0)` | Query event dead letters, ascending by creation time |
+| `replay_dead_letter(event_id, consumer=None)` | Put a dead letter back on the delivery queue; returns whether it was found |
+| `purge_dead_letters(consumer=None)` | Delete dead letters; returns the count |
+
+Delivery semantics are at-least-once per consumer and ordered by `sequence` within a single consumer; when `after_sequence` falls into a purged range, `EventCursorExpiredError` is raised. For configuration fields and the crash matrix see [Reliable persistent events](../reliability/event-store.md).
+
 ## TaskScheduler
 
 ```python
@@ -154,11 +190,14 @@ It creates a `TaskPool` internally and adds delayed, periodic and Cron schedulin
 
 | Method | Description |
 | --- | --- |
-| `submit(...)` / `submit_async(...)` | Same as TaskPool |
+| `submit(...)` / `submit_async(...)` / `submit_many(...)` | Same as TaskPool |
 | `wait_for_result(...)` | Same as TaskPool |
-| `get_status` / `get_result` / `get_task` / `task_exists` | Same as TaskPool |
+| `get_status` / `get_result` / `get_task` / `task_exists` / `list_tasks` | Same as TaskPool |
 | `cancel` / `delete` / `retry` | Tries the periodic task first, then operates on regular tasks |
-| `get_stats` / `get_queue_size` / `get_health_status` | Includes periodic and timing-wheel statistics |
+| `signal` / `cleanup_expired_waiting` | Same as TaskPool (1.3) |
+| `list_task_events` / `list_events` / `get_event` / `latest_event_sequence` / `purge_task_events` | Same as TaskPool (1.6) |
+| `register_event_consumer` / `unregister_event_consumer` / `reset_event_consumer` | Same as TaskPool (1.6) |
+| `get_stats` / `get_metrics` / `on_metrics` / `get_queue_size` / `get_health_status` | Includes periodic and timing-wheel statistics |
 | `event_bus` | Returns the EventBus of the internal TaskPool |
 | `pause` / `resume` / `clear_queue` | Same as TaskPool |
 | `get_children` / `get_parent` | Same as TaskPool |
@@ -166,6 +205,8 @@ It creates a `TaskPool` internally and adds delayed, periodic and Cron schedulin
 | `save_checkpoint` / `load_checkpoint` | Same as TaskPool |
 | `context_set` / `context_get` / `context_delete` | Same as TaskPool; memory backend only |
 | `on_created` and the other 5 callbacks | Same as TaskPool; no `on_reclaimed` |
+
+Event dead letter management (`list_dead_letters` / `replay_dead_letter` / `purge_dead_letters`) is not delegated on `TaskScheduler`; use the `TaskPool` instance when you need it.
 
 ## Return value semantics
 
@@ -180,6 +221,9 @@ It creates a `TaskPool` internally and adds delayed, periodic and Cron schedulin
 | `report_failure` / `report_cost` | `True` | `False` (state mismatch or task missing) |
 | `get_children` / `get_parent` | ID list / parent ID | Empty list / `None` |
 | `get_cost_summary` | Aggregate dictionary | Zero-value dictionary (unknown IDs are ignored) |
+| `signal` | `True` | `False` (not `waiting`, already woken, or rolled back after a failed enqueue) |
+| `list_events` / `list_task_events` | List of `EventRecord` | Raises `EventCursorExpiredError` when the cursor has expired |
+| `replay_dead_letter` | `True` | `False` (not found) |
 
 ## Exceptions
 
@@ -191,7 +235,10 @@ It creates a `TaskPool` internally and adds delayed, periodic and Cron schedulin
 | `QueueFullError` | The queue reached `queue_max_size` |
 | `BatchSubmitError` | A batch submission contains a failing item and was rolled back; read `index` and `cause` to locate it |
 | `TimeoutError` | `wait_for_result` timed out |
-| `UnsupportedFeatureError` | The current storage backend does not support the capability, for example calling Blackboard on a non-memory backend |
+| `UnsupportedFeatureError` | The current storage backend does not support the capability, for example calling Blackboard on a non-memory backend, or persistent events not being enabled |
+| `UnknownGroupError` | 1.5, a group that was not declared was submitted while `strict_groups=True`; inherits from `ValueError` |
+| `EventStoreFullError` | The total event count, a single task or the dead letter capacity exceeded its limit; `reason` is `total` / `task` / `dead_letter` |
+| `EventCursorExpiredError` | The event cursor is earlier than the prune watermark; carries `cursor`, `oldest_sequence`, `last_pruned_sequence` |
 | `TaskError` | Defined but unused in the current version |
 
 ## CLI and lightweight benchmarks
@@ -215,8 +262,31 @@ neotask --benchmark --tasks 2000 --concurrency 10 --json
 
 From code, call `run_benchmark()` / `run_benchmark_async()`, which return a `BenchmarkResult`; benchmarks disable health checks, metrics and reporters by default.
 
+### Event inspection (1.6)
+
+`neotask events` reads the SQLite / Redis event store directly without starting a task pool, which suits troubleshooting and auditing:
+
+```bash
+neotask events --storage sqlite --sqlite-path /var/lib/neotask.db --limit 20
+neotask events --storage redis --redis-url redis://127.0.0.1:6379/0 \
+  --task-id ORDER-1001 --event-type task.completed --json
+```
+
+| Option | Description |
+| --- | --- |
+| `--storage sqlite\|redis` | Event store backend, `sqlite` by default |
+| `--sqlite-path` | SQLite database path; required when `--storage sqlite` |
+| `--redis-url` | Redis connection URL; required when `--storage redis` |
+| `--task-id` | Only show events of a single task |
+| `--after` | Only return events with `sequence > N`, for incremental reads |
+| `--event-type` | Filter by type; can be passed multiple times |
+| `--limit` | Maximum number of records to return, 100 by default |
+| `--json` | Emit JSON |
+
 ## Other exports
 
 `neotask` also exports executor, storage, queue, lock, monitoring and distributed components: `AsyncExecutor`, `ThreadExecutor`, `ProcessExecutor`, `MemoryTaskRepository`, `SQLiteTaskRepository`, `RedisTaskRepository`, `MemoryCheckpointRepository`, `SQLiteCheckpointRepository`, `RedisCheckpointRepository`, `PriorityQueue`, `DelayedQueue`, `MemoryLock`, `RedisLock`, `WatchDog`, `MetricsCollector`, `HealthChecker`, `NodeManager`, `Coordinator` and more.
 
-The executor-scoped functions added in 1.1, `report_failure`, `report_cost`, `save_checkpoint`, `load_checkpoint`, and the synchronous variants `save_checkpoint_sync` and `load_checkpoint_sync`, are exported directly as well. See `neotask.__all__` for the complete list.
+The executor-scoped functions added in 1.1, `report_failure`, `report_cost`, `save_checkpoint`, `load_checkpoint`, and the synchronous variants `save_checkpoint_sync` and `load_checkpoint_sync`, are exported directly as well.
+
+Exports added in 1.3–1.6: `wait_for_signal` / `wait_for_signal_sync`, `GroupLimit`, `EventStoreConfig`, `EventRecord`, and the exceptions `UnknownGroupError`, `EventStoreFullError`, `EventCursorExpiredError`. The `WebUIServer` console is not a top-level export; import it from `neotask.web.server`. See `neotask.__all__` for the complete list.

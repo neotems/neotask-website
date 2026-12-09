@@ -7,7 +7,7 @@ import Heading from '@theme/Heading';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import styles from './index.module.css';
 
-const DOCS = '/docs/v1.6';
+const DOCS = '/docs/v1.0';
 const GITHUB = 'https://github.com/neopen/neotask';
 const PYPI = 'https://pypi.org/project/neotask/';
 const INSTALL = 'pip install neotask';
@@ -343,7 +343,7 @@ const COPY = {
     benchLink: '查看完整基准与方法',
     docsEyebrow: '文档',
     docsTitle: '从安装到多节点，一条路径走完',
-    docsLede: '文档按版本发布，当前 v1.6 覆盖 1.6 全部能力，v1.0 保留为历史存档。',
+    docsLede: '文档按大版本发布：所有 1.x 版本共用 v1.0 文档（基线 1.6.0），2.0 发布时另开文档线。',
     docsLinks: [
       {cat: '开始', title: '快速开始', desc: '安装、校验与第一个任务', slug: 'quickstart'},
       {cat: '开始', title: '配置参考', desc: '并发、超时、存储与重试参数', slug: 'configuration'},
@@ -523,7 +523,7 @@ const COPY = {
     benchLink: 'Read the full benchmark',
     docsEyebrow: 'Documentation',
     docsTitle: 'From install to multi-node, one path',
-    docsLede: 'Docs ship per version. The current v1.6 line covers every 1.6 capability; v1.0 is kept as an archive.',
+    docsLede: 'Docs ship by major version: every 1.x release shares the v1.0 docs (1.6.0 baseline), and 2.0 will open its own line.',
     docsLinks: [
       {cat: 'Start', title: 'Quickstart', desc: 'Install, verify, first task', slug: 'quickstart'},
       {cat: 'Start', title: 'Configuration', desc: 'Concurrency, timeouts, storage, retries', slug: 'configuration'},

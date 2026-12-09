@@ -3,7 +3,7 @@ title: "Cost and timing"
 description: "Report tokens, API calls, and estimated cost; read queue/execution timing and aggregate costs."
 slug: /cost-tracking
 sidebar_label: "Cost and timing"
-sidebar_position: 3
+sidebar_position: 4
 ---
 
 Since 1.1, task records keep execution duration and business cost. NeoTask computes duration automatically; cost requires the executor to report tokens, API call counts and estimated charges. NeoTask only accumulates and queries — it does not price, bill or reconcile.

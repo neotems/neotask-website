@@ -3,7 +3,7 @@ title: "任务关联与共享上下文"
 description: "父子任务关联、外部指定 task_id 的唯一性语义，以及仅 memory 后端可用的 Blackboard。"
 slug: /task-context
 sidebar_label: "任务关联与共享上下文"
-sidebar_position: 3
+sidebar_position: 4
 ---
 
 1.1 补齐了三类“任务之间”的能力：父子任务关联、外部指定 `task_id`，以及 memory 模式下的进程内共享上下文（Blackboard）。NeoTask 只负责记录、查询与保存，不做依赖编排、状态汇总或跨节点共享。
@@ -28,7 +28,7 @@ child_ids = [
 
 :::note
 
-**不做自动汇总：**父任务按自己的执行器返回值结束，子任务的成功或失败不会改变父任务状态。`get_children()` 只返回 ID，需要汇总时由业务代码或上层编排服务（NeoFlow）调用 `wait_all()`、`get_result()` 自行判断。
+**不做自动汇总**：父任务按自己的执行器返回值结束，子任务的成功或失败不会改变父任务状态。`get_children()` 只返回 ID，需要汇总时由业务代码或上层编排服务（NeoFlow）调用 `wait_all()`、`get_result()` 自行判断。
 
 :::
 
@@ -74,7 +74,7 @@ pool.context_delete("feature_flags")
 
 :::warning
 
-**并发写入：**Blackboard 只保证单键读写的线程安全，不提供跨键事务。多个任务同时“读-改-写”同一键时会互相覆盖，需要原子计数或状态机时应使用数据库或 Redis。
+**并发写入**：Blackboard 只保证单键读写的线程安全，不提供跨键事务。多个任务同时“读-改-写”同一键时会互相覆盖，需要原子计数或状态机时应使用数据库或 Redis。
 
 :::
 

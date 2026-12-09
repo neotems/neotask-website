@@ -3,7 +3,7 @@ title: "Delayed and periodic tasks"
 description: "Delay, submit-at, fixed interval, and Cron tasks with management and missed-run policies."
 slug: /delayed-tasks
 sidebar_label: "Delayed and periodic tasks"
-sidebar_position: 5
+sidebar_position: 6
 ---
 
 Delayed tasks run once at a specific point in time; periodic tasks repeat on an interval or a Cron schedule. Both are provided by `TaskScheduler` and reuse `TaskPool` underneath for execution and storage.

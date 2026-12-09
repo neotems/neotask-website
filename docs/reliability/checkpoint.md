@@ -67,7 +67,7 @@ state = pool.load_checkpoint(task_id)
 
 :::note
 
-**返回 False 的含义：**执行器内的函数在任务上下文外被调用、任务已结束或 checkpoint 未启用时返回 `False` / `None`，不抛异常。业务代码应把保存失败视为“这次没有进度可续”，而不是任务失败。
+**返回 False 的含义**：执行器内的函数在任务上下文外被调用、任务已结束或 checkpoint 未启用时返回 `False` / `None`，不抛异常。业务代码应把保存失败视为“这次没有进度可续”，而不是任务失败。
 
 :::
 
@@ -83,7 +83,7 @@ state = pool.load_checkpoint(task_id)
 
 :::warning
 
-**同一个 `task_id` 不能重复提交：**只要任务记录仍存在（包括已经成功或失败），`submit()` 都会抛 `TaskAlreadyExistsError`。要复用已有记录从断点继续，应调用 `retry(task_id)`；只有记录被删除、或在另一个进程中首次创建时，才使用 `resume_from_checkpoint=True` 的提交方式。
+**同一个 `task_id` 不能重复提交**：只要任务记录仍存在（包括已经成功或失败），`submit()` 都会抛 `TaskAlreadyExistsError`。要复用已有记录从断点继续，应调用 `retry(task_id)`；只有记录被删除、或在另一个进程中首次创建时，才使用 `resume_from_checkpoint=True` 的提交方式。
 
 :::
 

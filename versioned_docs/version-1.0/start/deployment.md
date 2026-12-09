@@ -155,8 +155,8 @@ NeoTask 不直接读取环境变量，但应用侧通常按以下变量装配配
 
 - SQLite 文件放在本地持久盘，不要放在 NFS / SMB 等网络挂载上。
 - Redis 建议开启 AOF 或定期 RDB；任务与事件需要可接受的丢失窗口。
-- 终态记录按 `ttl` 或 `terminal_retention_seconds` 清理；需要长期审计时在事件回调中导出。
-- 1.2.1 对 1.0.x 的 SQLite 老库会自动补齐缺失列；跨存储迁移仍使用仓库中的迁移脚本。
+- 终态记录按 `ttl` 或 `terminal_retention_seconds` 清理；需要长期审计时开启 1.6 持久化事件并导出。
+- 1.6 对 1.0.x 的 SQLite 老库会自动补齐缺失列；开启 `event_store` 后事件表也会自动创建。跨存储迁移仍使用仓库中的迁移脚本。
 
 ## 网络配置 {#network}
 
@@ -192,6 +192,6 @@ SQLite 升级只支持「新增列 + 默认值」的自动补齐。跨大版本�
 
 :::note
 
-**相关：**参数含义见 [配置文档](./configuration.md)；上线后的问题定位见 [问题排查](../reliability/troubleshooting.md)；容量数字见 [性能基准](../reference/benchmarks.md)。
+**相关**：参数含义见 [配置文档](./configuration.md)；上线后的问题定位见 [问题排查](../reliability/troubleshooting.md)；容量数字见 [性能基准](../reference/benchmarks.md)。
 
 :::

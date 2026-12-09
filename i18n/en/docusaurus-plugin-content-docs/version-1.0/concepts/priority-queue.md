@@ -3,7 +3,7 @@ title: "Priority queue"
 description: "Four priority levels, FIFO behavior within a level, and batch submission."
 slug: /priority-queue
 sidebar_label: "Priority queue"
-sidebar_position: 4
+sidebar_position: 5
 ---
 
 NeoTask uses four priority levels. Lower numbers run first, so `CRITICAL` is dequeued first. Priority is fixed at submission time and never changes while the task executes.

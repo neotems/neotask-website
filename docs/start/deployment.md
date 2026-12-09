@@ -192,6 +192,6 @@ SQLite 升级只支持「新增列 + 默认值」的自动补齐。跨大版本�
 
 :::note
 
-**相关：**参数含义见 [配置文档](./configuration.md)；上线后的问题定位见 [问题排查](../reliability/troubleshooting.md)；容量数字见 [性能基准](../reference/benchmarks.md)。
+**相关**：参数含义见 [配置文档](./configuration.md)；上线后的问题定位见 [问题排查](../reliability/troubleshooting.md)；容量数字见 [性能基准](../reference/benchmarks.md)。
 
 :::

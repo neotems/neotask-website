@@ -3,7 +3,7 @@ title: "预取机制"
 description: "按消费需求驱动的预取触发条件、批量配置与对延迟和优先级的影响。"
 slug: /prefetch
 sidebar_label: "预取机制"
-sidebar_position: 5
+sidebar_position: 6
 ---
 
 预取器把共享队列中的任务批量搬到每个 Worker 的本地队列，减少对 Redis 或存储层的出队请求。默认开启。补货节奏由本地队列的消费进度驱动，空闲时由入队事件唤醒；1.2.1 起空队列不再叠加指数退避，稀疏任务不会被预取拖慢到数百毫秒。

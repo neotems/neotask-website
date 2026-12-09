@@ -3,7 +3,7 @@ title: "监控与健康检查"
 description: "指标快照与周期推送、健康检查、事件总线背压、可选监控入口与 Prometheus 上报。"
 slug: /monitoring
 sidebar_label: "监控与健康检查"
-sidebar_position: 6
+sidebar_position: 7
 ---
 
 NeoTask 提供任务指标、健康检查与指标上报三类能力。核心指标都是进程内数据，默认不启动 HTTP 端点；需要界面或 JSON 入口时，可手动启用轻量 `WebUIServer`。
@@ -70,6 +70,50 @@ unsubscribe = pool.on_metrics(push_snapshot, interval=30)
 
 :::
 
+## 持久化事件监控（1.6）
+
+启用事件存储后，`get_metrics()` 增加 `event_store` 段；未启用时为 `{"enabled": false}`：
+
+```json
+{
+  "event_store": {
+    "enabled": true,
+    "latest_sequence": 42,
+    "oldest_sequence": 1,
+    "pruned_total": 0,
+    "dead_letter_count": 0,
+    "consumers": {"billing": 40, "audit": 42},
+    "consumer_lag": {"billing": 2, "audit": 0},
+    "delivery": {"delivered": 42, "retried": 3, "dead_lettered": 0}
+  }
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `latest_sequence` / `oldest_sequence` | 已分配的最大序号与当前保留的最小序号 |
+| `pruned_total` | 本进程启动以来清理的事件数 |
+| `dead_letter_count` | 当前事件死信总数 |
+| `consumers` | 消费者名 → 已提交位点 |
+| `consumer_lag` | 消费者名 → `latest_sequence - offset` |
+| `delivery` | 投递成功、重试、转入死信的累计计数 |
+
+- `consumer_lag` 持续上涨说明消费者处理不过来或头阻塞；结合 `delivery.retried` 判断是慢还是下游持续失败。
+- `dead_letter_count` 增长后检查 `list_dead_letters()`，修复后用 `replay_dead_letter()` 重放。
+- `pruned_total` 快速上涨时核对保留期与容量配置，避免滞后消费者频繁遇到游标过期。
+
+持久化事件也提供只读 HTTP 与 CLI 视图，复用同一查询接口：
+
+| 入口 | 说明 |
+| --- | --- |
+| `GET /api/events` | 全局事件，支持游标、类型过滤 |
+| `GET /api/events/{event_id}` | 单条事件 |
+| `GET /api/tasks/{id}/events` | 单任务事件 |
+| `GET /api/events/stream` | SSE 增量推送 |
+| `neotask events` | 直读 SQLite / Redis，支持 `--task-id`、`--after`、`--event-type`、`--json` |
+
+未启用返回 `501`，游标过期返回 `409`。完整语义与配置见 [可靠持久化事件](./event-store.md)。
+
 ## 事件总线状态
 
 ```python
@@ -103,7 +147,7 @@ bus = pool.event_bus.get_stats()
 
 :::note
 
-**终态清理影响计数：**默认每 60 秒清理过期终态任务，`completed` / `failed` / `cancelled` 是当前存储中的记录数，不是历史累计值。累计口径请看 `metrics.total_completed` 等计数器。
+**终态清理影响计数**：默认每 60 秒清理过期终态任务，`completed` / `failed` / `cancelled` 是当前存储中的记录数，不是历史累计值。累计口径请看 `metrics.total_completed` 等计数器。
 
 :::
 
@@ -123,7 +167,7 @@ bus = pool.event_bus.get_stats()
 
 :::note
 
-**采样窗口：**耗时分位数基于滑动窗口（默认 1000 条），不是全量历史。窗口填满后旧样本会被丢弃，长尾指标需结合外部监控系统。
+**采样窗口**：耗时分位数基于滑动窗口（默认 1000 条），不是全量历史。窗口填满后旧样本会被丢弃，长尾指标需结合外部监控系统。
 
 :::
 
@@ -178,27 +222,37 @@ pool = TaskPool(executor=handle, config=config)
 
 启用后每 60 秒向控制台输出一次 `get_stats()` 摘要。它适合本地观察，不适合生产监控。
 
-## 轻量监控入口（可选）
+## 内嵌操作台（可选，1.4）
 
-1.0.8 不会自动启动 Web 服务。需要 HTTP 指标入口时，安装 `neotask[ui]` 并手动启动 `WebUIServer`。它提供根页面与 `/api/stats`，后者返回 `get_stats()` 的结果。
+NeoTask 不会自动启动 Web 服务。需要可视化查看任务、筛选等待任务或执行 cancel / retry / signal 时，安装 `neotask[ui]` 并手动启动 `WebUIServer`：
 
 ```python
 from neotask.web.server import WebUIServer
 
-server = WebUIServer(scheduler, host="127.0.0.1", port=8080)
+server = WebUIServer(
+    scheduler,
+    host="127.0.0.1",
+    port=8080,
+    token="console-secret",   # 可选：保护写操作
+    enable_metrics=True,      # 可选：挂载 /metrics 供 Prometheus 抓取
+)
 server.start()   # 后台线程启动 uvicorn
 
-# GET http://127.0.0.1:8080/api/stats
+# 页面        http://127.0.0.1:8080
+# 统计接口    GET /api/stats
+# 任务接口    GET /api/tasks、/api/tasks/{id}
+# 事件接口    GET /api/events（需启用事件存储）
 # 退出时调用 server.stop()
 ```
 
-- 这是轻量监控入口，不提供任务编排、编辑、鉴权或历史存储。
+- 操作台面向单节点运维，不提供多租户、编排视图或历史审计存储。
 - `TaskPool` / `TaskScheduler` 不会自动挂载它，需要自行实例化。
-- 默认只监听本机。暴露到其他主机前，请置于鉴权代理之后。
+- 默认只监听本机。远程访问时置于鉴权代理之后，并启用 `token`。
+- 完整的页面能力、接口与写操作安全见 [Web 操作台](../reference/web-console.md)。
 
 ## Prometheus
 
-库内提供 `PrometheusReporter`，通过 Pushgateway 推送指标，不暴露 `/metrics` 端点。
+库内提供 `PrometheusReporter`，通过 Pushgateway 推送指标，不暴露 `/metrics` 端点；也可以给上面的 `WebUIServer` 设置 `enable_metrics=True`，由内嵌 `MetricsExporter` 暴露拉取式 `/metrics`。
 
 ```python
 from neotask import ReporterManager, PrometheusReporter

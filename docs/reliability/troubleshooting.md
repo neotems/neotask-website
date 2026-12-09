@@ -184,6 +184,6 @@ SQLite 会在启动时自动补齐缺失列；跨后端或跨大版本迁移请�
 
 :::note
 
-**仍未解决：**带上 `neotask.__version__`、后端类型、任务状态、`get_metrics()` 快照与相关日志，在 [GitHub Issues](https://github.com/neopen/neotask/issues) 提问。请勿公开粘贴包含密钥或业务数据的日志。
+**仍未解决**：带上 `neotask.__version__`、后端类型、任务状态、`get_metrics()` 快照与相关日志，在 [GitHub Issues](https://github.com/neopen/neotask/issues) 提问。请勿公开粘贴包含密钥或业务数据的日志。
 
 :::

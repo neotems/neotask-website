@@ -81,7 +81,7 @@ pool.replay_dead_letter(letter.event_id)
 
 :::warning
 
-**启用事件存储前先备份：**关闭 `persist_progress` 可显著降低写入量，但进度事件将无法在崩溃后回放。生产环境建议先测出事件写入对吞吐的影响，再决定 `max_total_events` 与保留期。
+**启用事件存储前先备份**：关闭 `persist_progress` 可显著降低写入量，但进度事件将无法在崩溃后回放。生产环境建议先测出事件写入对吞吐的影响，再决定 `max_total_events` 与保留期。
 
 :::
 
@@ -133,6 +133,6 @@ pool.report_failure(task_id, "qa_failed", "score=42")
 
 :::note
 
-**推荐做法：**为所有长任务显式设置 `ttl`，保持 `heartbeat_timeout` 小于节点重启时间，并确保任务幂等。相关配置见 [配置参考](../start/configuration.md)。
+**推荐做法**：为所有长任务显式设置 `ttl`，保持 `heartbeat_timeout` 小于节点重启时间，并确保任务幂等。相关配置见 [配置参考](../start/configuration.md)。
 
 :::

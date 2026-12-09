@@ -3,7 +3,7 @@ title: "Task links and shared context"
 description: "Parent/child links, external task_id uniqueness, and the memory-only Blackboard."
 slug: /task-context
 sidebar_label: "Task links and shared context"
-sidebar_position: 3
+sidebar_position: 4
 ---
 
 1.1 filled in three cross-task capabilities: parent-child task links, a caller-supplied `task_id`, and an in-process shared context (Blackboard) in memory mode. NeoTask only records, queries and stores; it does not orchestrate dependencies, aggregate state or share data across nodes.

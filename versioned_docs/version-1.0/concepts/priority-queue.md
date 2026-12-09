@@ -3,7 +3,7 @@ title: "优先级队列"
 description: "四级优先级的排序规则、同级 FIFO 边界与批量提交行为。"
 slug: /priority-queue
 sidebar_label: "优先级队列"
-sidebar_position: 4
+sidebar_position: 5
 ---
 
 NeoTask 使用四级优先级。数值越小越优先，`CRITICAL` 最先被取出。优先级在提交时确定，任务执行期间不会改变。
@@ -40,7 +40,7 @@ pool.submit_batch([{"job": "report"}], priority=TaskPriority.NORMAL)
 
 :::warning
 
-**自定义任务 ID 会影响 Redis 顺序：**Redis 中相同 score 的成员按字典序排列。如果传入无序的自定义 `task_id`，同优先级任务将不再按提交顺序出队。需要严格 FIFO 时请使用默认 ID 或选择 SQLite。
+**自定义任务 ID 会影响 Redis 顺序**：Redis 中相同 score 的成员按字典序排列。如果传入无序的自定义 `task_id`，同优先级任务将不再按提交顺序出队。需要严格 FIFO 时请使用默认 ID 或选择 SQLite。
 
 :::
 
@@ -54,7 +54,7 @@ pool.submit_batch([{"job": "report"}], priority=TaskPriority.NORMAL)
 
 :::warning
 
-**没有优先级老化：**队列只按数值排序，不会因为等待时间长而提升低优先级任务。持续不断的高优先级流量会让 `LOW` 任务长期得不到执行；需要公平性时，应在业务层限流高优先级提交，或把低优先级任务放到独立队列。
+**没有优先级老化**：队列只按数值排序，不会因为等待时间长而提升低优先级任务。持续不断的高优先级流量会让 `LOW` 任务长期得不到执行；需要公平性时，应在业务层限流高优先级提交，或把低优先级任务放到独立队列。
 
 :::
 

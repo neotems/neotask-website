@@ -40,7 +40,24 @@ const config: Config = {
       onBrokenMarkdownLinks: 'warn',
     },
   },
-  themes: ['@docusaurus/theme-mermaid'],
+  themes: [
+    '@docusaurus/theme-mermaid',
+    [
+      require.resolve('@easyops-cn/docusaurus-search-local'),
+      {
+        hashed: 'filename',
+        language: ['en', 'zh'],
+        indexDocs: true,
+        indexBlog: false,
+        indexPages: false,
+        docsRouteBasePath: 'docs',
+        highlightSearchTermsOnTargetPage: true,
+        searchResultLimits: 8,
+        searchBarShortcut: true,
+        searchBarPosition: 'right',
+      },
+    ],
+  ],
   clientModules: [require.resolve('./src/clientModules/mermaidZoom.ts')],
   i18n: {
     defaultLocale: 'zh-Hans',
@@ -57,18 +74,13 @@ const config: Config = {
         docs: {
           routeBasePath: 'docs',
           sidebarPath: './sidebars.ts',
-          lastVersion: '1.6',
-          onlyIncludeVersions: ['1.6', '1.0'],
+          lastVersion: '1.0',
+          onlyIncludeVersions: ['1.0'],
           versions: {
-            '1.6': {
-              label: 'v1.6',
-              path: 'v1.6',
-              badge: true,
-            },
             '1.0': {
-              label: 'v1.0 (存档)',
+              label: 'v1.0',
               path: 'v1.0',
-              badge: false,
+              badge: true,
             },
           },
           sidebarItemsGenerator,
@@ -99,12 +111,20 @@ const config: Config = {
       items: [
         {to: '/#features', label: '产品能力', position: 'left'},
         {to: '/#performance', label: '性能', position: 'left'},
-        {to: '/docs/v1.6/quickstart', label: '快速开始', position: 'left'},
-        {to: '/docs/v1.6/quickstart', label: '文档', position: 'left'},
-        {href: `${GITHUB}/releases`, label: '更新日志', position: 'left'},
-        {href: `${GITHUB}/discussions`, label: '社区', position: 'left'},
-        {href: 'https://helpenx.com/', label: 'HelpEnx Hub', position: 'left'},
-        {type: 'docsVersionDropdown', position: 'right'},
+        {to: '/docs/v1.0/quickstart', label: '快速开始', position: 'left'},
+        {to: '/docs/v1.0/quickstart', label: '文档', position: 'left'},
+        {
+          type: 'dropdown',
+          label: '生态',
+          position: 'left',
+          items: [
+            {label: '博客', href: BLOG},
+            {label: 'HelpEnx Hub', href: 'https://helpenx.com/'},
+            {label: 'PyPI', href: PYPI},
+            {label: '更新日志', href: `${GITHUB}/releases`},
+            {label: '社区', href: `${GITHUB}/discussions`},
+          ],
+        },
         {type: 'localeDropdown', position: 'right'},
         {
           href: GITHUB,
@@ -121,7 +141,7 @@ const config: Config = {
           title: '产品',
           items: [
             {label: '产品能力', to: '/#features'},
-            {label: '文档中心', to: '/docs/v1.6/quickstart'},
+            {label: '文档中心', to: '/docs/v1.0/quickstart'},
             {label: '更新日志', href: `${GITHUB}/releases`},
             {label: 'PyPI', href: PYPI},
           ],
@@ -129,10 +149,10 @@ const config: Config = {
         {
           title: '文档',
           items: [
-            {label: '快速上手', to: '/docs/v1.6/quickstart'},
-            {label: '架构设计', to: '/docs/v1.6/architecture'},
-            {label: 'API 参考', to: '/docs/v1.6/api-reference'},
-            {label: '性能基准', to: '/docs/v1.6/benchmarks'},
+            {label: '快速上手', to: '/docs/v1.0/quickstart'},
+            {label: '架构设计', to: '/docs/v1.0/architecture'},
+            {label: 'API 参考', to: '/docs/v1.0/api-reference'},
+            {label: '性能基准', to: '/docs/v1.0/benchmarks'},
           ],
         },
         {

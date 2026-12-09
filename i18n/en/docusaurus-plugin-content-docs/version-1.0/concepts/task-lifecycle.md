@@ -14,8 +14,9 @@ A task passes through only a small set of states between submission and completi
 | --- | --- | --- |
 | `pending` | Created and waiting for a worker to dequeue it | No |
 | `running` | Claimed by a node and executing | No |
+| `waiting` | Added in 1.3: suspended during execution while waiting for an external `signal()`; does not occupy a worker slot | No |
 | `success` | Execution finished and the return value is saved | Yes |
-| `failed` | Execution failed and retries are exhausted, the reclaimer judged it failed, or the executor reported a business failure | Yes |
+| `failed` | Execution failed and retries are exhausted, the reclaimer judged it failed, the wait timed out, or the executor reported a business failure | Yes |
 | `cancelled` | Explicitly cancelled | Yes |
 | `scheduled` | Reserved in the enum; delayed tasks in 1.x stay `pending` while they wait | No |
 
@@ -25,12 +26,16 @@ A task passes through only a small set of states between submission and completi
 stateDiagram-v2
     [*] --> pending: submit()
     pending --> running
+    running --> waiting: wait_for_signal()
+    waiting --> pending: signal(payload)
+    waiting --> failed: wait timed out
     running --> success
     running --> failed: failure / timeout / reclaimed
     failed --> pending: automatic retry
     failed --> [*]: retries exhausted
     pending --> cancelled: cancelled before start
     running --> cancelled: cancelled while running
+    waiting --> cancelled: cancelled while waiting
     success --> [*]
     cancelled --> [*]
 ```
@@ -64,14 +69,19 @@ Callbacks must be async functions with the signature `async def handler(event: T
 | `on_cancelled` | `task.cancelled` | `None` |
 | `on_progress` | `task.progress` | `{"progress": 0.5, "message": "...", "timestamp": ...}` |
 | `on_reclaimed` | `task.reclaimed` | Reclaim reason and related details |
+| `event_bus.subscribe("task.waiting", handler)` | `task.waiting` (1.3) | Wait key and expiry time |
+| `event_bus.subscribe("task.signal_received", handler)` | `task.signal_received` (1.3) | Wake-up payload |
+| `event_bus.subscribe("task.signal_reverted", handler)` | `task.signal_reverted` (1.3) | Rollback reason when the re-enqueue after wake-up fails |
 | `event_bus.subscribe("task.checkpointed", handler)` | `task.checkpointed` | `{"version": 3}` |
 | `event_bus.subscribe("task.cost_reported", handler)` | `task.cost_reported` | Cost details of this report |
 
 :::note
 
-**The 1.1 events have no convenience methods:** `task.checkpointed` and `task.cost_reported` can only be subscribed through `pool.event_bus.subscribe("event_name", handler)`; `TaskPool` does not provide `on_checkpointed()` / `on_cost_reported()`.
+**The 1.1 / 1.3 events have no convenience methods:** `task.checkpointed`, `task.cost_reported`, `task.waiting`, `task.signal_received` and `task.signal_reverted` can only be subscribed through `pool.event_bus.subscribe("event_name", handler)`.
 
 :::
+
+With [durable events](../reliability/event-store.md) enabled, the state-transition events in the table above are written to the event store in the same transaction as the task state: `created`, `started`, `waiting`, `signal_received`, `signal_reverted`, `completed`, `failed`, `cancelled`, `retry` and `deleted` can be queried and replayed, while `reclaimed`, `progress` (by default), `checkpointed` and `cost_reported` are outside the durable scope.
 
 ```python
 import asyncio
@@ -156,7 +166,7 @@ The process executor runs in a separate process and cannot share the progress co
 
 | Operation | Behavior | Restriction |
 | --- | --- | --- |
-| `cancel(task_id)` | Removes the task from the queue and sets it to `cancelled` | Only `pending` / `running` tasks can be cancelled; running business code is not forcibly terminated |
+| `cancel(task_id)` | Removes the task from the queue and sets it to `cancelled` | Only `pending` / `running` / `waiting` tasks can be cancelled; running business code is not forcibly terminated |
 | `retry(task_id, delay=0)` | Resets a terminal task to `pending`, re-enqueues it and injects the latest checkpoint | Only `failed` / `cancelled` tasks can be retried; `retry_count` is preserved |
 | `delete(task_id)` | Deletes the task record and clears waiters | Does not stop code that has already started |
 

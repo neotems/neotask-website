@@ -3,7 +3,7 @@ title: "Distributed locks"
 description: "Task-level mutex locks, TTL, watchdog renewal, and manual locking APIs."
 slug: /distributed-lock
 sidebar_label: "Distributed locks"
-sidebar_position: 4
+sidebar_position: 5
 ---
 
 Task locks keep the same task from running on several nodes at once. The default is an in-memory lock that works only within a process; cross-node mutual exclusion requires the Redis lock.

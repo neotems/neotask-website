@@ -1,6 +1,6 @@
 ---
 title: "术语表"
-description: "任务、队列、Worker、调度、重试、回收、死信等核心术语的统一解释。"
+description: "任务、队列、Worker、调度、重试、回收、死信、等待与持久化事件等核心术语的统一解释。"
 slug: /glossary
 sidebar_label: "术语表"
 sidebar_position: 4
@@ -22,6 +22,11 @@ sidebar_position: 4
 | 终态 | Terminal state | `success` / `failed` / `cancelled`，不可再迁移 |
 | 重试 | Retry | 执行异常后按线性延迟重新入队 |
 | 超时 | Timeout | `task_timeout` 限制单次执行；`ttl` 限制任务生命周期 |
+| 等待 | Waiting | 1.3 引入的挂起状态：任务释放并发槽位，等待外部 `signal()` |
+| 等待键 | Signal | `wait_for_signal("approval")` 中的业务键，用于区分同一任务的多次等待 |
+| 唤醒 | Signal | 外部调用 `pool.signal(task_id, payload)` 把 `waiting` 任务转回 `pending` |
+| 分组限流 | Group limits | 1.5 按 `group` 限制并发与速率，可配默认值与严格模式 |
+| 周期去重 | Periodic slot | 1.5 周期任务按时间槽去重，任务 ID 形如 `PRD_{periodic_task_id}_{slot}` |
 | 心跳 | Heartbeat | Redis 模式下节点存活上报，用于失联判定 |
 | 回收器 | Reclaimer | Redis 模式下接管失联节点或超时任务的组件 |
 | 死信 | Dead letter | 重试耗尽或回收失败的任务记录，Redis 模式提供 |
@@ -29,6 +34,12 @@ sidebar_position: 4
 | 父子任务 | Parent / child task | 通过 `parent_task_id` 建立关联，不自动汇总 |
 | Blackboard | Memory context store | 仅 Memory 后端的进程内共享上下文 |
 | 事件总线 | EventBus | 把生命周期事件异步投递给订阅者的组件 |
+| 持久化事件 | Durable event / Outbox | 1.6 与任务状态同事务写入的事件记录，可查询、可重放 |
+| 事件序号 | `sequence` | 单节点事件存储内全局单调递增的游标，事件 ID 为 `evt_{sequence}` |
+| 游标 | `after_sequence` | 只返回序号更大的事件；落入已清理区间时抛 `EventCursorExpiredError` |
+| 消费者 | Event consumer | 按名称注册、按位点续读持久化事件的处理者 |
+| 消费者位点 | Consumer offset | 消费者已确认的最大序号，重启后从此继续，保证至少一次 |
+| 事件死信 | Event dead letter | 投递重试耗尽的事件快照，可查询、重放或清理 |
 | 轻量快照 | Metrics snapshot | `get_metrics()` 返回的计数与聚合视图，不加载任务实体 |
 
 ## 容易混淆的三组概念
@@ -39,15 +50,25 @@ sidebar_position: 4
 | `cancel()` vs `delete()` | 取消移除队列项并置为 `cancelled`，不撤销已发生的副作用；删除只移除记录，不中断执行。 |
 | `report_failure()` vs 抛异常 | 业务判定失败用 `report_failure()`，直接终结且不重试；执行异常走自动重试。 |
 
+## 进阶概念对照
+
+| 对比 | 区别 |
+| --- | --- |
+| `waiting` vs `pending` | `waiting` 已开始执行但主动挂起，不占 Worker；`pending` 尚未执行，占队列位置。 |
+| 任务死信 vs 事件死信 | 任务死信是 Redis 中重试耗尽的任务；事件死信是持久化事件投递失败后的快照，两套结构互不相通。 |
+| EventBus vs 持久化事件 | 前者进程内、尽力而为、可丢弃；后者与状态同事务、跨重启保留、至少一次。 |
+
 ## 继续阅读
 
 - 整体结构与数据流见 [架构概览](../concepts/architecture.md)；
 - 状态迁移与事件见 [任务生命周期](../concepts/task-lifecycle.md)；
+- 等待与信号见 [人工介入](../concepts/human-in-the-loop.md)；
+- 事件重放与游标见 [可靠持久化事件](../reliability/event-store.md)；
 - 监控字段见 [监控与健康检查](../reliability/monitoring.md)；
 - 性能口径见 [性能基准](./benchmarks.md)。
 
 :::note
 
-**文档版本：**本页对应 NeoTask 1.2.1（2026-11-22）。术语以 1.x 公开 API 为准，规划中的概念会在 [版本路线图](../roadmap.md) 中明确标注。
+**文档版本**：本页对应 NeoTask 1.6.0（2026-12-08）。术语以 1.x 公开 API 为准，规划中的概念会在 [版本路线图](../roadmap.md) 中明确标注。
 
 :::

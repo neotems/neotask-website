@@ -206,6 +206,6 @@ pool.on_completed(on_completed)
 
 :::note
 
-**相关：**部署形态见 [部署指南](./deployment.md)；执行器与并发选型见 [最佳实践](./best-practices.md)；失败与回收策略见 [故障恢复](../reliability/failure-recovery.md)。
+**相关**：部署形态见 [部署指南](./deployment.md)；执行器与并发选型见 [最佳实践](./best-practices.md)；失败与回收策略见 [故障恢复](../reliability/failure-recovery.md)。
 
 :::
