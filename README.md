@@ -70,3 +70,20 @@ Keep normative specifications, schemas, API source definitions, and development 
 - The template uses Docusaurus classic preset.
 - Search UI is included in the navbar configuration; to enable full-text search, add a search provider such as Algolia DocSearch or a compatible local search plugin.
 - The sample product names and links are placeholders.
+
+
+
+
+
+## License
+
+This project is licensed under the
+Creative Commons Attribution 4.0 International License (CC BY 4.0).
+
+You are free to share and adapt this project for any purpose,
+including commercial use, provided that appropriate attribution
+is given.
+
+See the [LICENSE](LICENSE) file or
+https://creativecommons.org/licenses/by/4.0/
+for the full license terms.
