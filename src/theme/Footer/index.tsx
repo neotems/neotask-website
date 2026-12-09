@@ -48,7 +48,7 @@ const copy = {
         title: '资源',
         links: [
           {label: '技术博客', href: BLOG},
-          {label: 'MIT License', href: `${GITHUB}/blob/main/LICENSE`},
+          {label: 'Apache-2.0 License', href: `${GITHUB}/blob/main/LICENSE`},
           {label: 'Release Notes', href: `${GITHUB}/releases`},
         ],
       },
@@ -59,7 +59,7 @@ const copy = {
         <a href={BLOG} target="_blank" rel="noopener noreferrer">
           NeoPen 作者
         </a>{' '}
-        维护 · 基于 MIT 协议开源
+        维护 · 基于 Apache-2.0 协议开源
       </>
     ),
   },
@@ -104,7 +104,7 @@ const copy = {
         title: 'Resources',
         links: [
           {label: 'Blog', href: BLOG},
-          {label: 'MIT License', href: `${GITHUB}/blob/main/LICENSE`},
+          {label: 'Apache-2.0 License', href: `${GITHUB}/blob/main/LICENSE`},
           {label: 'Release notes', href: `${GITHUB}/releases`},
         ],
       },
@@ -115,7 +115,7 @@ const copy = {
         <a href={BLOG} target="_blank" rel="noopener noreferrer">
           NeoPen
         </a>{' '}
-        · MIT licensed
+        · Apache-2.0 licensed
       </>
     ),
   },

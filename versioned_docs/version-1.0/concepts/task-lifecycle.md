@@ -21,19 +21,18 @@ sidebar_position: 2
 
 ## 正常流转
 
-```
-submit()
-  │
-  ▼
-pending ──► running ──► success
-  │            │
-  │            ├──► failed ──► pending（自动重试）
-  │            │                 │
-  │            │                 └──► failed（重试耗尽）
-  │            │
-  │            └──► failed（超时 / 回收）
-  │
-  └──► cancelled（未开始或运行中取消）
+```mermaid
+stateDiagram-v2
+    [*] --> pending: submit()
+    pending --> running
+    running --> success
+    running --> failed: 执行失败 / 超时 / 回收
+    failed --> pending: 自动重试
+    failed --> [*]: 重试耗尽
+    pending --> cancelled: 未开始取消
+    running --> cancelled: 运行中取消
+    success --> [*]
+    cancelled --> [*]
 ```
 
 ## 查询与等待

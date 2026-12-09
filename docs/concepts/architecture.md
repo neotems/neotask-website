@@ -10,31 +10,25 @@ NeoTask 采用 Facade 结构：对外只有 `TaskPool` 与 `TaskScheduler`，内
 
 ## 组件关系
 
-```
-TaskPool / TaskScheduler
-        │
-        ├── TaskDispatcher ──────► QueueScheduler
-        │                              ├── PriorityQueue（4 级）
-        │                              └── DelayedQueue（最小堆）
-        │
-        ├── WorkerPool ──────────► Executor（async / thread / process / class）
-        │      ├── Prefetcher
-        │      └── Supervisor
-        │
-        ├── TaskLifecycleManager ─► TaskRepository / QueueRepository /
-        │                            CheckpointRepository
-        ├── EventBus ─────────────► on_created / started / completed / failed /
-        │                            cancelled / progress / reclaimed /
-        │                            checkpointed / cost_reported
-        ├── MemoryContextStore ───► Blackboard（仅 memory 后端）
-        ├── LockManager ──────────► MemoryLock / RedisLock + WatchDog
-        │
-        └── Redis 模式附加组件
-               ├── NodeManager
-               ├── HeartbeatManager
-               ├── TaskReclaimer
-               ├── DeadLetterQueue
-               └── Coordinator
+```mermaid
+flowchart LR
+    TP["TaskPool / TaskScheduler"]
+    TD["TaskDispatcher"]
+    QS["QueueScheduler<br/>PriorityQueue · DelayedQueue<br/>4 级优先级 · 最小堆"]
+    WP["WorkerPool<br/>Executor · Prefetcher · Supervisor<br/>async / thread / process / class"]
+    LM["TaskLifecycleManager<br/>Task / Queue / Checkpoint<br/>Repository"]
+    EB["EventBus<br/>on_created · started · completed<br/>failed · cancelled · progress<br/>reclaimed · checkpointed · cost_reported"]
+    MC["MemoryContextStore<br/>Blackboard（仅 memory 后端）"]
+    LK["LockManager<br/>MemoryLock / RedisLock<br/>+ WatchDog"]
+    RD["Redis 模式附加组件<br/>NodeManager · HeartbeatManager<br/>TaskReclaimer · DeadLetterQueue<br/>Coordinator"]
+    TP --> TD
+    TD --> QS
+    TP --> WP
+    TP --> LM
+    TP --> EB
+    TP --> MC
+    TP --> LK
+    TP --> RD
 ```
 
 | 组件 | 职责 |

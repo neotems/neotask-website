@@ -48,16 +48,13 @@ pool.start()
 
 Start the same process on every machine. A task submitted to any node enters the shared queue and is executed by whichever node picks it up first.
 
-```
-             ┌──────────── Redis ────────────┐
-             │ queue:priority   task:*       │
-             │ neotask:nodes    lock:*       │
-             └───────▲───────────▲───────────┘
-                     │           │
-          ┌──────────┴──┐   ┌────┴──────────┐
-          │  worker-1   │   │  worker-2     │
-          │ TaskPool    │   │ TaskPool      │
-          └─────────────┘   └───────────────┘
+```mermaid
+flowchart TB
+    R["Redis (shared state)<br/>queue:priority · task:*<br/>neotask:nodes · lock:*"]
+    W1["worker-1 · TaskPool"]
+    W2["worker-2 · TaskPool"]
+    R <--> W1
+    R <--> W2
 ```
 
 ## Node discovery

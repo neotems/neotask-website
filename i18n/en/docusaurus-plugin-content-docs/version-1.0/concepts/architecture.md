@@ -10,31 +10,25 @@ NeoTask uses a facade structure: only `TaskPool` and `TaskScheduler` are public,
 
 ## Component relationships
 
-```
-TaskPool / TaskScheduler
-        │
-        ├── TaskDispatcher ──────► QueueScheduler
-        │                              ├── PriorityQueue (4 levels)
-        │                              └── DelayedQueue (min-heap)
-        │
-        ├── WorkerPool ──────────► Executor (async / thread / process / class)
-        │      ├── Prefetcher
-        │      └── Supervisor
-        │
-        ├── TaskLifecycleManager ─► TaskRepository / QueueRepository /
-        │                            CheckpointRepository
-        ├── EventBus ─────────────► on_created / started / completed / failed /
-        │                            cancelled / progress / reclaimed /
-        │                            checkpointed / cost_reported
-        ├── MemoryContextStore ───► Blackboard (memory backend only)
-        ├── LockManager ──────────► MemoryLock / RedisLock + WatchDog
-        │
-        └── Redis-mode components
-               ├── NodeManager
-               ├── HeartbeatManager
-               ├── TaskReclaimer
-               ├── DeadLetterQueue
-               └── Coordinator
+```mermaid
+flowchart LR
+    TP["TaskPool / TaskScheduler"]
+    TD["TaskDispatcher"]
+    QS["QueueScheduler<br/>PriorityQueue · DelayedQueue<br/>4 priority levels · min-heap"]
+    WP["WorkerPool<br/>Executor · Prefetcher · Supervisor<br/>async / thread / process / class"]
+    LM["TaskLifecycleManager<br/>Task / Queue / Checkpoint<br/>Repository"]
+    EB["EventBus<br/>on_created · started · completed<br/>failed · cancelled · progress<br/>reclaimed · checkpointed · cost_reported"]
+    MC["MemoryContextStore<br/>Blackboard (memory backend only)"]
+    LK["LockManager<br/>MemoryLock / RedisLock<br/>+ WatchDog"]
+    RD["Redis-mode components<br/>NodeManager · HeartbeatManager<br/>TaskReclaimer · DeadLetterQueue<br/>Coordinator"]
+    TP --> TD
+    TD --> QS
+    TP --> WP
+    TP --> LM
+    TP --> EB
+    TP --> MC
+    TP --> LK
+    TP --> RD
 ```
 
 | Component | Responsibility |

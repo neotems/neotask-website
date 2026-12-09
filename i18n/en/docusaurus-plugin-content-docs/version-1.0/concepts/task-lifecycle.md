@@ -21,19 +21,18 @@ A task passes through only a small set of states between submission and completi
 
 ## Normal transitions
 
-```
-submit()
-  │
-  ▼
-pending ──► running ──► success
-  │            │
-  │            ├──► failed ──► pending (automatic retry)
-  │            │                 │
-  │            │                 └──► failed (retries exhausted)
-  │            │
-  │            └──► failed (timeout / reclaimed)
-  │
-  └──► cancelled (cancelled before start or while running)
+```mermaid
+stateDiagram-v2
+    [*] --> pending: submit()
+    pending --> running
+    running --> success
+    running --> failed: failure / timeout / reclaimed
+    failed --> pending: automatic retry
+    failed --> [*]: retries exhausted
+    pending --> cancelled: cancelled before start
+    running --> cancelled: cancelled while running
+    success --> [*]
+    cancelled --> [*]
 ```
 
 ## Querying and waiting

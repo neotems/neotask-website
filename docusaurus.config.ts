@@ -35,10 +35,13 @@ const config: Config = {
   projectName: 'neotask-website',
   onBrokenLinks: 'throw',
   markdown: {
+    mermaid: true,
     hooks: {
       onBrokenMarkdownLinks: 'warn',
     },
   },
+  themes: ['@docusaurus/theme-mermaid'],
+  clientModules: [require.resolve('./src/clientModules/mermaidZoom.ts')],
   i18n: {
     defaultLocale: 'zh-Hans',
     locales: ['zh-Hans', 'en'],
@@ -74,6 +77,12 @@ const config: Config = {
   ],
   themeConfig: {
     image: 'img/og.png',
+    mermaid: {
+      theme: {light: 'neutral', dark: 'dark'},
+      options: {
+        flowchart: {wrappingWidth: 320},
+      },
+    },
     metadata: [
       {name: 'keywords', content: 'Python 任务队列, 异步任务队列, 任务调度器, 定时任务, Cron, asyncio, NeoTask'},
       {name: 'author', content: 'NeoPen'},
@@ -85,6 +94,7 @@ const config: Config = {
       items: [
         {to: '/#features', label: '产品能力', position: 'left'},
         {to: '/#performance', label: '性能', position: 'left'},
+        {to: '/docs/v1.0/quickstart', label: '快速开始', position: 'left'},
         {to: '/docs/v1.0/quickstart', label: '文档', position: 'left'},
         {href: `${GITHUB}/releases`, label: '更新日志', position: 'left'},
         {href: `${GITHUB}/discussions`, label: '社区', position: 'left'},
@@ -97,7 +107,6 @@ const config: Config = {
           className: 'header-github-link',
           'aria-label': 'GitHub repository',
         },
-        {to: '/docs/v1.0/quickstart', label: '快速开始', position: 'right', className: 'navbar-cta'},
       ],
     },
     footer: {
@@ -134,12 +143,12 @@ const config: Config = {
           title: '资源',
           items: [
             {label: '技术博客', href: BLOG},
-            {label: 'MIT License', href: `${GITHUB}/blob/main/LICENSE`},
+            {label: 'Apache-2.0 License', href: `${GITHUB}/blob/main/LICENSE`},
             {label: 'Release Notes', href: `${GITHUB}/releases`},
           ],
         },
       ],
-      copyright: `© ${new Date().getFullYear()} NeoTask · 由 <a href="${BLOG}" target="_blank" rel="noopener">NeoPen 作者</a> 维护 · 基于 MIT 协议开源`,
+      copyright: `© ${new Date().getFullYear()} NeoTask · 由 <a href="${BLOG}" target="_blank" rel="noopener">NeoPen 作者</a> 维护 · 基于 Apache-2.0 协议开源`,
     },
     prism: {
       theme: require('prism-react-renderer').themes.github,

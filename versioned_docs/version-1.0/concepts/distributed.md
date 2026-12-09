@@ -48,16 +48,13 @@ pool.start()
 
 在每台机器启动相同进程即可。提交到任意节点的任务都会进入共享队列，由最先取到任务的节点执行。
 
-```
-             ┌──────────── Redis ────────────┐
-             │ queue:priority   task:*       │
-             │ neotask:nodes    lock:*       │
-             └───────▲───────────▲───────────┘
-                     │           │
-          ┌──────────┴──┐   ┌────┴──────────┐
-          │  worker-1   │   │  worker-2     │
-          │ TaskPool    │   │ TaskPool      │
-          └─────────────┘   └───────────────┘
+```mermaid
+flowchart TB
+    R["Redis（共享状态）<br/>queue:priority · task:*<br/>neotask:nodes · lock:*"]
+    W1["worker-1 · TaskPool"]
+    W2["worker-2 · TaskPool"]
+    R <--> W1
+    R <--> W2
 ```
 
 ## 节点发现
