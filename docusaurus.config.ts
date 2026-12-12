@@ -4,6 +4,10 @@ import type {SidebarItemsGenerator} from '@docusaurus/plugin-content-docs';
 const GITHUB = 'https://github.com/neopen/neotask';
 const PYPI = 'https://pypi.org/project/neotask/';
 const BLOG = 'https://pengline.cn';
+const latestVersion: string = require('./versions.json')[0];
+const LATEST_DOCS_PATH = `/docs/v${latestVersion}`;
+const DOCS_VERSION_SEGMENT = LATEST_DOCS_PATH;
+const EN_DOCS_VERSION_SEGMENT = `/en${LATEST_DOCS_PATH}`;
 
 const EN_CATEGORY_LABELS: Record<string, string> = {
   开始使用: 'Get started',
@@ -40,6 +44,21 @@ const config: Config = {
       onBrokenMarkdownLinks: 'warn',
     },
   },
+  plugins: [
+    [
+      '@docusaurus/plugin-client-redirects',
+      {
+        createRedirects(existingPath: string): string[] | undefined {
+          for (const segment of [DOCS_VERSION_SEGMENT, EN_DOCS_VERSION_SEGMENT]) {
+            if (existingPath === segment || existingPath.startsWith(`${segment}/`)) {
+              return [existingPath.replace(segment, segment.replace(`v${latestVersion}`, 'latest'))];
+            }
+          }
+          return undefined;
+        },
+      },
+    ],
+  ],
   themes: [
     '@docusaurus/theme-mermaid',
     [
@@ -111,8 +130,8 @@ const config: Config = {
       items: [
         {to: '/#features', label: '产品能力', position: 'left'},
         {to: '/#performance', label: '性能', position: 'left'},
-        {to: '/docs/v1.0/quickstart', label: '快速开始', position: 'left'},
-        {to: '/docs/v1.0/quickstart', label: '文档', position: 'left'},
+        {to: `${LATEST_DOCS_PATH}/quickstart`, label: '快速开始', position: 'left'},
+        {to: `${LATEST_DOCS_PATH}/`, label: '文档', position: 'left'},
         {
           type: 'dropdown',
           label: '生态',
@@ -120,7 +139,7 @@ const config: Config = {
           items: [
             {label: 'HelpenX Hub', href: 'https://helpenx.com/'},
             {label: 'NeoFlow DAG', href: 'https://flow.helpenx.com/'},
-            {label: '博客', href: BLOG},
+            {label: '技术博客', href: BLOG},
             {label: '更新日志', href: `${GITHUB}/releases`},
             {label: '社区', href: `${GITHUB}/discussions`},
             {label: 'PyPI', href: PYPI},
@@ -142,7 +161,7 @@ const config: Config = {
           title: '产品',
           items: [
             {label: '产品能力', to: '/#features'},
-            {label: '文档中心', to: '/docs/v1.0/quickstart'},
+            {label: '文档中心', to: `${LATEST_DOCS_PATH}/`},
             {label: '更新日志', href: `${GITHUB}/releases`},
             {label: 'PyPI', href: PYPI},
           ],
@@ -150,10 +169,10 @@ const config: Config = {
         {
           title: '文档',
           items: [
-            {label: '快速上手', to: '/docs/v1.0/quickstart'},
-            {label: '架构设计', to: '/docs/v1.0/architecture'},
-            {label: 'API 参考', to: '/docs/v1.0/api-reference'},
-            {label: '性能基准', to: '/docs/v1.0/benchmarks'},
+            {label: '快速上手', to: `${LATEST_DOCS_PATH}/quickstart`},
+            {label: '架构设计', to: `${LATEST_DOCS_PATH}/architecture`},
+            {label: 'API 参考', to: `${LATEST_DOCS_PATH}/api-reference`},
+            {label: '性能基准', to: `${LATEST_DOCS_PATH}/benchmarks`},
           ],
         },
         {

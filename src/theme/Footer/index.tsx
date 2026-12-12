@@ -1,10 +1,12 @@
 import React from 'react';
 import Link from '@docusaurus/Link';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
+import versions from '../../../versions.json';
 
 const GITHUB = 'https://github.com/neopen/neotask';
 const PYPI = 'https://pypi.org/project/neotask/';
 const BLOG = 'https://pengline.cn';
+const DOCS_PATH = `/docs/v${versions[0]}`;
 
 const copy = {
   'zh-Hans': {
@@ -21,7 +23,7 @@ const copy = {
         title: '产品',
         links: [
           {label: '产品能力', to: '/#features'},
-          {label: '文档中心', to: '/docs/v1.0/quickstart'},
+          {label: '文档中心', to: `${DOCS_PATH}/`},
           {label: '更新日志', href: `${GITHUB}/releases`},
           {label: 'PyPI', href: PYPI},
         ],
@@ -29,10 +31,10 @@ const copy = {
       {
         title: '文档',
         links: [
-          {label: '快速上手', to: '/docs/v1.0/quickstart'},
-          {label: '架构设计', to: '/docs/v1.0/architecture'},
-          {label: 'API 参考', to: '/docs/v1.0/api-reference'},
-          {label: '性能基准', to: '/docs/v1.0/benchmarks'},
+          {label: '快速上手', to: `${DOCS_PATH}/quickstart`},
+          {label: '架构设计', to: `${DOCS_PATH}/architecture`},
+          {label: 'API 参考', to: `${DOCS_PATH}/api-reference`},
+          {label: '性能基准', to: `${DOCS_PATH}/benchmarks`},
         ],
       },
       {
@@ -77,7 +79,7 @@ const copy = {
         title: 'Product',
         links: [
           {label: 'Capabilities', to: '/#features'},
-          {label: 'Documentation', to: '/docs/v1.0/quickstart'},
+          {label: 'Documentation', to: `${DOCS_PATH}/`},
           {label: 'Changelog', href: `${GITHUB}/releases`},
           {label: 'PyPI', href: PYPI},
         ],
@@ -85,10 +87,10 @@ const copy = {
       {
         title: 'Docs',
         links: [
-          {label: 'Quickstart', to: '/docs/v1.0/quickstart'},
-          {label: 'Architecture', to: '/docs/v1.0/architecture'},
-          {label: 'API reference', to: '/docs/v1.0/api-reference'},
-          {label: 'Benchmarks', to: '/docs/v1.0/benchmarks'},
+          {label: 'Quickstart', to: `${DOCS_PATH}/quickstart`},
+          {label: 'Architecture', to: `${DOCS_PATH}/architecture`},
+          {label: 'API reference', to: `${DOCS_PATH}/api-reference`},
+          {label: 'Benchmarks', to: `${DOCS_PATH}/benchmarks`},
         ],
       },
       {
@@ -166,7 +168,11 @@ export default function Footer(): JSX.Element {
                     {link.label}
                   </Link>
                 ) : (
-                  <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer">
+                  <a
+                    key={link.label}
+                    href={link.href}
+                    target={link.href.startsWith('http') ? '_blank' : undefined}
+                    rel={link.href.startsWith('http') ? 'noopener noreferrer' : undefined}>
                     {link.label}
                   </a>
                 ),

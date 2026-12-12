@@ -1,0 +1,61 @@
+---
+title: "文档总览"
+description: "NeoTask 1.x 文档入口：快速开始、核心概念、可靠性、参考与版本路线。"
+slug: /
+sidebar_label: "文档总览"
+sidebar_position: 0
+---
+
+NeoTask 是一个 asyncio 原生的轻量任务运行时。本页是 1.x 文档的总览：`/docs/latest/` 始终指向当前最新版本，`/docs/v1.0/` 等版本路径保留对应版本的文档快照。
+
+:::note
+
+当前文档基线：**1.7.1**（2026-12-11）· Python **≥ 3.10**（已验证 3.10–3.13）· 许可证 **Apache-2.0**。已交付、规划中与后移项见 [版本路线图](./roadmap.md)。
+
+:::
+
+## 第一次使用
+
+| 目标 | 文档 |
+| --- | --- |
+| 5 分钟提交第一个任务 | [快速开始](./start/quickstart.md) |
+| 调整并发、重试、存储与监控 | [配置参考](./start/configuration.md) |
+| 部署到生产环境 | [部署指南](./start/deployment.md) |
+| 了解整体分层与执行模型 | [架构概览](./concepts/architecture.md) |
+| 接入现有应用 | [集成指南](./start/integration.md) |
+
+## 核心概念
+
+- [任务生命周期](./concepts/task-lifecycle.md)：状态流转、事件与终态查询
+- [优先级与延时任务](./concepts/priority-queue.md)：四级优先级、延迟与调度
+- [任务关联与共享上下文](./concepts/task-context.md)：父子任务、结构化字段与 Blackboard
+- [分布式执行](./concepts/distributed.md)：多节点共享队列、心跳与回收
+- [分组限流与周期去重](./concepts/group-limits.md)：并发配额与周期 slot
+- [人工介入](./concepts/human-in-the-loop.md)：等待、信号与超时
+- [持久化与存储后端](./concepts/persistence.md)：Memory、SQLite 与 Redis
+
+## 可靠性
+
+- [分布式锁](./reliability/distributed-lock.md)：续期、锁丢失与 fencing
+- [断点续跑](./reliability/checkpoint.md)：长任务保存与恢复
+- [故障恢复](./reliability/failure-recovery.md)：重试、回收与死信
+- [监控与健康检查](./reliability/monitoring.md)：指标快照与推送
+- [可靠持久化事件](./reliability/event-store.md)：原子写入、重放与消费者位点
+- [预取与吞吐](./reliability/prefetch.md)：预取模式与批量处理
+- [故障排查](./reliability/troubleshooting.md)：常见问题与诊断路径
+
+## 参考
+
+- [API 参考](./reference/api-reference.md)：公开接口、参数与返回语义
+- [Web 操作台](./reference/web-console.md)：单节点任务查看与操作
+- [性能基准](./reference/benchmarks.md)：吞吐、延迟与复现方法
+- [术语表](./reference/glossary.md)：核心术语的统一解释
+- [开发者指南](./reference/developer-guide.md)：本地开发、测试与发布
+- [版本路线图](./roadmap.md)：已交付、开发中、规划中与后移项
+- [最佳实践](./start/best-practices.md)：生产环境的幂等、重试与观测建议
+
+:::tip
+
+文档同时提供版本路径与 latest 别名：`/docs/latest/quickstart`、`/docs/latest/configuration` 等始终指向最新版本；`/docs/v1.0/`、`/docs/v2.0/` 等保留对应版本的快照。升级 NeoTask 后无需更换收藏或外部链接。
+
+:::

@@ -1,0 +1,61 @@
+---
+title: "Documentation"
+description: "NeoTask 1.x documentation entry point: quickstart, core concepts, reliability, reference and roadmap."
+slug: /
+sidebar_label: "Documentation"
+sidebar_position: 0
+---
+
+NeoTask is a lightweight, asyncio-native task runtime. This page is the entry point to the 1.x documentation: `/docs/latest/` always points to the newest version, while version paths such as `/docs/v1.0/` keep the snapshot for that version.
+
+:::note
+
+Current docs baseline: **1.7.1** (2026-12-11) · Python **≥ 3.10** (validated on 3.10–3.13) · **Apache-2.0** license. See the [roadmap](./roadmap.md) for released, planned and deferred work.
+
+:::
+
+## First steps
+
+| Goal | Guide |
+| --- | --- |
+| Submit your first task in 5 minutes | [Quickstart](./start/quickstart.md) |
+| Tune concurrency, retries, storage and monitoring | [Configuration](./start/configuration.md) |
+| Deploy to production | [Deployment](./start/deployment.md) |
+| Understand the layers and execution model | [Architecture](./concepts/architecture.md) |
+| Integrate with an existing app | [Integration](./start/integration.md) |
+
+## Core concepts
+
+- [Task lifecycle](./concepts/task-lifecycle.md): states, events and terminal queries
+- [Priority and delayed tasks](./concepts/priority-queue.md): four priority levels, delays and scheduling
+- [Task context](./concepts/task-context.md): parent/child links, structured fields and the Blackboard
+- [Distributed execution](./concepts/distributed.md): shared queues, heartbeats and recovery
+- [Group limits and periodic dedup](./concepts/group-limits.md): concurrency quotas and periodic slots
+- [Human in the loop](./concepts/human-in-the-loop.md): waiting, signals and timeouts
+- [Persistence](./concepts/persistence.md): Memory, SQLite and Redis
+
+## Reliability
+
+- [Distributed locks](./reliability/distributed-lock.md): renewal, lock loss and fencing
+- [Checkpoints](./reliability/checkpoint.md): save and resume long tasks
+- [Failure recovery](./reliability/failure-recovery.md): retries, recovery and dead letters
+- [Monitoring](./reliability/monitoring.md): metric snapshots and pushes
+- [Durable events](./reliability/event-store.md): atomic writes, replay and consumer offsets
+- [Prefetch and throughput](./reliability/prefetch.md): prefetch mode and batching
+- [Troubleshooting](./reliability/troubleshooting.md): common issues and diagnostics
+
+## Reference
+
+- [API reference](./reference/api-reference.md): public APIs, parameters and return semantics
+- [Web console](./reference/web-console.md): inspect and drive tasks on a single node
+- [Benchmarks](./reference/benchmarks.md): throughput, latency and reproduction
+- [Glossary](./reference/glossary.md): shared terminology
+- [Developer guide](./reference/developer-guide.md): local development, testing and release
+- [Roadmap](./roadmap.md): released, in development, planned and deferred
+- [Best practices](./start/best-practices.md): idempotency, retries and observability in production
+
+:::tip
+
+Docs offer both version paths and a latest alias: `/docs/latest/quickstart`, `/docs/latest/configuration` and the rest always point to the newest version, while `/docs/v1.0/`, `/docs/v2.0/` and other version paths keep their snapshots. Upgrades never require changing bookmarks or external links.
+
+:::

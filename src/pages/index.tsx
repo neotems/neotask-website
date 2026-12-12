@@ -5,9 +5,10 @@ import Link from '@docusaurus/Link';
 import CodeBlock from '@theme/CodeBlock';
 import Heading from '@theme/Heading';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
+import versions from '../../versions.json';
 import styles from './index.module.css';
 
-const DOCS = '/docs/v1.0';
+const DOCS = `/docs/v${versions[0]}`;
 const GITHUB = 'https://github.com/neopen/neotask';
 const PYPI = 'https://pypi.org/project/neotask/';
 const INSTALL = 'pip install neotask';
@@ -343,7 +344,7 @@ const COPY = {
     benchLink: '查看完整基准与方法',
     docsEyebrow: '文档',
     docsTitle: '从安装到多节点，一条路径走完',
-    docsLede: '文档按大版本发布：所有 1.x 版本共用 v1.x 文档线（当前基线 1.7.1），2.0 发布时另开文档线。',
+    docsLede: '文档同时提供版本路径与 latest 别名：/docs/latest/ 始终指向最新版本（当前 1.7.1），/docs/v1.0/ 保留该版本快照，升级无需更换收藏或外部链接。',
     docsLinks: [
       {cat: '开始', title: '快速开始', desc: '安装、校验与第一个任务', slug: 'quickstart'},
       {cat: '开始', title: '配置参考', desc: '并发、超时、存储与重试参数', slug: 'configuration'},
@@ -524,7 +525,7 @@ const COPY = {
     benchLink: 'Read the full benchmark',
     docsEyebrow: 'Documentation',
     docsTitle: 'From install to multi-node, one path',
-    docsLede: 'Docs ship by major version: every 1.x release shares the v1.x docs line (currently based on 1.7.1), and 2.0 will open its own line.',
+    docsLede: 'Docs offer both version paths and a latest alias: /docs/latest/ always points to the newest version (currently 1.7.1), while /docs/v1.0/ keeps that version snapshot, so bookmarks and external links survive upgrades.',
     docsLinks: [
       {cat: 'Start', title: 'Quickstart', desc: 'Install, verify, first task', slug: 'quickstart'},
       {cat: 'Start', title: 'Configuration', desc: 'Concurrency, timeouts, storage, retries', slug: 'configuration'},
@@ -751,7 +752,7 @@ export default function Home(): JSX.Element {
                     {t.heroPrimary}
                     <Icon name="arrow" className={styles.iconSm} />
                   </Link>
-                  <Link className={styles.btnGhost} to={`${DOCS}/quickstart`}>
+                  <Link className={styles.btnGhost} to={`${DOCS}/`}>
                     <Icon name="terminal" className={styles.iconSm} />
                     {t.heroSecondary}
                   </Link>
@@ -1049,7 +1050,7 @@ export default function Home(): JSX.Element {
                 <h2>{t.docsTitle}</h2>
                 <p>{t.docsLede}</p>
               </div>
-              <Link className={styles.textLink} to={`${DOCS}/quickstart`}>
+              <Link className={styles.textLink} to={`${DOCS}/`}>
                 {t.docsAll}
                 <Icon name="arrow" className={styles.iconXs} />
               </Link>

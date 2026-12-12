@@ -274,17 +274,18 @@ The following are handled by the NeoFlow orchestration layer and will not be imp
 
 ## Versions and documentation paths
 
-1.x delivers backward-compatible feature enhancements and performance work only, with no breaking changes; major-version capabilities are reserved for 2.0. Documentation is split by **major version**: every 1.x release shares the **v1.x** documentation line, currently based on the latest 1.7.1; 2.0 will add a v2.0 documentation path when it ships.
+1.x delivers backward-compatible feature enhancements and performance work only, with no breaking changes; major-version capabilities are reserved for 2.0. Docs offer both **version paths** and a **latest alias**: `/docs/latest/` always points to the newest version, while `/docs/v1.0/`, `/docs/v2.0/` and other version paths keep the snapshot for that version.
 
-| Library version | Documentation path | Notes |
+| Documentation entry | Path | Notes |
 | --- | --- | --- |
-| 1.x (1.0–1.7) | `/docs/v1.0/` | The only documentation line; the displayed label is **v1.x**, while the path keeps `v1.0` so old links stay accessible |
-| 2.x | `/docs/v2.0/` | Added when 2.0 ships; major-version features and breaking changes are documented there |
+| Version snapshot | `/docs/v1.0/` | Fixed path for the current 1.x version; its content tracks that version |
+| Latest alias | `/docs/latest/` | Always points to the newest version; currently identical to `/docs/v1.0/` |
+| Next version | `/docs/v2.0/` | Added when 2.0 ships, covering major-version features and breaking changes |
 
-Whatever 1.x release you run, consult the same v1.x documentation; the page baseline tracks the latest patch release, and historical behavior is documented in the changelog for that version.
+Whichever 1.x release you run, use `/docs/latest/` for the newest docs or `/docs/v1.0/` to pin the current version; historical behavior is documented in the changelog for that version.
 
 :::note
 
-**Versioning policy:** all 1.x releases (1.0–1.7) share the v1.x documentation line with 1.7.1 as the current baseline; 2.0 opens a v2.0 documentation path for major-version capabilities, while old links remain accessible.
+**Versioning policy:** 1.0–1.7 share the `/docs/v1.0/` line, and `latest` currently points to it; once 2.0 ships, `/docs/v2.0/` and `/docs/latest/` both point to 2.0 while `/docs/v1.0/` keeps the 1.x snapshot.
 
 :::
