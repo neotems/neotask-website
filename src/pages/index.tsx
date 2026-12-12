@@ -198,7 +198,7 @@ pool.start()`,
 
 const COPY = {
   'zh-Hans': {
-    announce: 'NeoTask v1.6.0 已发布',
+    announce: 'NeoTask v1.7.1 已发布',
     announceLink: '查看更新',
     eyebrow: '轻量级 Python 异步任务队列',
     heroA: '把异步任务从',
@@ -207,7 +207,7 @@ const COPY = {
     lede: '一个 asyncio 原生、开箱即用的任务运行时：排队、并发、定时、持久化、分布式与可观测性，全部收在同一个包里。',
     heroPrimary: '5 分钟上手',
     heroSecondary: '阅读文档',
-    facts: ['零外部依赖即可运行', 'SQLite 或 Redis 持久化', 'Apache-2.0 协议开源'],
+    facts: ['零外部依赖即可运行', 'SQLite 或 Redis 持久化', 'Apache-2.0 许可证开源'],
     consoleTitle: 'neotask · worker pool',
     consoleLive: '运行中',
     consoleFoot: '12 个 Worker · 队列 0 · 已处理 4,182',
@@ -333,7 +333,7 @@ const COPY = {
     ],
     benchEyebrow: '性能',
     benchTitle: '先看数字，再看场景',
-    benchLede: '以下为官方内置基准在 4 vCPU / 8 GB 环境下的结果（1.2.1 实测，1.6 默认关闭事件存储），完整报告见性能基准页。',
+    benchLede: '以下为官方内置基准在 4 vCPU / 8 GB 环境下的结果（1.2.1 实测，事件存储默认关闭），完整报告见性能基准页。',
     bench: [
       {label: '吞吐', value: '4,241', unit: 'tasks/s', note: '200 并发，5 ms 执行器'},
       {label: 'p99 延迟', value: '1.1–2.2', unit: 'ms', note: '提交到结果回传'},
@@ -343,7 +343,7 @@ const COPY = {
     benchLink: '查看完整基准与方法',
     docsEyebrow: '文档',
     docsTitle: '从安装到多节点，一条路径走完',
-    docsLede: '文档按大版本发布：所有 1.x 版本共用 v1.0 文档（基线 1.6.0），2.0 发布时另开文档线。',
+    docsLede: '文档按大版本发布：所有 1.x 版本共用 v1.x 文档线（当前基线 1.7.1），2.0 发布时另开文档线。',
     docsLinks: [
       {cat: '开始', title: '快速开始', desc: '安装、校验与第一个任务', slug: 'quickstart'},
       {cat: '开始', title: '配置参考', desc: '并发、超时、存储与重试参数', slug: 'configuration'},
@@ -364,8 +364,9 @@ const COPY = {
     faq: [
       ['NeoTask 和 Celery 有什么区别？', 'NeoTask 面向 asyncio 原生、单进程可跑的场景，内置定时调度、断点续跑与成本采集，不需要先搭 Redis 与 beat。规模上到多节点时再切 Redis 后端。'],
       ['必须安装 Redis 吗？', '不必须。默认内存模式零配置运行，生产可用 SQLite 落盘；只有多节点共享队列时才需要 Redis。'],
-      ['支持 Python 3.8 吗？', '不支持。1.6 起要求 Python ≥ 3.10，基础依赖为 aiosqlite、croniter 与 colorama。'],
+      ['支持 Python 3.8 吗？', '不支持。NeoTask 要求 Python ≥ 3.10，已验证 3.10–3.13；基础依赖为 aiosqlite、croniter 与 colorama。'],
       ['进程重启后事件还在吗？', '开启 1.6 持久化事件后，生命周期事件与任务状态同事务落库，SQLite / Redis 重启后可查询与重放；默认关闭，关闭时性能与 1.5 一致。'],
+      ['重复提交会创建两个任务吗？', '默认会，每个提交都是一个独立任务。1.7 起可传 idempotency_key：同键同参数只创建一个任务并返回原 task_id，同键不同参数抛幂等冲突。'],
       ['任务失败了会怎样？', '按配置的重试策略自动重试，每次尝试的错误都会写入任务记录；超过重试上限后进入 failed 状态并可查询原因。'],
       ['能跑阻塞函数吗？', '可以。传入普通同步函数会被包装为异步执行器；CPU 密集型或阻塞 IO 建议显式使用 ThreadExecutor 或 ProcessExecutor。'],
     ],
@@ -378,7 +379,7 @@ const COPY = {
     codeLink: '查看快速开始',
   },
   en: {
-    announce: 'NeoTask v1.6.0 is out',
+    announce: 'NeoTask v1.7.1 is out',
     announceLink: 'See what changed',
     eyebrow: 'Lightweight async task queue for Python',
     heroA: 'Turn async work from ',
@@ -513,7 +514,7 @@ const COPY = {
     ],
     benchEyebrow: 'Performance',
     benchTitle: 'Numbers first, context second',
-    benchLede: 'Official built-in benchmark results on 4 vCPU / 8 GB (measured on 1.2.1, with the 1.6 event store off). The full report lives on the benchmarks page.',
+    benchLede: 'Official built-in benchmark results on 4 vCPU / 8 GB (measured on 1.2.1 with the event store off by default). The full report lives on the benchmarks page.',
     bench: [
       {label: 'Throughput', value: '4,241', unit: 'tasks/s', note: '200 concurrent, 5 ms executor'},
       {label: 'p99 latency', value: '1.1–2.2', unit: 'ms', note: 'Submit to result delivery'},
@@ -523,7 +524,7 @@ const COPY = {
     benchLink: 'Read the full benchmark',
     docsEyebrow: 'Documentation',
     docsTitle: 'From install to multi-node, one path',
-    docsLede: 'Docs ship by major version: every 1.x release shares the v1.0 docs (1.6.0 baseline), and 2.0 will open its own line.',
+    docsLede: 'Docs ship by major version: every 1.x release shares the v1.x docs line (currently based on 1.7.1), and 2.0 will open its own line.',
     docsLinks: [
       {cat: 'Start', title: 'Quickstart', desc: 'Install, verify, first task', slug: 'quickstart'},
       {cat: 'Start', title: 'Configuration', desc: 'Concurrency, timeouts, storage, retries', slug: 'configuration'},
@@ -544,8 +545,9 @@ const COPY = {
     faq: [
       ['How is NeoTask different from Celery?', 'NeoTask targets asyncio-native, single-process workloads with built-in scheduling, checkpoints, and cost tracking — no Redis or beat required upfront. Switch to Redis when you need multiple nodes.'],
       ['Do I need Redis?', 'No. The default in-memory mode needs no configuration; SQLite adds durability for production. Redis is only needed for shared queues across nodes.'],
-      ['Does it support Python 3.8?', 'No. Since 1.6 it requires Python ≥ 3.10, with aiosqlite, croniter, and colorama as base dependencies.'],
+      ['Does it support Python 3.8?', 'No. NeoTask requires Python ≥ 3.10 and is verified on 3.10–3.13, with aiosqlite, croniter, and colorama as base dependencies.'],
       ['Do events survive a restart?', 'With the 1.6 durable event store enabled, lifecycle events and task state commit in one transaction, so SQLite / Redis keep them queryable and replayable after a restart. It is off by default, and performance matches 1.5 when disabled.'],
+      ['Can a duplicate submit create two tasks?', 'Yes by default: every submit creates a separate task. Since 1.7 you can pass idempotency_key; the same key and parameters return the original task_id, while different parameters raise an idempotency conflict.'],
       ['What happens when a task fails?', 'It retries per the configured policy. Each attempt and error is recorded; after the retry limit the task enters failed with a queryable reason.'],
       ['Can I run blocking functions?', 'Yes. Plain sync callables are wrapped automatically. For CPU-bound or blocking IO, use ThreadExecutor or ProcessExecutor explicitly.'],
     ],

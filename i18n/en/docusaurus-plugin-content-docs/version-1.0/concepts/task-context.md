@@ -50,6 +50,39 @@ pool.submit({"order_id": 42}, task_id="order-42")
 - It prevents duplicate **creation** only; it does not mean the task executes once. Retries, reclamation and manual `retry()` still re-execute it, so business logic must remain idempotent.
 - To re-run a task that already has an ID, call `retry(task_id)`; after deleting the record you can create it again, but that task's checkpoints are deleted as well.
 
+## Structured task fields (1.7)
+
+`submit()` accepts `task_type`, `batch_id`, `tags` and `metadata` for retrieving, counting and bulk-purging tasks by business dimension. All fields are optional, they are persisted consistently across the three backends, and existing tasks are unaffected.
+
+```python
+task_id = pool.submit(
+    {"order_id": 42},
+    task_type="settlement",
+    batch_id="2026-12",
+    tags=["finance", "daily"],
+    metadata={"region": "cn", "priority": "normal"},
+)
+
+from neotask import TaskQuery
+
+tasks = pool.query_tasks(TaskQuery(task_type="settlement", tags=["finance"]))
+```
+
+| Field | Query semantics |
+| --- | --- |
+| `task_type` / `batch_id` | Equality match |
+| `tags` | A query tag set must be fully contained in the task tags |
+| `metadata` | Equality match only for keys in the `metadata_index_keys` whitelist |
+| `status` / `task_group` | Status set and group equality match |
+
+A `metadata` key that has no registered index raises `UnsupportedQueryError` instead of silently scanning the whole table. Arbitrary JSON is only guaranteed to be stored and read back; not every path is promised to be indexable.
+
+:::note
+
+**How this differs from the idempotency key:** `task_id` prevents the same ID from being created twice, while `idempotency_key` prevents the same business request from being submitted twice. Idempotency records are decoupled from the task TTL, so after they expire the same key can be submitted again as a new request; both scopes are limited to the current NeoTask storage.
+
+:::
+
 ## Blackboard: in-process shared context
 
 The Blackboard is a key-value space that ships with every `TaskPool` instance, letting tasks in the same process read shared state such as feature flags, temporary credentials or batch metadata. It is available only with the memory storage backend.

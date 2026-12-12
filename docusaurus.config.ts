@@ -78,7 +78,7 @@ const config: Config = {
           onlyIncludeVersions: ['1.0'],
           versions: {
             '1.0': {
-              label: 'v1.0',
+              label: 'v1.x',
               path: 'v1.0',
               badge: true,
             },
@@ -174,7 +174,7 @@ const config: Config = {
           ],
         },
       ],
-      copyright: `© ${new Date().getFullYear()} NeoTask · 由 <a href="${BLOG}" target="_blank" rel="noopener">NeoPen 作者</a> 维护 · 基于 Apache-2.0 协议开源`,
+      copyright: `© ${new Date().getFullYear()} NeoTask · 由 <a href="${BLOG}" target="_blank" rel="noopener">NeoPen 作者</a> 维护 · 基于 Apache-2.0 许可证开源`,
     },
     prism: {
       theme: require('prism-react-renderer').themes.github,

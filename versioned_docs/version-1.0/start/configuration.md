@@ -68,6 +68,9 @@ pool = TaskPool(executor=handle, config=config)
 | `rate_limit_defer_interval` | `0.05` | 未准入任务的重新入队延迟（秒） |
 | `waiting_timeout` | `None` | 等待信号的默认超时（秒）；`None` 表示不超时 |
 | `waiting_scan_interval` | `30.0` | 等待超时扫描间隔（秒）；≤ 0 关闭扫描 |
+| `idempotency_ttl` | `86400` | 幂等记录保留秒数，与任务 TTL 解耦 |
+| `metadata_index_keys` | `[]` | 可索引 `metadata` 键白名单；未登记键查询抛 `UnsupportedQueryError` |
+| `error_traceback_max_bytes` | `4096` | 失败堆栈写入 `error_info` 的字节上限；0 表示不记录堆栈 |
 | `running_persist_delay` | `0.0` | `RUNNING` 落库延迟；开启事件存储时必须为 0 |
 | `event_store` | `EventStoreConfig(enabled=False)` | 持久化事件配置，见下文与 [可靠持久化事件](../reliability/event-store.md) |
 | `node_id` | 主机名 | 节点标识；分布式部署时必须唯一 |
@@ -100,11 +103,12 @@ pool = TaskPool(executor=handle, config=config)
 | `group_limits` / `group_limit_default` | `{}` / `None` | 分组准入上限，透传给内部 TaskPool |
 | `strict_groups` / `rate_limit_defer_interval` | `False` / `0.05` | 严格分组校验与未准入重排延迟 |
 | `waiting_timeout` / `waiting_scan_interval` | `None` / `30.0` | 等待信号超时与扫描间隔 |
+| `idempotency_ttl` / `metadata_index_keys` / `error_traceback_max_bytes` | `86400` / `[]` / `4096` | 1.7 幂等记录保留期、metadata 索引白名单与错误堆栈上限，透传给内部 TaskPool |
 | `event_store` | `EventStoreConfig(enabled=False)` | 持久化事件配置，透传给内部 TaskPool |
 
 :::warning
 
-**配置只部分向下传递：**`TaskScheduler` 会把存储、`worker_concurrency`、重试、checkpoint、进度写回、分组限流、等待超时、事件存储与事件总线字段传给内部 `TaskPool`，并根据存储类型设置锁类型。预取、监控、`task_timeout`、队列容量、死信等参数仍需直接构造 `TaskPool` 或修改底层配置；`SchedulerConfig` 当前没有暴露这些字段。
+**配置只部分向下传递：**`TaskScheduler` 会把存储、`worker_concurrency`、重试、checkpoint、进度写回、分组限流、等待超时、1.7 的幂等 / metadata 索引 / 错误堆栈字段、事件存储与事件总线字段传给内部 `TaskPool`，并根据存储类型设置锁类型。预取、监控、`task_timeout`、队列容量、死信等参数仍需直接构造 `TaskPool` 或修改底层配置；`SchedulerConfig` 当前没有暴露这些字段。
 
 :::
 

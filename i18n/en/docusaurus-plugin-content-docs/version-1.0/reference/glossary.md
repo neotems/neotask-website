@@ -1,6 +1,6 @@
 ---
 title: "Glossary"
-description: "Unified definitions of core terms such as task, queue, worker, scheduling, retry, reclaim, dead letter, waiting and durable events."
+description: "Unified definitions of core terms such as task, queue, worker, scheduling, retry, reclaim, dead letter, waiting, structured tasks and durable events."
 slug: /glossary
 sidebar_label: "Glossary"
 sidebar_position: 4
@@ -32,6 +32,12 @@ This page unifies the task, queue, scheduling and reliability terms that recur t
 | Dead letter | Dead letter | Records of tasks that exhausted retries or failed reclaim; Redis mode only |
 | Checkpoint | Checkpoint | Persisted snapshot of in-task progress used to resume |
 | Parent / child task | Parent / child task | Linked through `parent_task_id`; not aggregated automatically |
+| Idempotency key | `idempotency_key` | 1.7 business deduplication key decoupled from `task_id`; the same key with the same parameters returns the original task, a different payload raises `IdempotencyConflictError` |
+| Structured task fields | `task_type` / `batch_id` / `tags` / `metadata` | 1.7 optional business dimensions used for querying, counting and bulk purging |
+| Structured query | `TaskQuery` | 1.7 limited AND query model; `metadata` only accepts whitelisted keys |
+| Result view | Result view | Read-only result dictionary returned by `wait_all()` in 1.7, carrying status, result, error and durations |
+| Structured error | `error_info` | 1.7 error code, exception type, retryable flag and truncated traceback of a failed task |
+| Lock fence | `lock_fence` | 1.7.1 monotonic token of the Redis lock, used to reject terminal writes from an old executor |
 | Blackboard | Memory context store | In-process shared context available on the Memory backend only |
 | Event bus | EventBus | Component that delivers lifecycle events to subscribers asynchronously |
 | Durable event | Durable event / Outbox | 1.6 event records written in the same transaction as task state; queryable and replayable |
@@ -42,13 +48,14 @@ This page unifies the task, queue, scheduling and reliability terms that recur t
 | Event dead letter | Event dead letter | Snapshot of an event whose delivery retries are exhausted; can be queried, replayed or purged |
 | Metrics snapshot | Metrics snapshot | Counters and aggregate view returned by `get_metrics()` without loading task entities |
 
-## Three easily confused pairs
+## Easily confused concepts
 
 | Pair | Difference |
 | --- | --- |
 | `ttl` vs `task_timeout` | `ttl` is the task lifetime and reclaim threshold; `task_timeout` forcibly interrupts a single execution. Setting only one leaves a blind spot. |
 | `cancel()` vs `delete()` | Cancel removes the queue entry and marks the task `cancelled` but does not undo side effects; delete only removes the record and does not interrupt a running task. |
 | `report_failure()` vs raising | Use `report_failure()` when business logic rejects the result: the task is terminated without retry. Execution errors go through automatic retry. |
+| `task_id` vs `idempotency_key` | `task_id` prevents the same ID from being created twice; `idempotency_key` prevents the same business request from being submitted twice. Both scopes are limited to the current storage. |
 
 ## Advanced concept contrasts
 
@@ -57,6 +64,7 @@ This page unifies the task, queue, scheduling and reliability terms that recur t
 | `waiting` vs `pending` | `waiting` has started executing but suspended itself and holds no worker; `pending` has not executed yet and holds a queue slot. |
 | Task dead letter vs event dead letter | A task dead letter is a task in Redis that exhausted retries; an event dead letter is a snapshot of a durable event whose delivery failed. The two structures never mix. |
 | EventBus vs durable events | The former is in-process, best effort and droppable; the latter is committed with the state in one transaction, survives restarts and guarantees at-least-once delivery. |
+| Lock vs fencing token | A lock only guarantees one holder at a time; a fencing token additionally rejects late writes from an old holder, but it does not roll back side effects that already happened. |
 
 ## Continue reading
 
@@ -69,6 +77,6 @@ This page unifies the task, queue, scheduling and reliability terms that recur t
 
 :::note
 
-**Doc version:** this page covers NeoTask 1.6.0 (2026-12-08). Terms follow the public 1.x API; planned concepts are marked as such in the [roadmap](../roadmap.md).
+**Doc version:** this page covers NeoTask 1.7.1 (2026-12-11). Terms follow the public 1.x API; planned concepts are marked as such in the [roadmap](../roadmap.md).
 
 :::

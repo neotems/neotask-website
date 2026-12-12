@@ -1,15 +1,15 @@
 ---
 title: "API 参考"
-description: "TaskPool 与 TaskScheduler 的公开方法、1.6 新增 API、参数默认值与返回语义。"
+description: "TaskPool 与 TaskScheduler 的公开方法、1.7 新增 API、参数默认值与返回语义。"
 slug: /api-reference
 sidebar_label: "API 参考"
 sidebar_position: 1
 ---
 
-公开入口为 `TaskPool` 与 `TaskScheduler`。除特别标注外，每个同步方法都有一个同名的 `_async` 版本，参数与返回值一致。当前文档基线为 1.6.0；表格中的版本标注表示该能力从哪个版本开始提供。
+公开入口为 `TaskPool` 与 `TaskScheduler`。除特别标注外，每个同步方法都有一个同名的 `_async` 版本，参数与返回值一致。当前文档基线为 1.7.1；表格中的版本标注表示该能力从哪个版本开始提供。
 
 ```python
-from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig
+from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig, TaskQuery
 ```
 
 ## TaskPool
@@ -26,7 +26,7 @@ TaskPool(executor=None, config=None)
 | --- | --- |
 | `start()` | 显式启动；首次提交也会自动启动 |
 | `shutdown(graceful=True, timeout=30)` | 停止接收新任务，等待队列清空后关闭 |
-| `submit(data, task_id=None, priority=NORMAL, delay=0, ttl=3600, parent_task_id=None, resume_from_checkpoint=False, group=None)` | 提交任务，返回任务 ID；`resume_from_checkpoint` 需配合显式 `task_id`；`group`（1.5）参与分组限流 |
+| `submit(data, task_id=None, priority=NORMAL, delay=0, ttl=3600, parent_task_id=None, resume_from_checkpoint=False, group=None, ...)` | 提交任务，返回任务 ID；`resume_from_checkpoint` 需配合显式 `task_id`；`group`（1.5）参与分组限流；1.7 新增结构化字段、重试覆盖与幂等参数，见下方[提交参数（1.7）](#submit-params) |
 | `submit_many(tasks, priority=NORMAL, ttl=3600, group=None)` | 1.1 批量提交，创建与入队各一次批量写入；返回 ID 列表 |
 | `submit_batch(tasks, priority=NORMAL, ttl=3600, partial_on_error=False, group=None)` | 全有或全无的批量提交；`partial_on_error=True` 返回 `BatchSubmitResult` |
 | `create_pending_task(data, task_id=None, priority=NORMAL, ttl=3600, resume_from_checkpoint=False, group=None)` | 只创建记录，不入队 |
@@ -34,17 +34,58 @@ TaskPool(executor=None, config=None)
 
 `submit_many` 与 `submit_batch` 的区别在错误语义：前者逐条提交、失败即中断；后者默认整批回滚。批量场景优先用两者替代循环 `submit()`。
 
+### 提交参数（1.7） {#submit-params}
+
+`submit()` / `submit_async()` 在原有参数之后新增以下可选参数，`TaskScheduler` 的同名提交入口使用相同校验：
+
+| 参数 | 说明 |
+| --- | --- |
+| `task_type` | 业务任务类型，用于等值查询与统计 |
+| `batch_id` | 批次标识，用于按批检索与清理 |
+| `tags` | 字符串标签集合，查询时为“全部包含”语义 |
+| `metadata` | 任意 JSON 对象；只有登记在 `metadata_index_keys` 的键可用于查询 |
+| `max_retries` | 覆盖全局 `max_retries`；`None` 表示继承 |
+| `retry_delay` | 覆盖全局 `retry_delay`；`None` 表示继承 |
+| `idempotency_key` | 业务幂等键（1–255 字符）；同键同参数返回原 `task_id`，同键不同参数抛 `IdempotencyConflictError` |
+| `idempotency_ttl` | 幂等记录保留秒数；缺省使用 `TaskPoolConfig.idempotency_ttl`（默认 86400） |
+
+超时仍使用逐任务 `ttl`，1.7 没有新增独立的超时字段。幂等记录与任务 TTL 解耦，过期后同一键可按新请求重新提交。
+
 ### 等待与查询
 
 | 方法 | 说明 |
 | --- | --- |
 | `wait_for_result(task_id, timeout=300)` | 等待并返回结果；失败、取消或超时抛异常 |
-| `wait_all(task_ids, timeout=300)` | 逐项等待，返回 `{task_id: result}` |
+| `wait_all(task_ids, timeout=None)` | 1.7 起等待全部任务，返回与输入顺序一致的结果视图列表；不存在或未结束为 `None`，单项失败不抛异常，超过共享截止抛 `WaitAllTimeoutError` |
 | `get_status(task_id)` | 状态字符串或 `None` |
 | `get_result(task_id)` | 结果摘要字典或 `None` |
 | `get_task(task_id)` | 完整任务字典或 `None` |
 | `task_exists(task_id)` | 任务是否存在 |
 | `list_tasks(status=None, limit=100, offset=0)` | 按状态分页列出任务；`status` 可传 `TaskStatus` 或小写状态名，传 `"waiting"` 可查等待中任务 |
+
+### 结构化查询与幂等记录（1.7）
+
+`TaskQuery` 提供有限 AND 组合条件，字段为 `task_type`、`batch_id`、`tags`、`status`、`task_group` 与 `metadata`；单次查询上限 1000 条，排序复用 1.4 的稳定顺序契约。
+
+| 方法 | 说明 |
+| --- | --- |
+| `query_tasks(query, limit=100, offset=0)` | 按条件分页查询，返回任务字典列表 |
+| `count_tasks(query)` | 返回匹配总数，忽略分页 |
+| `purge_tasks(query, max_tasks=1000)` | 只删除终态任务，返回 `{matched, deleted, skipped_non_terminal}` |
+| `get_idempotency_record(idempotency_key)` | 读取幂等记录；不存在返回 `None` |
+| `purge_idempotency_records(before=None)` | 清理幂等记录；`before` 为 Unix 时间戳，省略时只清理已过期记录 |
+
+`metadata` 查询只允许 `metadata_index_keys` 中登记的键；未登记会抛 `UnsupportedQueryError`，不会退化为全表扫描。
+
+```python
+from neotask import TaskQuery
+
+query = TaskQuery(task_type="etl", batch_id="b-2026-12", tags=["sync"])
+tasks = pool.query_tasks(query, limit=50)
+total = pool.count_tasks(query)
+result = pool.purge_tasks(TaskQuery(batch_id="b-2026-11"))
+print(result)  # {'matched': 120, 'deleted': 120, 'skipped_non_terminal': 0}
+```
 
 ### 任务管理
 
@@ -190,7 +231,8 @@ TaskScheduler(executor=None, config=None)
 
 | 方法 | 说明 |
 | --- | --- |
-| `submit(...)` / `submit_async(...)` / `submit_many(...)` | 同 TaskPool |
+| `submit(...)` / `submit_async(...)` | 同 TaskPool；1.7 的结构化字段、重试覆盖与幂等参数同样可用 |
+| `submit_many(...)` | 同 TaskPool；批量入口不支持 1.7 的单任务字段与幂等键，需要时逐条 `submit()` |
 | `wait_for_result(...)` | 同 TaskPool |
 | `get_status` / `get_result` / `get_task` / `task_exists` / `list_tasks` | 同 TaskPool |
 | `cancel` / `delete` / `retry` | 先尝试周期任务，再操作普通任务 |
@@ -206,14 +248,20 @@ TaskScheduler(executor=None, config=None)
 | `context_set` / `context_get` / `context_delete` | 同 TaskPool；仅 memory 后端 |
 | `on_created` 等 6 个回调 | 同 TaskPool；无 `on_reclaimed` |
 
-事件死信管理（`list_dead_letters` / `replay_dead_letter` / `purge_dead_letters`）未在 `TaskScheduler` 上委托，需要时使用 `TaskPool` 实例操作。
+事件死信管理（`list_dead_letters` / `replay_dead_letter` / `purge_dead_letters`）未在 `TaskScheduler` 上委托，需要时使用 `TaskPool` 实例操作。结构化查询（`query_tasks` / `count_tasks` / `purge_tasks`）与幂等记录 API（`get_idempotency_record` / `purge_idempotency_records`）也只在 `TaskPool` 上提供。
 
 ## 返回值语义
 
 | 方法 | 成功 | 失败 / 不存在 |
 | --- | --- | --- |
-| `submit*` | 任务 ID 字符串 | 队列满抛 `QueueFullError`；ID 重复抛 `TaskAlreadyExistsError` |
+| `submit*` | 任务 ID 字符串 | 队列满抛 `QueueFullError`；ID 重复抛 `TaskAlreadyExistsError`；幂等冲突抛 `IdempotencyConflictError` |
 | `wait_for_result` | 执行器返回值 | 抛异常；超时抛 `TimeoutError` |
+| `wait_all` | 结果视图列表，顺序与输入一致 | 共享截止超时抛 `WaitAllTimeoutError`；缺失项为 `None` |
+| `query_tasks` | 任务字典列表 | `metadata` 未登记索引抛 `UnsupportedQueryError` |
+| `count_tasks` | 匹配数量 | `metadata` 未登记索引抛 `UnsupportedQueryError` |
+| `purge_tasks` | `{matched, deleted, skipped_non_terminal}` | 只删除终态任务，非终态计入跳过 |
+| `get_idempotency_record` | 幂等记录字典 | `None` |
+| `purge_idempotency_records` | 删除条数 | 无匹配返回 `0` |
 | `get_status` / `get_result` / `get_task` | 对应数据 | `None` |
 | `cancel` / `retry` / `delete` | `True` | `False` |
 | `save_checkpoint` | 新版本号 | `0`（任务不存在或未启用） |
@@ -235,6 +283,10 @@ TaskScheduler(executor=None, config=None)
 | `QueueFullError` | 队列达到 `queue_max_size` |
 | `BatchSubmitError` | 批量提交中存在失败项且已回滚；读取 `index` 与 `cause` 定位失败项 |
 | `TimeoutError` | `wait_for_result` 超时 |
+| `WaitAllTimeoutError` | 1.7 `wait_all` 超过共享截止时间；携带部分 `results` 与 `timed_out` |
+| `InvalidTaskFieldError` | 1.7 结构化字段或幂等键不合法；继承自 `ValueError` |
+| `IdempotencyConflictError` | 1.7 同一 `idempotency_key` 使用了不同提交参数；携带 `idempotency_key` |
+| `UnsupportedQueryError` | 1.7 `metadata` 查询使用了未登记在 `metadata_index_keys` 的键 |
 | `UnsupportedFeatureError` | 当前存储后端不支持该能力，例如非 memory 后端调用 Blackboard，或未启用持久化事件 |
 | `UnknownGroupError` | 1.5 `strict_groups=True` 时提交了未声明的分组；继承自 `ValueError` |
 | `EventStoreFullError` | 事件总量、单任务或死信容量超限；`reason` 为 `total` / `task` / `dead_letter` |
@@ -289,4 +341,4 @@ neotask events --storage redis --redis-url redis://127.0.0.1:6379/0 \
 
 1.1 新增的执行器内函数 `report_failure`、`report_cost`、`save_checkpoint`、`load_checkpoint` 与同步版本 `save_checkpoint_sync`、`load_checkpoint_sync` 也直接导出。
 
-1.3–1.6 新增的导出：`wait_for_signal` / `wait_for_signal_sync`、`GroupLimit`、`EventStoreConfig`、`EventRecord`，以及异常 `UnknownGroupError`、`EventStoreFullError`、`EventCursorExpiredError`。操作台 `WebUIServer` 不在一级导出，需从 `neotask.web.server` 导入。完整列表见 `neotask.__all__`。
+1.3–1.7 新增的导出：`wait_for_signal` / `wait_for_signal_sync`、`GroupLimit`、`EventStoreConfig`、`EventRecord`、`TaskQuery`，以及异常 `UnknownGroupError`、`EventStoreFullError`、`EventCursorExpiredError`、`WaitAllTimeoutError`、`InvalidTaskFieldError`、`IdempotencyConflictError`、`UnsupportedQueryError`。操作台 `WebUIServer` 不在一级导出，需从 `neotask.web.server` 导入。完整列表见 `neotask.__all__`。

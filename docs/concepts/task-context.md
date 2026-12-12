@@ -50,6 +50,39 @@ pool.submit({"order_id": 42}, task_id="order-42")
 - 它只防止重复**创建**，不代表任务只执行一次；重试、回收和人工 `retry()` 仍会再次执行，业务需保持幂等。
 - 要重新执行已有 ID 的任务，调用 `retry(task_id)`；删除记录后可以重新创建，但该任务的 checkpoint 也会被删除。
 
+## 结构化任务字段（1.7）
+
+`submit()` 支持传入 `task_type`、`batch_id`、`tags` 与 `metadata`，用于按业务维度检索、统计和批量清理。字段均为可选，三后端持久化一致，旧任务不受影响。
+
+```python
+task_id = pool.submit(
+    {"order_id": 42},
+    task_type="settlement",
+    batch_id="2026-12",
+    tags=["finance", "daily"],
+    metadata={"region": "cn", "priority": "normal"},
+)
+
+from neotask import TaskQuery
+
+tasks = pool.query_tasks(TaskQuery(task_type="settlement", tags=["finance"]))
+```
+
+| 字段 | 查询语义 |
+| --- | --- |
+| `task_type` / `batch_id` | 等值匹配 |
+| `tags` | 查询标签必须全部包含 |
+| `metadata` | 只支持 `metadata_index_keys` 白名单内的键做等值匹配 |
+| `status` / `task_group` | 状态集合与分组等值匹配 |
+
+`metadata` 未登记索引的键会抛 `UnsupportedQueryError`，不会静默全表扫描。任意 JSON 仅保证存储与读取，不承诺任意路径都可索引。
+
+:::note
+
+**与幂等键的区别**：`task_id` 防止同一 ID 被重复创建，`idempotency_key` 防止同一业务请求被重复提交。幂等记录与任务 TTL 解耦，过期后同键可按新请求重新提交；二者的作用域都仅限当前 NeoTask 存储。
+
+:::
+
 ## Blackboard：进程内共享上下文
 
 Blackboard 是每个 `TaskPool` 实例自带的键值空间，供同一进程内的任务读取共享状态，例如功能开关、临时凭证或批次元数据。仅 memory 存储后端提供。

@@ -68,6 +68,9 @@ pool = TaskPool(executor=handle, config=config)
 | `rate_limit_defer_interval` | `0.05` | Re-enqueue delay in seconds for tasks that were not admitted |
 | `waiting_timeout` | `None` | Default timeout in seconds for waiting for a signal; `None` means no timeout |
 | `waiting_scan_interval` | `30.0` | Scan interval in seconds for waiting timeouts; ≤ 0 disables the scan |
+| `idempotency_ttl` | `86400` | Seconds idempotency records are kept, decoupled from the task TTL |
+| `metadata_index_keys` | `[]` | Whitelist of indexable `metadata` keys; querying an unregistered key raises `UnsupportedQueryError` |
+| `error_traceback_max_bytes` | `4096` | Byte limit for the failure traceback written into `error_info`; 0 means no traceback |
 | `running_persist_delay` | `0.0` | Delay before `RUNNING` is written to storage; must be 0 when the event store is enabled |
 | `event_store` | `EventStoreConfig(enabled=False)` | Persistent event configuration, see below and [Reliable persistent events](../reliability/event-store.md) |
 | `node_id` | Hostname | Node identifier; must be unique in a distributed deployment |
@@ -100,11 +103,12 @@ pool = TaskPool(executor=handle, config=config)
 | `group_limits` / `group_limit_default` | `{}` / `None` | Group admission limits, passed through to the internal TaskPool |
 | `strict_groups` / `rate_limit_defer_interval` | `False` / `0.05` | Strict group validation and the re-enqueue delay for tasks that were not admitted |
 | `waiting_timeout` / `waiting_scan_interval` | `None` / `30.0` | Signal wait timeout and scan interval |
+| `idempotency_ttl` / `metadata_index_keys` / `error_traceback_max_bytes` | `86400` / `[]` / `4096` | 1.7 idempotency record retention, metadata index whitelist and error traceback limit, passed to the internal TaskPool |
 | `event_store` | `EventStoreConfig(enabled=False)` | Persistent event configuration, passed through to the internal TaskPool |
 
 :::warning
 
-**Configuration is only passed down in part:** `TaskScheduler` passes storage, `worker_concurrency`, retries, checkpoint, progress write-back, group limits, waiting timeouts, event store and event bus fields to the internal `TaskPool`, and sets the lock type according to the storage type. Prefetch, monitoring, `task_timeout`, queue capacity, dead letter and other parameters still require constructing `TaskPool` directly or modifying the underlying config; `SchedulerConfig` does not expose these fields today.
+**Configuration is only passed down in part:** `TaskScheduler` passes storage, `worker_concurrency`, retries, checkpoint, progress write-back, group limits, waiting timeouts, the 1.7 idempotency / metadata index / error traceback fields, the event store and event bus fields to the internal `TaskPool`, and sets the lock type according to the storage type. Prefetch, monitoring, `task_timeout`, queue capacity, dead letter and other parameters still require constructing `TaskPool` directly or modifying the underlying config; `SchedulerConfig` does not expose these fields today.
 
 :::
 

@@ -46,9 +46,9 @@ stateDiagram-v2
 | --- | --- |
 | `get_status(task_id)` | 状态字符串；任务不存在返回 `None` |
 | `get_task(task_id)` | 完整记录，包含数据、优先级、进度、节点、重试次数、时间戳 |
-| `get_result(task_id)` | `task_id`、`status`、`result`、`error`、`failure_reason`、`parent_task_id`、`estimated_cost`、`cost_tracking`、`queue_wait_ms`、`duration_ms`、创建与完成时间 |
+| `get_result(task_id)` | `task_id`、`status`、`result`、`error`、`error_info`、`failure_reason`、`task_type`、`batch_id`、`tags`、`metadata`、`parent_task_id`、`estimated_cost`、`cost_tracking`、`queue_wait_ms`、`duration_ms`、创建与完成时间 |
 | `wait_for_result(task_id, timeout=300)` | 成功返回结果；失败、取消或超时抛出异常 |
-| `wait_all(task_ids, timeout=300)` | 逐项等待，返回 `{task_id: result}`；失败项为 `{"error": "..."}` |
+| `wait_all(task_ids, timeout=None)` | 1.7 起返回与输入顺序一致的结果视图列表；不存在或未结束为 `None`，单项失败不抛异常，超过共享截止抛 `WaitAllTimeoutError` |
 
 :::note
 

@@ -10,7 +10,9 @@ The figures below were measured with the official NeoTask 1.2.1 benchmark script
 
 :::note
 
-**Version scope:** the data in the main tables was collected on 1.2.1 (2026-11-22), running on Python 3.13. 1.2.1 fixed prefetch empty-queue backoff, in-memory queue batch write/remove, blocking metric sampling and Redis batch reads, so the throughput and latency figures are not directly comparable with 1.0.x. The [persistent event overhead](#persistent-events) was collected separately from the 1.6.0 acceptance run (2026-12-08) and uses a different task scale and A/B method. After upgrading, re-measure in your target environment with `neotask --benchmark` or the repository benchmark scripts.
+**Version scope:** the data in the main tables was collected on 1.2.1 (2026-11-22), running on Python 3.13. 1.2.1 fixed prefetch empty-queue backoff, in-memory queue batch write/remove, blocking metric sampling and Redis batch reads, so the throughput and latency figures are not directly comparable with 1.0.x. The [persistent event overhead](#persistent-events) was collected separately from the 1.6.0 acceptance run (2026-12-08) and uses a different task scale and A/B method.
+
+**Current version:** the latest stable release is 1.7.1. 1.7 did not rerun the full benchmark suite; the submission-path A/B from the 1.7.0 acceptance run measured Memory +8.7% / SQLite −2% (the cost of per-task field validation), and no regressive change was observed. The 1.8 throughput work will re-measure with the new method and update this page. After upgrading, re-measure in your target environment with `neotask --benchmark` or the repository benchmark scripts.
 
 :::
 

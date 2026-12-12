@@ -54,7 +54,7 @@ pip install -e ".[dev]"
 | `pre-commit` | Pre-commit hooks |
 | `build` / `twine` | Building and publishing |
 
-Minimum Python is 3.10 (3.8 / 3.9 are EOL), and CI covers 3.10 / 3.13. For local development prefer 3.13, matching the official benchmark environment.
+Minimum Python is 3.10, validated on 3.10–3.13 (3.8 / 3.9 are EOL), and CI covers 3.10 / 3.13. For local development prefer 3.13, matching the official benchmark environment.
 
 ## Local development {#local-development}
 
@@ -102,7 +102,7 @@ Test directories:
 | `tests/chaos` | Fault injection and recovery |
 | `tests/benchmark` | Performance regressions and benchmark scripts |
 
-The repository currently has 1000+ unit and integration tests; the full 1.6.0 regression is 1149 passed / 21 skipped. See [Benchmarks](./benchmarks.md) for how performance is measured. New behavior needs unit tests plus at least one integration case.
+The repository currently has 1500+ unit and integration tests; the full 1.7.1 regression is 1552 passed / 21 skipped. See [Benchmarks](./benchmarks.md) for how performance is measured. New behavior needs unit tests plus at least one integration case.
 
 ## Build {#build}
 

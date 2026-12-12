@@ -46,9 +46,9 @@ stateDiagram-v2
 | --- | --- |
 | `get_status(task_id)` | The state string; `None` if the task does not exist |
 | `get_task(task_id)` | The full record, including data, priority, progress, node, retry count and timestamps |
-| `get_result(task_id)` | `task_id`, `status`, `result`, `error`, `failure_reason`, `parent_task_id`, `estimated_cost`, `cost_tracking`, `queue_wait_ms`, `duration_ms`, plus creation and completion times |
+| `get_result(task_id)` | `task_id`, `status`, `result`, `error`, `error_info`, `failure_reason`, `task_type`, `batch_id`, `tags`, `metadata`, `parent_task_id`, `estimated_cost`, `cost_tracking`, `queue_wait_ms`, `duration_ms`, plus creation and completion times |
 | `wait_for_result(task_id, timeout=300)` | Returns the result on success; raises on failure, cancellation or timeout |
-| `wait_all(task_ids, timeout=300)` | Waits item by item and returns `{task_id: result}`; failed items are `{"error": "..."}` |
+| `wait_all(task_ids, timeout=None)` | Since 1.7 returns a list of result views in input order; positions that are missing or not yet finished are `None`, a single failure does not raise, and exceeding the shared deadline raises `WaitAllTimeoutError` |
 
 :::note
 

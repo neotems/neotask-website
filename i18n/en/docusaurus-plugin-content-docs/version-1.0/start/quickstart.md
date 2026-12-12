@@ -1,6 +1,6 @@
 ---
 title: "Quickstart"
-description: "Install NeoTask 1.6.0, submit your first task, and choose sync, async, or context manager usage."
+description: "Install NeoTask 1.7.1, submit your first task, and choose sync, async, or context manager usage."
 slug: /quickstart
 sidebar_label: "Quickstart"
 sidebar_position: 1
@@ -12,7 +12,8 @@ NeoTask 1.x provides two entry points: `TaskPool` handles immediate tasks, and `
 
 | Item | Requirement |
 | --- | --- |
-| Python | ≥ 3.10 (3.8 / 3.9 are EOL) |
+| Python | ≥ 3.10 (validated on 3.10–3.13; 3.8 / 3.9 are EOL) |
+| License | Apache-2.0 |
 | Core dependencies | `aiosqlite`, `croniter`, `colorama` |
 | Redis backend | `pip install "neotask[redis]"` |
 | System metrics | `pip install "neotask[monitor]"` |
@@ -26,15 +27,15 @@ pip install neotask
 
 ```bash
 python -c "import neotask; print(neotask.__version__)"
-# 1.6.0
+# 1.7.1
 
 neotask --version
-# neotask 1.6.0
+# neotask 1.7.1
 ```
 
 If the import fails, first confirm that the current Python environment matches the install location. The Redis backend and system metrics are optional dependencies; when they are missing, the memory mode still runs. Since 1.0.8 the package ships a `neotask` CLI entry point for version queries and lightweight benchmarks; see [Benchmarks](../reference/benchmarks.md) for the full benchmarks and the API details.
 
-Since 1.3 NeoTask supports human-in-the-loop work (waiting and signals); 1.4 provides the Web console; 1.5 adds group limits and periodic slot deduplication; 1.6 introduces reliable persistent events. When you need these capabilities, start with [Reliable persistent events](../reliability/event-store.md) or [Monitoring and health checks](../reliability/monitoring.md).
+Since 1.3 NeoTask supports human-in-the-loop work (waiting and signals); 1.4 provides the Web console; 1.5 adds group limits and periodic slot deduplication; 1.6 introduces reliable durable events; 1.7 adds idempotent submission and structured task fields with queries; 1.7.1 hardens distributed lock renewal and fencing. When you need these capabilities, start with [Reliable durable events](../reliability/event-store.md), the [API reference](../reference/api-reference.md) or [Monitoring and health checks](../reliability/monitoring.md).
 
 ## Lightweight benchmark
 
@@ -111,7 +112,8 @@ result = pool.wait_for_result(task_id, timeout=60)
 ```python
 task_ids = pool.submit_batch([{"value": i} for i in range(100)])
 results = pool.wait_all(task_ids, timeout=60)
-# {task_id: result}; the value of a failed task looks like {"error": "..."}
+# Since 1.7 this returns a list of result views in the same order as the input;
+# failed tasks are included, and missing or unfinished positions are None
 ```
 
 ## Optional: reliable persistent events (1.6)
@@ -130,7 +132,32 @@ with TaskPool(executor=handle, config=config) as pool:
     print(pool.list_task_events(task_id))
 ```
 
-Events are written in the same transaction as task state, and consumers receive at-least-once delivery from their offset. For the full configuration, cursors, dead letters and the read-only view see [Reliable persistent events](../reliability/event-store.md).
+Events are written in the same transaction as task state, and consumers receive at-least-once delivery from their offset. For the full configuration, cursors, dead letters and the read-only view see [Reliable durable events](../reliability/event-store.md).
+
+## Optional: idempotent submission and structured fields (1.7)
+
+When the same business request may be submitted more than once, pass an `idempotency_key`; the same key with the same parameters creates only one task, while a different payload raises an idempotency conflict. `task_type`, `batch_id`, `tags` and `metadata` are used for later queries.
+
+```python
+from neotask import TaskQuery
+
+task_id = pool.submit(
+    {"order_id": 42},
+    idempotency_key="order-42",
+    task_type="etl",
+    batch_id="batch-2026-12",
+    tags=["sync", "order"],
+    metadata={"region": "cn"},
+)
+
+same_id = pool.submit({"order_id": 42}, idempotency_key="order-42")
+assert same_id == task_id
+
+tasks = pool.query_tasks(TaskQuery(task_type="etl", tags=["sync"]))
+count = pool.count_tasks(TaskQuery(batch_id="batch-2026-12"))
+```
+
+Only `metadata` keys registered in `metadata_index_keys` can be used in queries; an unregistered key raises `UnsupportedQueryError`. For the full parameters and return semantics see the [API reference](../reference/api-reference.md).
 
 ## Common errors
 

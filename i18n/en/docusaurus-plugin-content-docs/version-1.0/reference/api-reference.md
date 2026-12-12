@@ -1,15 +1,15 @@
 ---
 title: "API reference"
-description: "Public TaskPool and TaskScheduler methods, APIs added in 1.6, parameter defaults, and return semantics."
+description: "Public TaskPool and TaskScheduler methods, APIs added in 1.7, parameter defaults, and return semantics."
 slug: /api-reference
 sidebar_label: "API reference"
 sidebar_position: 1
 ---
 
-The public entry points are `TaskPool` and `TaskScheduler`. Unless noted otherwise, every synchronous method has an `_async` counterpart with the same parameters and return value. This documentation is based on 1.6.0; version markers in the tables indicate the release in which a capability became available.
+The public entry points are `TaskPool` and `TaskScheduler`. Unless noted otherwise, every synchronous method has an `_async` counterpart with the same parameters and return value. This documentation is based on 1.7.1; version markers in the tables indicate the release in which a capability became available.
 
 ```python
-from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig
+from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig, TaskQuery
 ```
 
 ## TaskPool
@@ -26,7 +26,7 @@ TaskPool(executor=None, config=None)
 | --- | --- |
 | `start()` | Explicit start; the first submission also starts it automatically |
 | `shutdown(graceful=True, timeout=30)` | Stop accepting new tasks, wait for the queue to drain and then shut down |
-| `submit(data, task_id=None, priority=NORMAL, delay=0, ttl=3600, parent_task_id=None, resume_from_checkpoint=False, group=None)` | Submit a task and return its ID; `resume_from_checkpoint` requires an explicit `task_id`; `group` (1.5) participates in group rate limiting |
+| `submit(data, task_id=None, priority=NORMAL, delay=0, ttl=3600, parent_task_id=None, resume_from_checkpoint=False, group=None, ...)` | Submit a task and return its ID; `resume_from_checkpoint` requires an explicit `task_id`; `group` (1.5) participates in group rate limiting; 1.7 adds structured fields, retry overrides and idempotency parameters, see [Submission parameters (1.7)](#submit-params) below |
 | `submit_many(tasks, priority=NORMAL, ttl=3600, group=None)` | 1.1 batch submission; creation and enqueueing each use a single batch write; returns a list of IDs |
 | `submit_batch(tasks, priority=NORMAL, ttl=3600, partial_on_error=False, group=None)` | All-or-nothing batch submission; `partial_on_error=True` returns a `BatchSubmitResult` |
 | `create_pending_task(data, task_id=None, priority=NORMAL, ttl=3600, resume_from_checkpoint=False, group=None)` | Create the record only; do not enqueue it |
@@ -34,17 +34,58 @@ TaskPool(executor=None, config=None)
 
 `submit_many` and `submit_batch` differ in error semantics: the former submits one task at a time and stops at the first failure; the latter rolls back the whole batch by default. In batch scenarios prefer these two over calling `submit()` in a loop.
 
+### Submission parameters (1.7) {#submit-params}
+
+`submit()` / `submit_async()` accept the following optional parameters after the existing ones, and the same-named submission entries on `TaskScheduler` apply the same validation:
+
+| Parameter | Description |
+| --- | --- |
+| `task_type` | Business task type, used for equality queries and counting |
+| `batch_id` | Batch identifier, used to retrieve and purge by batch |
+| `tags` | Set of string tags; queries require all of them to be present |
+| `metadata` | Arbitrary JSON object; only keys registered in `metadata_index_keys` can be queried |
+| `max_retries` | Overrides the global `max_retries`; `None` inherits |
+| `retry_delay` | Overrides the global `retry_delay`; `None` inherits |
+| `idempotency_key` | Business idempotency key (1–255 characters); the same key with the same parameters returns the original `task_id`, a different payload raises `IdempotencyConflictError` |
+| `idempotency_ttl` | Seconds the idempotency record is kept; defaults to `TaskPoolConfig.idempotency_ttl` (86400) |
+
+Timeouts keep using the per-task `ttl`; 1.7 adds no separate timeout field. Idempotency records are decoupled from the task TTL, so after they expire the same key can be submitted again as a new request.
+
 ### Waiting and queries
 
 | Method | Description |
 | --- | --- |
 | `wait_for_result(task_id, timeout=300)` | Wait for and return the result; raises on failure, cancellation or timeout |
-| `wait_all(task_ids, timeout=300)` | Wait for each task in turn and return `{task_id: result}` |
+| `wait_all(task_ids, timeout=None)` | Since 1.7 waits for every task and returns a list of result views in input order; missing or unfinished positions are `None`, a single failure does not raise, and exceeding the shared deadline raises `WaitAllTimeoutError` |
 | `get_status(task_id)` | Status string, or `None` |
 | `get_result(task_id)` | Result summary dictionary, or `None` |
 | `get_task(task_id)` | Full task dictionary, or `None` |
 | `task_exists(task_id)` | Whether the task exists |
 | `list_tasks(status=None, limit=100, offset=0)` | List tasks by status with pagination; `status` accepts a `TaskStatus` or a lowercase status name, and passing `"waiting"` queries tasks in the waiting state |
+
+### Structured queries and idempotency records (1.7)
+
+`TaskQuery` provides a limited AND combination of conditions over `task_type`, `batch_id`, `tags`, `status`, `task_group` and `metadata`; a single query returns at most 1000 rows, and ordering reuses the stable order contract from 1.4.
+
+| Method | Description |
+| --- | --- |
+| `query_tasks(query, limit=100, offset=0)` | Paged query by condition; returns a list of task dictionaries |
+| `count_tasks(query)` | Total number of matches, ignoring pagination |
+| `purge_tasks(query, max_tasks=1000)` | Deletes terminal tasks only; returns `{matched, deleted, skipped_non_terminal}` |
+| `get_idempotency_record(idempotency_key)` | Reads an idempotency record; returns `None` if it does not exist |
+| `purge_idempotency_records(before=None)` | Removes idempotency records; `before` is a Unix timestamp, and when omitted only expired records are removed |
+
+`metadata` queries only accept keys registered in `metadata_index_keys`; an unregistered key raises `UnsupportedQueryError` instead of degrading to a full table scan.
+
+```python
+from neotask import TaskQuery
+
+query = TaskQuery(task_type="etl", batch_id="b-2026-12", tags=["sync"])
+tasks = pool.query_tasks(query, limit=50)
+total = pool.count_tasks(query)
+result = pool.purge_tasks(TaskQuery(batch_id="b-2026-11"))
+print(result)  # {'matched': 120, 'deleted': 120, 'skipped_non_terminal': 0}
+```
 
 ### Task management
 
@@ -190,7 +231,8 @@ It creates a `TaskPool` internally and adds delayed, periodic and Cron schedulin
 
 | Method | Description |
 | --- | --- |
-| `submit(...)` / `submit_async(...)` / `submit_many(...)` | Same as TaskPool |
+| `submit(...)` / `submit_async(...)` | Same as TaskPool; the 1.7 structured fields, retry overrides and idempotency parameters are available as well |
+| `submit_many(...)` | Same as TaskPool; the batch entry point does not accept the 1.7 per-task fields or idempotency key, so call `submit()` per task when needed |
 | `wait_for_result(...)` | Same as TaskPool |
 | `get_status` / `get_result` / `get_task` / `task_exists` / `list_tasks` | Same as TaskPool |
 | `cancel` / `delete` / `retry` | Tries the periodic task first, then operates on regular tasks |
@@ -206,14 +248,20 @@ It creates a `TaskPool` internally and adds delayed, periodic and Cron schedulin
 | `context_set` / `context_get` / `context_delete` | Same as TaskPool; memory backend only |
 | `on_created` and the other 5 callbacks | Same as TaskPool; no `on_reclaimed` |
 
-Event dead letter management (`list_dead_letters` / `replay_dead_letter` / `purge_dead_letters`) is not delegated on `TaskScheduler`; use the `TaskPool` instance when you need it.
+Event dead letter management (`list_dead_letters` / `replay_dead_letter` / `purge_dead_letters`) is not delegated on `TaskScheduler`; use the `TaskPool` instance when you need it. Structured queries (`query_tasks` / `count_tasks` / `purge_tasks`) and the idempotency record APIs (`get_idempotency_record` / `purge_idempotency_records`) are also available on `TaskPool` only.
 
 ## Return value semantics
 
 | Method | Success | Failure / not found |
 | --- | --- | --- |
-| `submit*` | Task ID string | Raises `QueueFullError` when the queue is full; raises `TaskAlreadyExistsError` on a duplicate ID |
+| `submit*` | Task ID string | Raises `QueueFullError` when the queue is full; raises `TaskAlreadyExistsError` on a duplicate ID; raises `IdempotencyConflictError` on an idempotency conflict |
 | `wait_for_result` | Executor return value | Raises an exception; `TimeoutError` on timeout |
+| `wait_all` | List of result views in input order | Raises `WaitAllTimeoutError` when the shared deadline passes; missing items are `None` |
+| `query_tasks` | List of task dictionaries | Raises `UnsupportedQueryError` when a `metadata` key has no registered index |
+| `count_tasks` | Number of matches | Raises `UnsupportedQueryError` when a `metadata` key has no registered index |
+| `purge_tasks` | `{matched, deleted, skipped_non_terminal}` | Only terminal tasks are deleted; non-terminal ones are counted as skipped |
+| `get_idempotency_record` | Idempotency record dictionary | `None` |
+| `purge_idempotency_records` | Number of records removed | `0` when nothing matches |
 | `get_status` / `get_result` / `get_task` | Corresponding data | `None` |
 | `cancel` / `retry` / `delete` | `True` | `False` |
 | `save_checkpoint` | New version number | `0` (task missing or checkpointing disabled) |
@@ -235,6 +283,10 @@ Event dead letter management (`list_dead_letters` / `replay_dead_letter` / `purg
 | `QueueFullError` | The queue reached `queue_max_size` |
 | `BatchSubmitError` | A batch submission contains a failing item and was rolled back; read `index` and `cause` to locate it |
 | `TimeoutError` | `wait_for_result` timed out |
+| `WaitAllTimeoutError` | 1.7, `wait_all` exceeded the shared deadline; carries the partial `results` and `timed_out` |
+| `InvalidTaskFieldError` | 1.7, a structured field or the idempotency key is invalid; inherits from `ValueError` |
+| `IdempotencyConflictError` | 1.7, the same `idempotency_key` was used with different submission parameters; carries `idempotency_key` |
+| `UnsupportedQueryError` | 1.7, a `metadata` query used a key that is not registered in `metadata_index_keys` |
 | `UnsupportedFeatureError` | The current storage backend does not support the capability, for example calling Blackboard on a non-memory backend, or persistent events not being enabled |
 | `UnknownGroupError` | 1.5, a group that was not declared was submitted while `strict_groups=True`; inherits from `ValueError` |
 | `EventStoreFullError` | The total event count, a single task or the dead letter capacity exceeded its limit; `reason` is `total` / `task` / `dead_letter` |
@@ -289,4 +341,4 @@ neotask events --storage redis --redis-url redis://127.0.0.1:6379/0 \
 
 The executor-scoped functions added in 1.1, `report_failure`, `report_cost`, `save_checkpoint`, `load_checkpoint`, and the synchronous variants `save_checkpoint_sync` and `load_checkpoint_sync`, are exported directly as well.
 
-Exports added in 1.3–1.6: `wait_for_signal` / `wait_for_signal_sync`, `GroupLimit`, `EventStoreConfig`, `EventRecord`, and the exceptions `UnknownGroupError`, `EventStoreFullError`, `EventCursorExpiredError`. The `WebUIServer` console is not a top-level export; import it from `neotask.web.server`. See `neotask.__all__` for the complete list.
+Exports added in 1.3–1.7: `wait_for_signal` / `wait_for_signal_sync`, `GroupLimit`, `EventStoreConfig`, `EventRecord`, `TaskQuery`, and the exceptions `UnknownGroupError`, `EventStoreFullError`, `EventCursorExpiredError`, `WaitAllTimeoutError`, `InvalidTaskFieldError`, `IdempotencyConflictError` and `UnsupportedQueryError`. The `WebUIServer` console is not a top-level export; import it from `neotask.web.server`. See `neotask.__all__` for the complete list.

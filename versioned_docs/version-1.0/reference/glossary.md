@@ -1,6 +1,6 @@
 ---
 title: "术语表"
-description: "任务、队列、Worker、调度、重试、回收、死信、等待与持久化事件等核心术语的统一解释。"
+description: "任务、队列、Worker、调度、重试、回收、死信、等待、结构化任务与持久化事件等核心术语的统一解释。"
 slug: /glossary
 sidebar_label: "术语表"
 sidebar_position: 4
@@ -32,6 +32,12 @@ sidebar_position: 4
 | 死信 | Dead letter | 重试耗尽或回收失败的任务记录，Redis 模式提供 |
 | 断点 | Checkpoint | 任务内部进度的持久化快照，用于续跑 |
 | 父子任务 | Parent / child task | 通过 `parent_task_id` 建立关联，不自动汇总 |
+| 幂等键 | `idempotency_key` | 1.7 与 `task_id` 解耦的业务去重键；同键同参数返回原任务，不同参数抛 `IdempotencyConflictError` |
+| 结构化任务字段 | `task_type` / `batch_id` / `tags` / `metadata` | 1.7 新增的可选业务维度，用于查询、统计与批量清理 |
+| 结构化查询 | `TaskQuery` | 1.7 的有限 AND 查询模型，`metadata` 只允许白名单键 |
+| 结果视图 | Result view | 1.7 `wait_all()` 返回的只读结果字典，包含状态、结果、错误与耗时等字段 |
+| 结构化错误 | `error_info` | 1.7 失败任务的错误码、异常类型、可重试标记与截断堆栈 |
+| 锁 fence | `lock_fence` | 1.7.1 Redis 锁的单调令牌，用于拒绝旧执行者的终态写入 |
 | Blackboard | Memory context store | 仅 Memory 后端的进程内共享上下文 |
 | 事件总线 | EventBus | 把生命周期事件异步投递给订阅者的组件 |
 | 持久化事件 | Durable event / Outbox | 1.6 与任务状态同事务写入的事件记录，可查询、可重放 |
@@ -42,13 +48,14 @@ sidebar_position: 4
 | 事件死信 | Event dead letter | 投递重试耗尽的事件快照，可查询、重放或清理 |
 | 轻量快照 | Metrics snapshot | `get_metrics()` 返回的计数与聚合视图，不加载任务实体 |
 
-## 容易混淆的三组概念
+## 容易混淆的概念
 
 | 对比 | 区别 |
 | --- | --- |
 | `ttl` vs `task_timeout` | `ttl` 是任务生命周期与回收阈值；`task_timeout` 是单次执行的强制中断时长。只设一个都会留下盲区。 |
 | `cancel()` vs `delete()` | 取消移除队列项并置为 `cancelled`，不撤销已发生的副作用；删除只移除记录，不中断执行。 |
 | `report_failure()` vs 抛异常 | 业务判定失败用 `report_failure()`，直接终结且不重试；执行异常走自动重试。 |
+| `task_id` vs `idempotency_key` | `task_id` 防止同一 ID 被重复创建；`idempotency_key` 防止同一业务请求被重复提交，二者作用域都仅限当前存储。 |
 
 ## 进阶概念对照
 
@@ -57,6 +64,7 @@ sidebar_position: 4
 | `waiting` vs `pending` | `waiting` 已开始执行但主动挂起，不占 Worker；`pending` 尚未执行，占队列位置。 |
 | 任务死信 vs 事件死信 | 任务死信是 Redis 中重试耗尽的任务；事件死信是持久化事件投递失败后的快照，两套结构互不相通。 |
 | EventBus vs 持久化事件 | 前者进程内、尽力而为、可丢弃；后者与状态同事务、跨重启保留、至少一次。 |
+| 锁 vs fencing token | 锁只保证同一时刻一个持有者；fencing token 进一步拒绝旧持有者的迟到写入，但不回滚已发生的副作用。 |
 
 ## 继续阅读
 
@@ -69,6 +77,6 @@ sidebar_position: 4
 
 :::note
 
-**文档版本**：本页对应 NeoTask 1.6.0（2026-12-08）。术语以 1.x 公开 API 为准，规划中的概念会在 [版本路线图](../roadmap.md) 中明确标注。
+**文档版本**：本页对应 NeoTask 1.7.1（2026-12-11）。术语以 1.x 公开 API 为准，规划中的概念会在 [版本路线图](../roadmap.md) 中明确标注。
 
 :::

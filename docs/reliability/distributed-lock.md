@@ -35,12 +35,30 @@ Worker 在执行每个任务前自动获取锁，键为 `lock:task:{task_id}`（
 
 | 属性 | 行为 |
 | --- | --- |
-| TTL | 自动加锁固定 30 秒 |
-| 续期 | 看门狗每 `TTL × 0.3`（最小 0.5 秒）续期一次 |
+| TTL | Redis 自动加锁固定 30 秒；内存锁在 worker 路径按“持有至 release”处理，不再按 TTL 过期 |
+| 续期 | Redis 锁看门狗每 `TTL × 0.3`（最小 0.5 秒）续期一次；内存锁不启动看门狗 |
+| 续期失败 | 区分瞬时异常、键缺失与 owner 不匹配；瞬时异常在剩余 TTL 预算内退避重试 |
+| 锁丢失 | Worker 中止执行，任务以 `lock_lost` / `lock_lost_uncertain` 写入失败原因 |
 | 释放 | Lua 脚本校验 owner 后删除，避免误删他人锁 |
 | 获取失败 | 本次执行直接跳过，任务保持 `pending` |
 
 锁在任务开始时获取、结束时释放，不覆盖排队阶段。因此同一个任务不会被两个 Worker 同时开始执行；但执行超时、节点失联后的重复执行仍可能发生，业务侧必须保证幂等。
+
+## 锁丢失与 fencing（1.7.1）
+
+1.7.1 起，Redis 锁不再把“键已过期”和“owner 不匹配”当成同一种失败：
+
+- **键缺失**：只有确认键已过期且无人持有时，才允许安全重取（regrab）。
+- **owner 不匹配**：说明锁已被其他执行者接管，绝不重取；看门狗立即判定租约丢失。
+- **瞬时异常**：在剩余 TTL 预算内快速退避重试，而不是等下一个完整续期周期。
+
+锁丢失后，Worker 不再继续执行到正常结束，而是中止当前执行并写入 `lock_lost` 或 `lock_lost_uncertain`。Redis 锁值改为 `{owner}:{fence}`，其中 `fence` 由全局 `INCR neotask:lock-fence` 生成；`Task.lock_fence` 在 `start_task` 时写入，`complete_task` / `fail_task` / `prepare_retry` 以执行者持有的 fence 做 CAS。旧执行者的终态写入会被丢弃并计入 `stale_fence`，不会覆盖新执行者的任务记录。
+
+| 观测项 | 位置 |
+| --- | --- |
+| 续期失败（`transient` / `missing` / `mismatch`）、重取、锁丢失、`stale_fence` | `get_metrics()["lock_metrics"]` |
+| Prometheus 计数器 | `neotask_lock_*` |
+| 失败原因 | `failure_reason`：`lock_lost` / `lock_lost_uncertain` |
 
 ## 手动加锁
 
@@ -63,10 +81,11 @@ if pool.acquire_lock("report-2026-10", ttl=60):
 
 | 环节 | 实现 |
 | --- | --- |
-| 加锁 | `SET key owner NX EX ttl` |
-| 解锁 | Lua：值等于 owner 才 `DEL` |
-| 续期 | Lua：值等于 owner 才 `EXPIRE` |
+| 加锁 | 单条 Lua：全局 `INCR` 生成 fence，再 `SET key {owner}:{fence} NX EX ttl` |
+| 解锁 | Lua：值等于当前 token 才 `DEL` |
+| 续期 | Lua：值等于当前 token 才 `EXPIRE` |
 | owner | 每个锁实例生成随机 UUID，保存在进程内 |
+| fence 防护 | `Task.lock_fence` 随状态写入；终态与重试写入按 fence 做 CAS，旧执行者写入被丢弃 |
 
 :::note
 
@@ -78,5 +97,6 @@ if pool.acquire_lock("report-2026-10", ttl=60):
 
 - 锁保证“同一时刻只有一个持有者”，不保证任务只执行一次。执行超时、进程暂停（GC、容器冻结）或网络分区都可能造成重复执行。
 - 看门狗只能在本进程存活时续期；进程被杀后锁会在 TTL 内自动过期。
+- fencing token 能拒绝旧执行者的终态写入，但不能回滚已经发生的副作用；业务仍需按业务键做幂等。
 - Redis 主从切换可能丢失未同步的锁写入，强一致场景需要 Redis 集群/Redlock 等额外方案，当前版本未内置。
-- 锁 TTL 与任务时长不匹配时，长任务可能在执行期间失去锁。自动锁固定 30 秒并持续续期，手动锁需要自行设置足够的 `ttl`。
+- 锁 TTL 与任务时长不匹配时，长任务可能在执行期间失去锁。Redis 自动锁固定 30 秒并持续续期，手动锁需要自行设置足够的 `ttl`。

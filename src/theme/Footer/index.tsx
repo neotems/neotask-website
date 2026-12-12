@@ -15,7 +15,7 @@ const copy = {
         嵌入你的应用，不需要额外部署中间件。
       </>
     ),
-    status: 'v1.6.0 · 发布于 2026-12-08',
+    status: 'v1.7.1 · 发布于 2026-12-11',
     columns: [
       {
         title: '产品',
@@ -59,7 +59,7 @@ const copy = {
         <a href={BLOG} target="_blank" rel="noopener noreferrer">
           NeoPen 作者
         </a>{' '}
-        维护 · 基于 Apache-2.0 协议开源
+        维护 · 基于 Apache-2.0 许可证开源
       </>
     ),
   },
@@ -71,7 +71,7 @@ const copy = {
         Embed it in your app — no extra middleware to deploy.
       </>
     ),
-    status: 'v1.6.0 · released 2026-12-08',
+    status: 'v1.7.1 · released 2026-12-11',
     columns: [
       {
         title: 'Product',

@@ -1,6 +1,6 @@
 ---
 title: "快速开始"
-description: "安装 NeoTask 1.6.0，提交第一个任务，并选择同步、异步或上下文管理器用法。"
+description: "安装 NeoTask 1.7.1，提交第一个任务，并选择同步、异步或上下文管理器用法。"
 slug: /quickstart
 sidebar_label: "快速开始"
 sidebar_position: 1
@@ -12,7 +12,8 @@ NeoTask 1.x 提供两个入口：`TaskPool` 负责即时任务，`TaskScheduler`
 
 | 项目 | 要求 |
 | --- | --- |
-| Python | ≥ 3.10（3.8 / 3.9 已 EOL） |
+| Python | ≥ 3.10（已验证 3.10–3.13；3.8 / 3.9 已 EOL） |
+| 许可证 | Apache-2.0 |
 | 基础依赖 | `aiosqlite`、`croniter`、`colorama` |
 | Redis 后端 | `pip install "neotask[redis]"` |
 | 系统指标 | `pip install "neotask[monitor]"` |
@@ -26,15 +27,15 @@ pip install neotask
 
 ```bash
 python -c "import neotask; print(neotask.__version__)"
-# 1.6.0
+# 1.7.1
 
 neotask --version
-# neotask 1.6.0
+# neotask 1.7.1
 ```
 
 如果导入失败，先确认当前 Python 环境与安装位置一致。Redis 后端和系统指标是可选依赖，未安装时不影响内存模式运行。1.0.8 起安装包提供 `neotask` 命令行入口，支持版本查询与轻量基准；完整基准与 API 说明见 [性能基准](../reference/benchmarks.md)。
 
-1.3 起支持人工介入（等待与信号），1.4 提供 Web 操作台，1.5 增加分组限流与周期 slot 去重，1.6 引入可靠持久化事件。需要这些能力时，从 [可靠持久化事件](../reliability/event-store.md) 或 [监控与健康检查](../reliability/monitoring.md) 开始。
+1.3 起支持人工介入（等待与信号），1.4 提供 Web 操作台，1.5 增加分组限流与周期 slot 去重，1.6 引入可靠持久化事件，1.7 增加幂等提交、结构化任务字段与查询，1.7.1 加固分布式锁续期与 fencing。需要这些能力时，从 [可靠持久化事件](../reliability/event-store.md)、[API 参考](../reference/api-reference.md) 或 [监控与健康检查](../reliability/monitoring.md) 开始。
 
 ## 轻量性能自测
 
@@ -111,7 +112,8 @@ result = pool.wait_for_result(task_id, timeout=60)
 ```python
 task_ids = pool.submit_batch([{"value": i} for i in range(100)])
 results = pool.wait_all(task_ids, timeout=60)
-# {task_id: result}；失败任务的值形如 {"error": "..."}
+# 1.7 起返回与输入顺序一致的结果视图列表；
+# 失败任务也在列表中，不存在或未结束的位置为 None
 ```
 
 ## 可选：可靠持久化事件（1.6）
@@ -131,6 +133,31 @@ with TaskPool(executor=handle, config=config) as pool:
 ```
 
 事件与任务状态同事务写入，消费者按位点至少一次投递。完整配置、游标、死信与只读视图见 [可靠持久化事件](../reliability/event-store.md)。
+
+## 可选：幂等提交与结构化字段（1.7）
+
+同一业务请求可能被重复提交时，传入 `idempotency_key`；同键同参数只会创建一个任务，同键不同参数会抛出幂等冲突。`task_type`、`batch_id`、`tags` 与 `metadata` 用于后续检索。
+
+```python
+from neotask import TaskQuery
+
+task_id = pool.submit(
+    {"order_id": 42},
+    idempotency_key="order-42",
+    task_type="etl",
+    batch_id="batch-2026-12",
+    tags=["sync", "order"],
+    metadata={"region": "cn"},
+)
+
+same_id = pool.submit({"order_id": 42}, idempotency_key="order-42")
+assert same_id == task_id
+
+tasks = pool.query_tasks(TaskQuery(task_type="etl", tags=["sync"]))
+count = pool.count_tasks(TaskQuery(batch_id="batch-2026-12"))
+```
+
+`metadata` 只有登记在 `metadata_index_keys` 中的键才能用于查询，未登记会抛 `UnsupportedQueryError`。完整参数与返回语义见 [API 参考](../reference/api-reference.md)。
 
 ## 常见错误
 
