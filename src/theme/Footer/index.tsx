@@ -44,6 +44,7 @@ const copy = {
           {label: 'Issues', href: `${GITHUB}/issues`},
           {label: 'Discussions', href: `${GITHUB}/discussions`},
           {label: '示例代码', href: `${GITHUB}/tree/main/examples`},
+          {label: '联系邮箱', href: 'mailto:neopen.dev@gmail.com'},
         ],
       },
       {
@@ -100,6 +101,7 @@ const copy = {
           {label: 'Issues', href: `${GITHUB}/issues`},
           {label: 'Discussions', href: `${GITHUB}/discussions`},
           {label: 'Examples', href: `${GITHUB}/tree/main/examples`},
+          {label: 'Contact email', href: 'mailto:neopen.dev@gmail.com'},
         ],
       },
       {
