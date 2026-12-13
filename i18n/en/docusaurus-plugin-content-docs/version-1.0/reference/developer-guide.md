@@ -167,7 +167,7 @@ Passing format and lint is a merge prerequisite; type checking allows existing m
 
 Security updates cover the latest stable 1.x release only. Report vulnerabilities privately rather than opening a public issue:
 
-1. Use [GitHub Security Advisory](https://github.com/neopen/neotask/security/advisories/new) or email helpenx@gmail.com.
+1. Use [GitHub Security Advisory](https://github.com/neopen/neotask/security/advisories/new) or email neopen.dev@gmail.com.
 2. Include the affected version, reproduction steps, impact and a PoC if possible.
 3. Maintainers acknowledge within 48 hours and complete triage within 7 days; fixes ship in 7–30 days depending on severity.
 4. After a fix is released, the changelog is updated and reporters are credited with consent.

@@ -167,7 +167,7 @@ pre-commit run --all-files
 
 安全更新仅覆盖最新 1.x 稳定版本。发现漏洞时请不要公开提交 Issue，按以下方式私下披露：
 
-1. 通过 [GitHub Security Advisory](https://github.com/neopen/neotask/security/advisories/new) 提交，或发送邮件至 helpenx@gmail.com。
+1. 通过 [GitHub Security Advisory](https://github.com/neopen/neotask/security/advisories/new) 提交，或发送邮件至 neopen.dev@gmail.com。
 2. 提供受影响版本、复现步骤、影响范围与可能的 PoC。
 3. 维护者在 48 小时内确认，7 天内完成评估；修复时间按严重程度为 7–30 天。
 4. 修复发布后更新更新日志，并在获得同意后致谢报告者。

@@ -45,7 +45,7 @@ const placeholders = {
   EXAMPLES: 'https://github.com/neopen/neotask/tree/main/examples',
   PYPI: 'https://pypi.org/project/neotask/',
   BLOG: 'https://pengline.cn',
-  EMAIL: 'helpenx@gmail.com',
+  EMAIL: 'neopen.dev@gmail.com',
 };
 
 const entityMap = {amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' '};
