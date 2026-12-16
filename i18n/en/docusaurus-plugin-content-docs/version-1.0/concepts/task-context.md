@@ -83,6 +83,30 @@ A `metadata` key that has no registered index raises `UnsupportedQueryError` ins
 
 :::
 
+## `current_task` execution context (1.10)
+
+A handler can read a read-only snapshot of the current task without threading parameters through every call:
+
+```python
+from neotask import current_task
+
+async def handler(data):
+    task = current_task()
+    print(task.task_id, task.parent_task_id, task.task_type)
+    print(task.metadata, task.group, task.retry_count)
+    return {"ok": True}
+```
+
+| Field | Description |
+| --- | --- |
+| `task_id` / `parent_task_id` | Current and parent task IDs |
+| `task_type` / `group` | Business type and group |
+| `metadata` | Snapshot of submit-time metadata |
+| `retry_count` | Retry count before this execution |
+| `trace_id` / `span_id` | Execution trace identifiers |
+
+`WorkerPool` binds and resets the ContextVar around each handler: async sees it directly; thread copies it with `copy_context()`; the process executor does not cross processes and returns `None`, so pass context explicitly. The context is cleared when the task ends.
+
 ## Blackboard: in-process shared context
 
 The Blackboard is a key-value space that ships with every `TaskPool` instance, letting tasks in the same process read shared state such as feature flags, temporary credentials or batch metadata. It is available only with the memory storage backend.

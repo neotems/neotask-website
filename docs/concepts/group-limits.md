@@ -59,6 +59,17 @@ pool.submit_many([data1, data2], group="llm")
 | 未设置且 `strict_groups=False` | 按不限流执行，每个未知分组只告警一次 |
 | 未设置且 `strict_groups=True` | 提交时抛 `UnknownGroupError`（继承 `ValueError`），任务不会创建 |
 
+## `rate_limit_key` 别名（1.10）
+
+```python
+pool.submit(data, rate_limit_key="user:42")
+```
+
+- `rate_limit_key` 是 `group` 的 API 别名，内部仍落为 `group`；
+- 同时传不同 `group` 与 `rate_limit_key` 会抛 `InvalidTaskFieldError`；
+- 不新增任务字段，查询与持久化语义不变；
+- 仍是**进程内**限流，不是 Redis 全局配额。
+
 ## 周期任务 slot 去重
 
 周期任务每次计划执行对应一个 slot，由“周期任务 ID + 计划时刻”唯一确定。1.5 把 slot 编码进执行任务的 task_id：

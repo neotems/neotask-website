@@ -1,6 +1,6 @@
 ---
 title: "Web 操作台"
-description: "v1.4 内嵌单节点操作台：启动方式、页面能力、只读接口、写操作安全与事件视图。"
+description: "内嵌单节点操作台：启动方式、页面能力、只读接口、写操作安全、事件与死信视图。"
 slug: /web-console
 sidebar_label: "Web 操作台"
 sidebar_position: 5
@@ -47,10 +47,12 @@ pip install "neotask[ui]"
 | 任务详情 | 数据、结果、错误与失败原因、重试次数、优先级、分组、父子任务、checkpoint 预览、成本与时间戳 |
 | 操作 | 单任务 cancel / retry / signal；批量 cancel / retry；操作审计记录 |
 | 事件视图 | 启用持久化事件后展示事件列表、单任务事件与增量推送 |
+| 死信视图 | 事件死信筛选、批量重放与按消费者清理；任务死信只读（v1.10） |
 | 指标 | 可选 `/metrics`，供 Prometheus 抓取 |
 
 - 状态筛选与搜索都由服务端完成，分页参数有上限（`limit` 默认 50、最大 200），避免一次拉取全量任务。
 - 只读页面不会自动执行破坏性操作；所有写操作都有二次确认并记录审计结果。
+- v1.10 起任务列表与详情展示 `step/total_steps` 进度阶段；`/deadletters` 页面纳入同样的 token 与审计约束。
 
 ## 接口
 
@@ -66,6 +68,11 @@ pip install "neotask[ui]"
 | `/api/tasks/batch` | POST | 批量 cancel / retry，`task_ids` 上限 200 |
 | `/api/events` 等 | GET | 见 [可靠持久化事件](../reliability/event-store.md) |
 | `/api/events/stream` | GET | SSE 事件增量推送 |
+| `/deadletters` | GET | 死信页面；事件死信可重放/清理，任务死信只读 |
+| `/api/deadletters` | GET | 死信列表，支持 `kind`、`consumer`、`event_type`、`reason` 与分页 |
+| `/api/deadletters/stats` | GET | 死信总数与原因/事件类型分布 |
+| `/api/deadletters/replay` | POST | 批量重放事件死信；任务死信拒绝 |
+| `/api/deadletters/purge` | POST | 按消费者清理事件死信，必须 `confirm=true` |
 | `/metrics` | GET | 可选 Prometheus 指标 |
 
 ## 写操作安全
@@ -78,6 +85,10 @@ pip install "neotask[ui]"
 - 请求体上限 64 KiB。
 
 默认只监听 `127.0.0.1`。需要远程访问时，应置于带鉴权的反向代理之后，并同时启用 `token`；不要把操作台直接暴露到公网。
+
+## 死信视图（v1.10）
+
+死信的筛选、重放、清理与任务死信只读边界见[死信运维](./dead-letters.md)。本页只保留 `/deadletters` 入口与安全约束。
 
 ## 与事件视图的关系
 

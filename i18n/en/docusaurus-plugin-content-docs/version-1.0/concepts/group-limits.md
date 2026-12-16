@@ -59,6 +59,17 @@ pool.submit_many([data1, data2], group="llm")
 | Not set and `strict_groups=False` | Treated as unlimited; each unknown group logs a warning once |
 | Not set and `strict_groups=True` | Raises `UnknownGroupError` (a subclass of `ValueError`) at submit time and the task is not created |
 
+## `rate_limit_key` alias (1.10)
+
+```python
+pool.submit(data, rate_limit_key="user:42")
+```
+
+- `rate_limit_key` is an API alias for `group` and persists as `group`;
+- passing a different `group` and `rate_limit_key` raises `InvalidTaskFieldError`;
+- no new task field; query and persistence semantics are unchanged;
+- limiting remains **process-local**, not a global Redis quota.
+
 ## Periodic task slot deduplication
 
 Every scheduled execution of a periodic task corresponds to a slot, uniquely determined by "periodic task ID + scheduled time". 1.5 encodes the slot into the task_id of the executed task:

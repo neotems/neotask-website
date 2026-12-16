@@ -130,8 +130,15 @@ config = TaskPoolConfig(
 
 # trigger one cleanup manually; returns the number of deleted records
 pool.cleanup_terminal_tasks()
+
+# clean by time/status (1.10)
+from datetime import datetime, timezone
+pool.purge_completed(
+    before=datetime.now(timezone.utc),
+    statuses=("success",),
+)
 ```
 
-A task-level `ttl` is also what the reclaimer uses to detect a `running` timeout, so it affects both failure reclamation and the default terminal retention period. To keep audit records long term, disable automatic cleanup or set a larger `terminal_retention_seconds` and archive records yourself. Checkpoints of cleaned-up tasks are deleted as well; the dead letter queue still expires per `dead_letter_ttl` (7 days by default) and is unaffected by terminal cleanup.
+A task-level `ttl` is the **result retention period** (completion time + `ttl`), not an execution timeout; execution timeouts use `task_timeout`. To keep audit records long term, disable automatic cleanup or set a larger `terminal_retention_seconds` and archive records yourself. Checkpoints of cleaned-up tasks are deleted as well; the dead letter queue still expires per `dead_letter_ttl` (7 days by default) and is unaffected by terminal cleanup. See [storage maintenance](../reference/storage-maintenance.md) for SQLite compaction.
 
 Durable events have their own pruning loop: lifecycle events follow `terminal_retention_seconds` and progress events follow `progress_retention_seconds`, pruned in batches every `prune_interval`. **Deleting a task or cleaning up terminal records never deletes events**; events are retained under their own policy, and `purge_task_events(task_id)` removes them immediately when needed. The upper bounds are controlled by `max_total_events` and `max_events_per_task`; see [Reliable durable events](../reliability/event-store.md) for the behavior when they are exceeded.

@@ -130,8 +130,15 @@ config = TaskPoolConfig(
 
 # 手动触发一次清理，返回删除数量
 pool.cleanup_terminal_tasks()
+
+# 按时间/状态清理（1.10）
+from datetime import datetime, timezone
+pool.purge_completed(
+    before=datetime.now(timezone.utc),
+    statuses=("success",),
+)
 ```
 
-任务级 `ttl` 同时用于回收器判断 `running` 超时，因此它既影响故障回收，也影响默认的终态保留时长。需要长期保留审计记录时，应关闭自动清理或设置更大的 `terminal_retention_seconds`，并自行归档。被清理任务的 checkpoint 会一并删除；死信队列仍按 `dead_letter_ttl`（默认 7 天）过期，不受终态清理影响。
+任务级 `ttl` 是**结果保留期**（完成时间 + `ttl`），不是执行超时；执行超时由 `task_timeout` 控制。需要长期保留审计记录时，应关闭自动清理或设置更大的 `terminal_retention_seconds`，并自行归档。被清理任务的 checkpoint 会一并删除；死信队列仍按 `dead_letter_ttl`（默认 7 天）过期，不受终态清理影响。SQLite 空间整理见[存储维护](../reference/storage-maintenance.md)。
 
 持久化事件有独立的清理循环：生命周期事件按 `terminal_retention_seconds`、进度事件按 `progress_retention_seconds`，每 `prune_interval` 清理一批。**删除任务或终态清理不会删除事件**，事件按自身策略保留；需要立即移除时调用 `purge_task_events(task_id)`。上限由 `max_total_events` 与 `max_events_per_task` 控制，超限行为见 [可靠持久化事件](../reliability/event-store.md)。

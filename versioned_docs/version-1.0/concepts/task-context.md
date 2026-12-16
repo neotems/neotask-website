@@ -83,6 +83,30 @@ tasks = pool.query_tasks(TaskQuery(task_type="settlement", tags=["finance"]))
 
 :::
 
+## current_task 执行上下文（1.10）
+
+handler 内可读取当前任务的只读快照，不需要把参数逐层传递：
+
+```python
+from neotask import current_task
+
+async def handler(data):
+    task = current_task()
+    print(task.task_id, task.parent_task_id, task.task_type)
+    print(task.metadata, task.group, task.retry_count)
+    return {"ok": True}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `task_id` / `parent_task_id` | 当前任务与父任务 ID |
+| `task_type` / `group` | 业务类型与分组 |
+| `metadata` | 提交时传入的元数据快照 |
+| `retry_count` | 本次执行前的重试次数 |
+| `trace_id` / `span_id` | 执行链路标识 |
+
+`WorkerPool` 在 handler 前后绑定/重置 ContextVar：async 直接可见；thread 使用 `copy_context()` 传递；process 执行器不跨进程，返回 `None`，需要显式传参。任务结束后上下文自动清理。
+
 ## Blackboard：进程内共享上下文
 
 Blackboard 是每个 `TaskPool` 实例自带的键值空间，供同一进程内的任务读取共享状态，例如功能开关、临时凭证或批次元数据。仅 memory 存储后端提供。

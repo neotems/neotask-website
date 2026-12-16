@@ -51,6 +51,18 @@ flowchart LR
 | `EventBus` | Asynchronous event queue; optional bounded dropping and slow-callback warnings, and dispatch never blocks the main task path |
 | `TaskReclaimer` | Redis mode only: reclaims timed-out tasks, orphan tasks and zombie locks |
 
+## v1.10 embedding and operations view
+
+On top of the execution pipeline, 1.10 adds agent-facing read-only views and execution context:
+
+| Capability | Description |
+| --- | --- |
+| `TaskContext` / `current_task()` | `WorkerPool` binds the ContextVar around each handler; visible in async/thread executors, not across processes |
+| Progress substeps | `report_progress(..., step, total_steps)` persists stages and publishes them in `task.progress` |
+| `snapshot()` | Read-only aggregate counters for agents/UI; never loads task entities |
+| `rate_limit_key` | API alias for `group`; still uses the process-local `GroupLimit` |
+| `cluster status` / `/deadletters` | Read-only node summaries and event dead-letter views; no cross-node control plane |
+
 ## Task execution path
 
 1. Call `submit()` or `submit_async()`; `TaskDispatcher` creates a `PENDING` task and writes it to storage.

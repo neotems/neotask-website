@@ -47,10 +47,12 @@ pip install "neotask[ui]"
 | Task detail | Data, result, error and failure reason, retry count, priority, group, parent / child tasks, checkpoint preview, cost and timestamps |
 | Actions | cancel / retry / signal a single task; batch cancel / retry; action audit records |
 | Event view | Event list, single-task events and incremental push once persistent events are enabled |
+| Dead letters | Event dead-letter filtering, batch replay and per-consumer purge; task dead letters are read-only (v1.10) |
 | Metrics | Optional `/metrics` for Prometheus scraping |
 
 - Status filtering and search run server-side, and pagination parameters are capped (`limit` defaults to 50 with a maximum of 200) so the console never pulls all tasks at once.
 - Read-only pages never trigger destructive actions; every write operation requires a second confirmation and records an audit result.
+- Since v1.10 the task list/detail shows `step/total_steps` progress stages; `/deadletters` follows the same token and audit constraints.
 
 ## Interfaces
 
@@ -66,6 +68,11 @@ pip install "neotask[ui]"
 | `/api/tasks/batch` | POST | Batch cancel / retry; at most 200 `task_ids` |
 | `/api/events` and related | GET | See [reliable persistent events](../reliability/event-store.md) |
 | `/api/events/stream` | GET | SSE incremental event push |
+| `/deadletters` | GET | Dead-letter page; event letters can be replayed/purged, task letters are read-only |
+| `/api/deadletters` | GET | Dead-letter list with `kind`, `consumer`, `event_type`, `reason` and pagination |
+| `/api/deadletters/stats` | GET | Total counts and reason/event-type distributions |
+| `/api/deadletters/replay` | POST | Batch replay event dead letters; task letters are rejected |
+| `/api/deadletters/purge` | POST | Purge event dead letters by consumer; requires `confirm=true` |
 | `/metrics` | GET | Optional Prometheus metrics |
 
 ## Write-operation safety
@@ -78,6 +85,10 @@ Write endpoints require:
 - a request body limit of 64 KiB.
 
 The console listens on `127.0.0.1` only by default. For remote access, place it behind an authenticating reverse proxy and enable `token` at the same time; never expose the console directly to the public internet.
+
+## Dead-letter view (v1.10)
+
+See [dead-letter operations](./dead-letters.md) for filtering, replay, purge and the read-only task boundary. This page keeps only the `/deadletters` entry and its safety constraints.
 
 ## Relationship with the event view
 

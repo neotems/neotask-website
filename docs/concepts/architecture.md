@@ -51,6 +51,18 @@ flowchart LR
 | `EventBus` | 异步事件队列；可选有界丢弃、慢回调告警，派发不阻塞任务主链路 |
 | `TaskReclaimer` | 仅 Redis 模式：回收超时、孤儿任务与僵尸锁 |
 
+## v1.10 嵌入与运维视角
+
+在原有执行链路上，1.10 增加了面向智能体宿主的只读视图与上下文：
+
+| 能力 | 说明 |
+| --- | --- |
+| `TaskContext` / `current_task()` | `WorkerPool` 在 handler 前后绑定 ContextVar；async/thread 可见，process 不跨进程 |
+| 进度子步骤 | `report_progress(..., step, total_steps)` 写入任务记录并随 `task.progress` 发布 |
+| `snapshot()` | 只读聚合计数，供智能体/UI 展示；不加载任务实体 |
+| `rate_limit_key` | `group` 的 API 别名，仍使用进程内 `GroupLimit` |
+| `cluster status` / `/deadletters` | 只读节点摘要与事件死信视图；不做跨节点控制面 |
+
 ## 任务执行路径
 
 1. 调用 `submit()` 或 `submit_async()`，`TaskDispatcher` 创建 `PENDING` 任务并写入存储。

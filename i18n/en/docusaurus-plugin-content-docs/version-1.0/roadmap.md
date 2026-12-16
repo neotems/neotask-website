@@ -25,7 +25,7 @@ Every version and capability on this site is labeled with one of the four states
 | Planned | Scope is defined but implementation has not started | Use it to evaluate direction only; it is not a release commitment |
 | Deferred or out of scope | Postponed, or explicitly owned by the upper service | Do not expect these capabilities on 1.x today |
 
-**Current status:** the latest stable release is **1.7.1** (2026-12-11), the license is **Apache-2.0**, and the minimum Python version is **3.10** (validated on 3.10–3.13). As of this page update, **no version is in development**; 1.7.x is in maintenance mode, 1.8 / 1.9 and the optional sandbox component are planned, and 2.0 is deferred.
+**Current status:** the latest stable release is **1.9.0** (2026-12-14), the license is **Apache-2.0**, and the minimum Python version is **3.10** (validated on 3.10–3.13). **1.10.0 is implemented and has passed the full test suite, pending release**; 1.11.0 is planned; the optional sandbox component and 2.0 are deferred.
 
 ## Version overview
 
@@ -40,8 +40,10 @@ Every version and capability on this site is labeled with one of the four states
 | 1.6.0 | Reliable single-node events, durable Outbox and terminal replay | Released (2026-12-08) |
 | 1.7.0 | Idempotent submission, structured task fields and queries, execution policy | Released (2026-12-09) |
 | 1.7.1 | Distributed lock reliability hardening (renewal / loss / fencing) | Released (2026-12-11) |
-| 1.8.0 | Execution extension points and throughput governance | Planned |
-| 1.9.0 | Production operations, scheduling enhancements and multi-process deployment | Planned |
+| 1.8.0 | Execution extension points and throughput governance | Released (2026-12-13) |
+| 1.9.0 | Production operations, scheduling enhancements and multi-process deployment | Released (2026-12-14) |
+| 1.10.0 | Agent embedding, local operations and validation | In development (pending release) |
+| 1.11.0 | Single-parent task dependency and execution policy | Planned |
 | neotask-sandbox 1.0 / 1.1 | Sandbox resource core and pooled reuse as an optional companion component | Planned (started on demand) |
 | 2.0.0 | NeoFlow execution-plane integration (DAG contract consumption) | Deferred |
 
@@ -51,7 +53,7 @@ Every version and capability on this site is labeled with one of the four states
 - When a new minor (such as 1.8.0) ships, the maintenance line moves to it and the previous minor (such as 1.7.x) stops receiving patches.
 - Hotfixes released from the maintenance line must be merged back into `main` / `dev`. 1.8 and 1.9 are both 1.x releases and do not get separate maintenance branches.
 
-## 1.x capability boundaries (current baseline 1.7.1)
+## 1.x capability boundaries (current baseline 1.10)
 
 | Capability | Status | Notes |
 | --- | --- | --- |
