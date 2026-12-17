@@ -102,7 +102,7 @@ Test directories:
 | `tests/chaos` | Fault injection and recovery |
 | `tests/benchmark` | Performance regressions and benchmark scripts |
 
-The repository currently has 1500+ unit and integration tests; the full 1.7.1 regression is 1552 passed / 21 skipped. See [Benchmarks](./benchmarks.md) for how performance is measured. New behavior needs unit tests plus at least one integration case.
+The repository currently has 1600+ unit and integration tests; acceptance numbers for each release are in its release notes. See [Benchmarks](./benchmarks.md) for how performance is measured. New behavior needs unit tests plus at least one integration case.
 
 ## Build {#build}
 

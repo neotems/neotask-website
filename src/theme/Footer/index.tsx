@@ -17,7 +17,7 @@ const copy = {
         嵌入你的应用，不需要额外部署中间件。
       </>
     ),
-    status: 'v1.7.1 · 发布于 2026-12-11',
+    status: 'v1.11.0 · 发布于 2026-12-17',
     columns: [
       {
         title: '产品',
@@ -74,7 +74,7 @@ const copy = {
         Embed it in your app — no extra middleware to deploy.
       </>
     ),
-    status: 'v1.7.1 · released 2026-12-11',
+    status: 'v1.11.0 · released 2026-12-17',
     columns: [
       {
         title: 'Product',

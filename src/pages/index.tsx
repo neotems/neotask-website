@@ -94,16 +94,16 @@ pool.shutdown()`,
 
 scheduler = TaskScheduler(executor=handle)
 
-scheduler.schedule_cron(
-    task_id="report",
+scheduler.submit_cron(
     data={"scope": "daily"},
-    cron="0 9 * * *",
+    cron_expr="0 9 * * *",
+    task_id="report",
 )
 
-scheduler.schedule_delay(
-    task_id="retry-once",
+scheduler.submit_delayed(
     data={"scope": "retry"},
-    delay=30,
+    delay_seconds=30,
+    task_id="retry-once",
 )
 
 scheduler.start()`,
@@ -161,16 +161,16 @@ pool.shutdown()`,
 
 scheduler = TaskScheduler(executor=handle)
 
-scheduler.schedule_cron(
-    task_id="report",
+scheduler.submit_cron(
     data={"scope": "daily"},
-    cron="0 9 * * *",
+    cron_expr="0 9 * * *",
+    task_id="report",
 )
 
-scheduler.schedule_delay(
-    task_id="retry-once",
+scheduler.submit_delayed(
     data={"scope": "retry"},
-    delay=30,
+    delay_seconds=30,
+    task_id="retry-once",
 )
 
 scheduler.start()`,
@@ -199,7 +199,7 @@ pool.start()`,
 
 const COPY = {
   'zh-Hans': {
-    announce: 'NeoTask v1.7.1 已发布',
+    announce: 'NeoTask v1.11.0 已发布',
     announceLink: '查看更新',
     eyebrow: '轻量级 Python 异步任务队列',
     heroA: '把异步任务从',
@@ -247,14 +247,14 @@ const COPY = {
         icon: 'nodes' as IconName,
         title: '优先级队列',
         kicker: 'priority queue',
-        desc: 'HIGH / NORMAL / LOW 三级队列按权重出队，重要任务不会排在海量批处理后面。',
+        desc: 'CRITICAL / HIGH / NORMAL / LOW 四级队列按权重出队，支持 PENDING 阶段动态调整优先级。',
         visual: 'priority',
       },
       {
         icon: 'refresh' as IconName,
         title: '重试与退避',
         kicker: 'retry & backoff',
-        desc: '失败任务按策略自动重试，支持固定、线性与指数退避，并记录每次尝试的错误原因。',
+        desc: 'RetryPolicy 支持固定、线性与指数退避和延迟上限，记录每次尝试的错误原因。',
         visual: 'retry',
       },
       {
@@ -285,11 +285,61 @@ const COPY = {
         desc: '长任务定期保存进度，故障后可续跑；token、API 调用与耗时按任务维度汇总。',
         visual: 'event',
       },
+      {
+        icon: 'nodes' as IconName,
+        title: '任务依赖与链式提交',
+        kicker: 'dependency & chain',
+        desc: '父任务成功后再执行子任务；submit_chain 一次提交线性依赖链，可选注入父结果。',
+        visual: 'deps',
+      },
+      {
+        icon: 'activity' as IconName,
+        title: '智能体嵌入',
+        kicker: 'agent embedding',
+        desc: 'handler 内读取 current_task()，上报阶段进度，并用 snapshot() 向宿主展示运行态。',
+        visual: 'agent',
+      },
+      {
+        icon: 'box' as IconName,
+        title: '自定义执行器',
+        kicker: 'custom executor',
+        desc: '1.8 执行器协议与 entry-point 注册，不修改核心包即可接入宿主或沙箱执行环境。',
+        visual: 'executor',
+      },
+      {
+        icon: 'terminal' as IconName,
+        title: '运维与单机多进程',
+        kicker: 'operations & multiprocess',
+        desc: 'neotask worker 受管启动 control + N worker，配合 diagnose、cluster status 与存储维护。',
+        visual: 'ops',
+      },
+      {
+        icon: 'check' as IconName,
+        title: '幂等与结构化查询',
+        kicker: 'idempotency & query',
+        desc: 'idempotency_key 防止重复提交，task_type / batch_id / tags / metadata 支持精确检索与批量清理。',
+        visual: 'idempotency',
+      },
+      {
+        icon: 'clock' as IconName,
+        title: '持久化事件与人工介入',
+        kicker: 'durable events & signals',
+        desc: '事件与状态同事务落库、可按位点重放；任务可等待 signal() 唤醒，释放并发槽位。',
+        visual: 'events',
+      },
     ],
-    bentoPriority: ['HIGH', 'NORMAL', 'LOW'],
+    bentoPriority: ['CRITICAL', 'HIGH', 'NORMAL', 'LOW'],
     retrySteps: ['执行失败', '记录错误', '指数退避', '重新入队', '成功'],
     storageModes: ['memory', 'sqlite', 'redis'],
-    eventChips: ['task.submitted', 'task.started', 'task.succeeded', 'task.failed', 'task.retried'],
+    eventChips: ['task.created', 'task.started', 'task.completed', 'task.failed', 'task.retry'],
+    visualChips: {
+      deps: ['depends_on', 'submit_chain', 'parent_trigger'],
+      agent: ['current_task()', 'report_progress()', 'snapshot()'],
+      executor: ['TaskExecutor', 'executor_options', 'entry-point'],
+      ops: ['neotask worker', 'cluster status', 'diagnose'],
+      idempotency: ['idempotency_key', 'TaskQuery', 'purge_completed()'],
+      events: ['EventStoreConfig', 'wait_for_signal()', 'deadletters'],
+    },
     compareEyebrow: '选型对比',
     compareTitle: '什么时候该用 NeoTask',
     compareLede: '如果你的任务不超过 10 万/天、团队只有几个人、又不想维护一堆中间件，它比重型方案更合适。',
@@ -344,7 +394,7 @@ const COPY = {
     benchLink: '查看完整基准与方法',
     docsEyebrow: '文档',
     docsTitle: '从安装到多节点，一条路径走完',
-    docsLede: '文档同时提供版本路径与 latest 别名：/docs/latest/ 始终指向最新版本（当前 1.7.1），/docs/v1.0/ 保留该版本快照，升级无需更换收藏或外部链接。',
+    docsLede: '文档同时提供版本路径与 latest 别名：/docs/latest/ 始终指向最新版本（当前 1.11.0），/docs/v1.0/ 保留该版本快照，升级无需更换收藏或外部链接。',
     docsLinks: [
       {cat: '开始', title: '快速开始', desc: '安装、校验与第一个任务', slug: 'quickstart'},
       {cat: '开始', title: '配置参考', desc: '并发、超时、存储与重试参数', slug: 'configuration'},
@@ -358,6 +408,10 @@ const COPY = {
       {cat: '参考', title: 'API 参考', desc: '公开接口与参数', slug: 'api-reference'},
       {cat: '参考', title: 'Web 操作台', desc: '浏览器查看与操作任务', slug: 'web-console'},
       {cat: '参考', title: '性能基准', desc: '吞吐、延迟与方法', slug: 'benchmarks'},
+      {cat: '核心', title: '任务依赖与链式提交', desc: '单父依赖、失败传播与 submit_chain', slug: 'task-dependencies'},
+      {cat: '核心', title: '重试策略', desc: 'fixed / linear / exponential 与上限', slug: 'retry-policy'},
+      {cat: '核心', title: '自定义执行器', desc: '执行器协议、注册与选项透传', slug: 'custom-executor'},
+      {cat: '参考', title: '任务解释', desc: '队列、依赖阻塞与重试诊断', slug: 'task-explanation'},
     ],
     docsAll: '浏览全部文档',
     faqEyebrow: '常见问题',
@@ -370,6 +424,8 @@ const COPY = {
       ['重复提交会创建两个任务吗？', '默认会，每个提交都是一个独立任务。1.7 起可传 idempotency_key：同键同参数只创建一个任务并返回原 task_id，同键不同参数抛幂等冲突。'],
       ['任务失败了会怎样？', '按配置的重试策略自动重试，每次尝试的错误都会写入任务记录；超过重试上限后进入 failed 状态并可查询原因。'],
       ['能跑阻塞函数吗？', '可以。传入普通同步函数会被包装为异步执行器；CPU 密集型或阻塞 IO 建议显式使用 ThreadExecutor 或 ProcessExecutor。'],
+      ['父任务成功后如何继续下一步？', '用 depends_on=parent_id 提交子任务，或 submit_chain() 一次提交线性链；子任务在父成功前保持 pending 且不占队列。仅支持单父、线性、同存储，不是 DAG。'],
+      ['支持自定义执行器或沙箱吗？', '1.8 提供 TaskExecutor.execute_with_progress() 协议、entry-point 注册与 executor_options 透传；沙箱资源能力由独立伴随组件承载，不在核心包内。'],
     ],
     ctaTitle: '把下一个后台任务交给 NeoTask',
     ctaLede: '安装只需要一条命令，五分钟内你能看到第一个任务的结果。',
@@ -380,7 +436,7 @@ const COPY = {
     codeLink: '查看快速开始',
   },
   en: {
-    announce: 'NeoTask v1.7.1 is out',
+    announce: 'NeoTask v1.11.0 is out',
     announceLink: 'See what changed',
     eyebrow: 'Lightweight async task queue for Python',
     heroA: 'Turn async work from ',
@@ -428,14 +484,14 @@ const COPY = {
         icon: 'nodes' as IconName,
         title: 'Priority queue',
         kicker: 'priority queue',
-        desc: 'HIGH, NORMAL, and LOW queues dequeue by weight so critical work never waits behind a batch backlog.',
+        desc: 'CRITICAL, HIGH, NORMAL, and LOW dequeue by priority, with live priority updates while pending.',
         visual: 'priority',
       },
       {
         icon: 'refresh' as IconName,
         title: 'Retries and backoff',
         kicker: 'retry & backoff',
-        desc: 'Failed tasks retry on fixed, linear, or exponential backoff, with every attempt and error recorded.',
+        desc: 'RetryPolicy supports fixed, linear, and exponential backoff with a delay cap, recording every error.',
         visual: 'retry',
       },
       {
@@ -466,11 +522,61 @@ const COPY = {
         desc: 'Long tasks save progress and resume after failure. Tokens, API calls, and duration are aggregated per task.',
         visual: 'event',
       },
+      {
+        icon: 'nodes' as IconName,
+        title: 'Dependencies and chains',
+        kicker: 'dependency & chain',
+        desc: 'Run a child only after its parent succeeds; submit_chain submits a linear chain with optional result injection.',
+        visual: 'deps',
+      },
+      {
+        icon: 'activity' as IconName,
+        title: 'Agent embedding',
+        kicker: 'agent embedding',
+        desc: 'Read current_task() in handlers, report stage progress, and expose runtime state to hosts with snapshot().',
+        visual: 'agent',
+      },
+      {
+        icon: 'box' as IconName,
+        title: 'Custom executors',
+        kicker: 'custom executor',
+        desc: '1.8 executor protocol and entry-point registration bring host or sandbox runtimes in without touching the core.',
+        visual: 'executor',
+      },
+      {
+        icon: 'terminal' as IconName,
+        title: 'Operations and multiprocessing',
+        kicker: 'operations & multiprocess',
+        desc: 'neotask worker launches a control plus N workers, with diagnose, cluster status, and storage maintenance.',
+        visual: 'ops',
+      },
+      {
+        icon: 'check' as IconName,
+        title: 'Idempotency and structured queries',
+        kicker: 'idempotency & query',
+        desc: 'idempotency_key prevents duplicate submission; task_type / batch_id / tags / metadata power precise queries and purges.',
+        visual: 'idempotency',
+      },
+      {
+        icon: 'clock' as IconName,
+        title: 'Durable events and signals',
+        kicker: 'durable events & signals',
+        desc: 'Events commit atomically with state and replay by offset; tasks can wait for signal() while freeing their worker slot.',
+        visual: 'events',
+      },
     ],
-    bentoPriority: ['HIGH', 'NORMAL', 'LOW'],
+    bentoPriority: ['CRITICAL', 'HIGH', 'NORMAL', 'LOW'],
     retrySteps: ['fail', 'record', 'backoff', 'requeue', 'succeed'],
     storageModes: ['memory', 'sqlite', 'redis'],
-    eventChips: ['task.submitted', 'task.started', 'task.succeeded', 'task.failed', 'task.retried'],
+    eventChips: ['task.created', 'task.started', 'task.completed', 'task.failed', 'task.retry'],
+    visualChips: {
+      deps: ['depends_on', 'submit_chain', 'parent_trigger'],
+      agent: ['current_task()', 'report_progress()', 'snapshot()'],
+      executor: ['TaskExecutor', 'executor_options', 'entry-point'],
+      ops: ['neotask worker', 'cluster status', 'diagnose'],
+      idempotency: ['idempotency_key', 'TaskQuery', 'purge_completed()'],
+      events: ['EventStoreConfig', 'wait_for_signal()', 'deadletters'],
+    },
     compareEyebrow: 'Comparison',
     compareTitle: 'When NeoTask fits',
     compareLede: 'If you run under ~100k tasks/day with a small team and no appetite for middleware, it is a better fit than heavy stacks.',
@@ -525,7 +631,7 @@ const COPY = {
     benchLink: 'Read the full benchmark',
     docsEyebrow: 'Documentation',
     docsTitle: 'From install to multi-node, one path',
-    docsLede: 'Docs offer both version paths and a latest alias: /docs/latest/ always points to the newest version (currently 1.7.1), while /docs/v1.0/ keeps that version snapshot, so bookmarks and external links survive upgrades.',
+    docsLede: 'Docs offer both version paths and a latest alias: /docs/latest/ always points to the newest version (currently 1.11.0), while /docs/v1.0/ keeps that version snapshot, so bookmarks and external links survive upgrades.',
     docsLinks: [
       {cat: 'Start', title: 'Quickstart', desc: 'Install, verify, first task', slug: 'quickstart'},
       {cat: 'Start', title: 'Configuration', desc: 'Concurrency, timeouts, storage, retries', slug: 'configuration'},
@@ -539,6 +645,10 @@ const COPY = {
       {cat: 'Reference', title: 'API reference', desc: 'Public interfaces and parameters', slug: 'api-reference'},
       {cat: 'Reference', title: 'Web console', desc: 'Inspect and drive tasks in a browser', slug: 'web-console'},
       {cat: 'Reference', title: 'Benchmarks', desc: 'Throughput, latency, method', slug: 'benchmarks'},
+      {cat: 'Core', title: 'Dependencies & chains', desc: 'Single parent, failure propagation, submit_chain', slug: 'task-dependencies'},
+      {cat: 'Core', title: 'RetryPolicy', desc: 'Fixed / linear / exponential and delay caps', slug: 'retry-policy'},
+      {cat: 'Core', title: 'Custom executors', desc: 'Executor protocol, registry and option pass-through', slug: 'custom-executor'},
+      {cat: 'Reference', title: 'Task explanation', desc: 'Queue, dependency blocking and retry diagnosis', slug: 'task-explanation'},
     ],
     docsAll: 'Browse all docs',
     faqEyebrow: 'FAQ',
@@ -551,6 +661,8 @@ const COPY = {
       ['Can a duplicate submit create two tasks?', 'Yes by default: every submit creates a separate task. Since 1.7 you can pass idempotency_key; the same key and parameters return the original task_id, while different parameters raise an idempotency conflict.'],
       ['What happens when a task fails?', 'It retries per the configured policy. Each attempt and error is recorded; after the retry limit the task enters failed with a queryable reason.'],
       ['Can I run blocking functions?', 'Yes. Plain sync callables are wrapped automatically. For CPU-bound or blocking IO, use ThreadExecutor or ProcessExecutor explicitly.'],
+      ['How do I run a step after its parent succeeds?', 'Submit the child with depends_on=parent_id, or use submit_chain() for a linear chain; the child stays pending without a queue slot until the parent succeeds. Single parent, linear, same store — not a DAG.'],
+      ['Can I plug in a custom executor or sandbox?', '1.8 provides the TaskExecutor.execute_with_progress() protocol, entry-point registration and executor_options pass-through; sandbox resources belong to an optional companion component, not the core package.'],
     ],
     ctaTitle: 'Hand your next background job to NeoTask',
     ctaLede: 'One command to install. Five minutes to your first result.',
@@ -662,7 +774,7 @@ function FeatureVisual({kind, t}: {kind: string; t: (typeof COPY)['zh-Hans']}): 
         {t.bentoPriority.map((label, i) => (
           <div className={styles.prioRow} key={label}>
             <span>{label}</span>
-            <i style={{width: `${[92, 62, 34][i]}%`}} />
+            <i style={{width: `${[96, 78, 56, 32][i]}%`}} />
           </div>
         ))}
       </div>
@@ -704,6 +816,17 @@ function FeatureVisual({kind, t}: {kind: string; t: (typeof COPY)['zh-Hans']}): 
             <code>{name}</code>
             <span className={state === 'held' ? styles.lockHeld : styles.lockWait}>{state}</span>
           </div>
+        ))}
+      </div>
+    );
+  }
+  const chipMap: Record<string, string[]> = t.visualChips;
+  const chips = chipMap[kind];
+  if (chips) {
+    return (
+      <div className={styles.eventChips}>
+        {chips.map((chip) => (
+          <code key={chip}>{chip}</code>
         ))}
       </div>
     );
@@ -822,7 +945,7 @@ export default function Home(): JSX.Element {
             <div className={styles.bento}>
               {t.features.map((feature, i) => (
                 <article
-                  className={clsx(styles.bentoCard, (i === 0 || i === 3) && styles.bentoWide)}
+                  className={clsx(styles.bentoCard, i % 3 === 0 && styles.bentoWide)}
                   key={feature.title}>
                   <div className={styles.bentoHead}>
                     <span className={styles.bentoIcon}>
