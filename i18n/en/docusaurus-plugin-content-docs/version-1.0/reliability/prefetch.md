@@ -8,6 +8,12 @@ sidebar_position: 6
 
 The prefetcher moves tasks from the shared queue to each worker's local queue in batches, reducing dequeue requests to Redis or the storage layer. It is on by default. Refill is driven by consumption progress on the local queue and woken by enqueue events when idle; since 1.2.1 an empty queue no longer adds exponential backoff, so sparse tasks are not slowed to hundreds of milliseconds by prefetching.
 
+## Use cases
+
+- High-throughput workloads: move tasks from the shared queue into worker-local queues in batches to reduce dequeue requests to Redis or storage.
+- Tasks with long execution or IO waits, where cutting dequeue round trips improves throughput.
+- Order-sensitive workloads where you lower cross-priority impact by shrinking `prefetch_size` or disabling prefetch.
+
 ## Configuration
 
 ```python
@@ -86,3 +92,11 @@ The `prefetcher` field is returned only when prefetching is enabled. Prefetcher 
 - With `enable_prefetch=False`, workers dequeue directly from the shared queue.
 - On graceful shutdown the prefetcher first waits for the local queue to be consumed; after the timeout it returns the remaining tasks to the shared queue so they do not become orphans.
 - A forced termination loses tasks that were dequeued into the local queue but not yet run; only the reclaimer's `ttl` fallback can recover them.
+
+## Notes and best practices
+
+- Prefetch dequeues in batches, so strict cross-priority order holds only per batch; set `enable_prefetch=False`, or use `worker_concurrency=1` with `prefetch_size=1` for order-sensitive workloads.
+- Enabling prefetch raises throughput but increases per-task latency; for very short latency-sensitive tasks disable prefetch or shrink the batch, and A/B test with the same parameters.
+- All other parameters are derived from `prefetch_size` and cannot be set separately on `TaskPoolConfig`; the local queue capacity is `prefetch_size × 5`.
+- On graceful shutdown the prefetcher waits for the local queue to be consumed and returns remaining tasks to the shared queue after the timeout; forced termination loses dequeued-but-unrun tasks, recoverable only by the reclaimer's `ttl` fallback.
+- `get_stats()` returns the `prefetcher` field only when prefetching is enabled, and those statistics exclude actual worker execution time.

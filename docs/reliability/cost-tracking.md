@@ -8,6 +8,13 @@ sidebar_position: 4
 
 1.1 起，任务记录会保存执行耗时与业务成本。耗时由 NeoTask 自动计算；成本需要执行器主动上报 token、API 调用次数与预估费用。NeoTask 只做累加与查询，不负责定价、计费或对账。
 
+## 使用场景
+
+- LLM 或外部 API 任务：在执行器内用 `report_cost()` 累加 token、API 调用次数与预估费用。
+- 按任务或父子批次聚合消耗：用 `get_cost_summary(task_ids)` 在存储层直接完成聚合，无需逐个读入任务记录。
+- 排查排队与执行耗时：读取任务记录中的 `queue_wait_ms` 与 `duration_ms`。
+- 订阅 `task.cost_reported` 事件，把用量推送到监控或计费系统。
+
 ## 自动耗时字段
 
 | 字段 | 计算方式 | 何时写入 |
@@ -97,3 +104,12 @@ pool.event_bus.subscribe("task.cost_reported", on_cost)
 **相关页面：**[API 参考](../reference/api-reference.md) · [任务关联与共享上下文](../concepts/task-context.md) · [监控与健康检查](./monitoring.md) · [任务生命周期](../concepts/task-lifecycle.md)
 
 :::
+
+## 注意事项与建议
+
+- 费用完全由调用方提供，NeoTask 不解析模型价格也不校验金额单位；`estimated_cost` 为浮点数，不适用于财务结算。
+- 耗时字段在任务重试时重新计时、旧值被覆盖；成本则保留历次消耗并累加，任务最终失败也不影响已记录的数据。
+- 进程执行器拿不到上报上下文，需在父进程调用 `pool.report_cost(task_id, ...)`；执行器内上报返回 `bool`，不在任务上下文中返回 `False`。
+- 币种以首次上报为准，同一任务内出现不同币种时标记为 `MIXED`，避免把不同币种金额静默相加。
+- `task.cost_reported` 的负载是本次上报的明细而非累计值，且可能因有界队列丢弃而缺失；成本汇总以 `get_cost_summary()` 的存储结果为准。
+- 终态清理删除任务时会一并删除成本明细，需要长期成本报表时应定期聚合后外部归档。

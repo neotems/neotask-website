@@ -8,6 +8,12 @@ sidebar_position: 3
 
 The guidance below comes from the actual behavioral constraints of the 1.x series, not from a generic best-practice checklist. Each item maps to a concrete limitation.
 
+## Use cases
+
+- Moving from a development setup to production for the first time and needing a constrained starting configuration.
+- Reviewing executor idempotency, concurrency and timeouts, retries, storage selection and observability before launch.
+- Troubleshooting duplicate execution, timeout reclamation or lost tasks after a restart by checking the matching constraint one by one.
+
 ## Production configuration template
 
 This is a starting point for a multi-node Redis deployment, not a universal answer for every scenario. Each instance must use a unique `node_id`. The `TaskPoolConfig.redis()` factory sets `lock_type` to `redis` automatically; this example constructs the config directly, so it must be set explicitly.
@@ -122,3 +128,12 @@ Long-running tasks also need a larger task-level `ttl`, otherwise the reclaimer 
 Use this table to confirm each item before go-live. For parameter meanings and defaults see [Configuration reference](./configuration.md); for failure handling procedures see [Failure recovery](../reliability/failure-recovery.md).
 
 :::
+
+## Notes and best practices
+
+- The production template is only a starting point for multi-node Redis: every instance must use a unique `node_id`, and a directly constructed config must set `lock_type="redis"` explicitly.
+- Besides `task_timeout`, raise the task-level `ttl` for long tasks, otherwise the reclaimer treats them as overrunning at the default 3600 seconds.
+- Tasks may run again due to retries, timeout reclamation or node crashes, so business logic must be idempotent; finalize deterministic outcomes such as validation failures with `report_failure()` instead of relying on retries.
+- Automatic retry delay is linear (`retry_delay × n`) rather than exponential; since 1.11 `RetryPolicy` supports fixed / exponential backoff and a delay cap.
+- Use `get_metrics()` / `on_metrics()` for high-frequency monitoring and `get_health_status()` (cached for 5 seconds) for probes; do not put `get_stats()` on a high-frequency polling or probe path.
+- Shut down with `shutdown(graceful=True, timeout=...)`; periodic tasks survive restarts only on SQLite / Redis with `enable_persistence=True`.

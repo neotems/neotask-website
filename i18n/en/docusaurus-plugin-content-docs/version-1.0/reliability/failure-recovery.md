@@ -8,6 +8,13 @@ sidebar_position: 1
 
 Failure recovery relies on node heartbeats, the task reclaimer and the dead letter queue in Redis mode. Memory and SQLite modes have no automatic reclamation: after a process exits, running tasks remain in `running`. Terminal cleanup only deletes finished records and is not part of failure recovery.
 
+## Use cases
+
+- Reclaim `running` tasks automatically on other nodes after a node crash, killed process or execution timeout, and re-enqueue them.
+- Determine why a task finally failed: execution timeout, exhausted retries, stale lock or business failure.
+- Let an executor report a business failure with `report_failure()` so the task is finalized as `failed` without automatic retries.
+- Investigate event-side delivery failures and dead letters, and replay them with `list_dead_letters()` / `replay_dead_letter()` when needed.
+
 ## Recovery sources
 
 | Scenario | Detection | Handling |
@@ -136,3 +143,12 @@ pool.report_failure(task_id, "qa_failed", "score=42")
 **Recommended practice:** set an explicit `ttl` for every long task, keep `heartbeat_timeout` below the node restart time, and make tasks idempotent. See [Configuration](../start/configuration.md) for the related settings.
 
 :::
+
+## Notes and best practices
+
+- Automatic reclamation is created only when `storage_type="redis"` with `redis_url`; memory and SQLite have no automatic reclamation, so running tasks stay `running` after a process exits.
+- `task_timeout` limits a single execution, while the task `ttl` is the reclaimer's threshold for an overrunning `running` task; they are different — set both explicitly and raise `ttl` for long tasks.
+- Reclamation does not terminate business code in the original process, so a recovered old node may run the task again; locks reduce the probability but never replace business-level idempotency.
+- A business failure is finalized as `failed` directly, triggers no automatic retry, writes no dead letter and keeps `retry_count` unchanged; call `retry(task_id)` explicitly to continue from a checkpoint.
+- Disabling heartbeats removes the node liveness view and skips orphan reclamation; the reclaimer handles at most 100 tasks per cycle, so a large backlog needs several nodes reclaiming together.
+- Task dead letters and event dead letters are two separate mechanisms: task dead letters have no public query or replay API yet, while event dead letters support `list_dead_letters()` / `replay_dead_letter()` and consumers must still be idempotent by `event_id`.

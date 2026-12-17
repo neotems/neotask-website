@@ -8,6 +8,13 @@ sidebar_position: 1
 
 NeoTask 1.x 提供两个入口：`TaskPool` 负责即时任务，`TaskScheduler` 负责任务的延时与周期调度。两者执行模型相同：你提供一个可调用对象，NeoTask 负责排队、并发执行、状态记录与结果回传。
 
+## 使用场景
+
+- 首次安装 NeoTask 并提交第一个任务，确认环境可用。
+- 选择同步、异步或上下文管理器调用方式，以及只提交不等待、批量提交时参考示例。
+- 试用 1.6 持久化事件、1.7 幂等提交与结构化字段、1.11 父成功后执行等可选能力。
+- 遇到安装或运行常见错误时快速对照处理。
+
 ## 环境要求
 
 | 项目 | 要求 |
@@ -211,3 +218,11 @@ ids = pool.submit_chain(
 **关于执行器类型**：传入普通同步函数时，`TaskPool` 会自动包装为异步执行器；`TaskPoolConfig.executor_type` 不会改变这一行为。需要在线程或进程中执行，请显式传入 `ThreadExecutor` 或 `ProcessExecutor` 实例，参见 [架构概览](../concepts/architecture.md)。
 
 :::
+
+## 注意事项与建议
+
+- 传入普通同步函数时 `TaskPool` 会自动包装为异步执行器，`TaskPoolConfig.executor_type` 不会改变这一行为；需要线程或进程执行时显式传入 `ThreadExecutor` 或 `ProcessExecutor` 实例。
+- 基础依赖为 `aiosqlite`、`croniter`、`colorama`；Redis 后端需 `neotask[redis]`，系统指标需 `neotask[monitor]`，Web 操作台需 `neotask[ui]`。
+- 任务一直 `pending` 时先确认池已启动、并发不为 0 且 Worker 正常；`wait_for_result` 超时后任务可能仍在执行，阻塞代码应改用 `ThreadExecutor`。
+- SQLite 单进程内写入已串行化，但多进程共用同一 SQLite 文件仍会遇到 `database is locked`，建议单写入者或改用 Redis。
+- Python 要求 ≥ 3.10（已验证 3.10–3.13），3.8 / 3.9 已 EOL。

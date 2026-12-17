@@ -8,6 +8,13 @@ sidebar_position: 7
 
 存储后端决定任务记录、队列和周期定义在进程退出后是否保留。NeoTask 1.x 提供 memory、SQLite、Redis 三种实现，通过 `storage_type` 选择；1.6 的持久化事件复用同一后端，开启后事件与位点也按这里的规则保留。
 
+## 使用场景
+
+- 在开发测试、单机持久化与多节点对等部署之间选型，对照 memory / SQLite / Redis 的能力与限制。
+- 需要进程重启后保留任务、队列、周期定义或 checkpoint 时，确认哪些数据实际会持久化。
+- 开启 `event_store` 时了解持久化事件与消费者位点沿用同一后端的保留规则。
+- 从 1.0.x 升级老 SQLite 库，或规划终态清理与归档策略时，参考自动升级与清理规则。
+
 ## 对比
 
 |  | memory | SQLite | Redis |
@@ -142,3 +149,12 @@ pool.purge_completed(
 任务级 `ttl` 是**结果保留期**（完成时间 + `ttl`），不是执行超时；执行超时由 `task_timeout` 控制。需要长期保留审计记录时，应关闭自动清理或设置更大的 `terminal_retention_seconds`，并自行归档。被清理任务的 checkpoint 会一并删除；死信队列仍按 `dead_letter_ttl`（默认 7 天）过期，不受终态清理影响。SQLite 空间整理见[存储维护](../reference/storage-maintenance.md)。
 
 持久化事件有独立的清理循环：生命周期事件按 `terminal_retention_seconds`、进度事件按 `progress_retention_seconds`，每 `prune_interval` 清理一批。**删除任务或终态清理不会删除事件**，事件按自身策略保留；需要立即移除时调用 `purge_task_events(task_id)`。上限由 `max_total_events` 与 `max_events_per_task` 控制，超限行为见 [可靠持久化事件](../reliability/event-store.md)。
+
+## 注意事项与建议
+
+- memory 后端进程退出即丢失全部任务、队列与周期定义，也不会创建心跳、回收器或死信队列，仅用于开发与测试。
+- SQLite 写入已串行化，多 Worker 不会线性扩展；生产环境建议单写入者，需要高并发写入时改用 Redis。
+- 使用 Redis 时所有节点必须连接同一数据库并使用唯一 `node_id`；手工构造配置时需显式把 `lock_type` 设为 `"redis"`。
+- 任务级 `ttl` 是结果保留期而不是执行超时，执行超时由 `task_timeout` 控制；长期保留审计记录需关闭自动清理或调大 `terminal_retention_seconds` 并自行归档。
+- 延时堆、Blackboard、EventBus 实时事件与指标不持久化，重启后等待中的延时任务不会自动重新入队。
+- 删除任务或终态清理不会删除持久化事件，需要立即移除时调用 `purge_task_events(task_id)`。

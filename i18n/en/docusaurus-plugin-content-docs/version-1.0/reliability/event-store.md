@@ -8,6 +8,13 @@ sidebar_position: 2
 
 1.6 adds an optional persistent event store (Outbox): task lifecycle events are written in the **same local storage transaction** as the task state. Events carry a stable ID and a global sequence and can be queried, replayed and compensated; consumers resume from their offset, and failures enter exponential backoff and then the dead letter store. It is off by default, and while off the behavior is identical to 1.5.x.
 
+## Use cases
+
+- Reliably consume lifecycle events for billing, notification or auditing: events are written in the same transaction as state, can be queried and replayed, and consumers resume from their offset.
+- Diagnose crash windows and compensate: if a process dies after committing a terminal state but before publishing to EventBus, the events can still be replayed from the store after restart.
+- Troubleshoot and audit with `neotask events` or the read-only web event view without starting a task pool.
+- Incrementally pull events for one task or globally by cursor using `after_sequence` and a persistent consumer.
+
 ## Two event channels
 
 | Channel | Purpose | Delivery semantics | Lifecycle |
@@ -243,3 +250,12 @@ neotask events --storage redis --redis-url redis://127.0.0.1:6379/0 \
 - Disabled by default; when enabled only `running_persist_delay=0` is supported.
 
 A complete runnable example lives in the repository at `examples/26_reliable_events.py`; it demonstrates atomic writes, progress throttling, retry-to-dead-letter, replay and resuming after a restart.
+
+## Notes and best practices
+
+- Off by default; when enabled only `running_persist_delay=0` is supported, otherwise constructing the configuration raises `ValueError`.
+- Only single-node semantics are guaranteed with no cross-node event forwarding; multiple processes sharing SQLite / Redis must each use a unique consumer name, since 1.6 has no consumer groups or leases.
+- Delivery is at-least-once: a crash before committing the offset or a dead letter replay delivers the same `event_id` again, so consumers must be idempotent by `event_id`.
+- Events are bounded by `max_total_events` and `max_events_per_task`; exceeding them raises `EventStoreFullError` and fails the state transition together. With `prune_terminal`, a lagging consumer may receive `EventCursorExpiredError`.
+- Handlers run on the event dispatch loop, so blocking calls are forbidden; offload slow work to threads or processes, and note that one consumer processes events serially by `sequence`, which causes head-of-line blocking.
+- The Memory backend replays events only within the process and loses them on restart, so it cannot back a crash-recovery promise; deleting a task or terminal cleanup never deletes events — call `purge_task_events(task_id)` to remove them immediately.

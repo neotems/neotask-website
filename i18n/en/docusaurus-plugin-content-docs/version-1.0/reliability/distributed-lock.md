@@ -8,6 +8,12 @@ sidebar_position: 5
 
 Task locks keep the same task from running on several nodes at once. The default is an in-memory lock that works only within a process; cross-node mutual exclusion requires the Redis lock.
 
+## Use cases
+
+- Prevent the same task from running on several nodes when multiple nodes share Redis: workers acquire and release the task lock automatically.
+- Use `acquire_lock()` / `release_lock()` for manual mutual exclusion around business critical sections such as report generation.
+- Diagnose renewal failures, lock loss or `stale_fence` through `get_metrics()["lock_metrics"]`, Prometheus counters and `failure_reason`.
+
 ## Enable
 
 ```python
@@ -100,3 +106,12 @@ Manual locks and automatic task locks share one namespace. Do not use the ID of 
 - A fencing token can reject terminal writes from an old executor, but it cannot roll back side effects that already happened; business code must still be idempotent by its own business key.
 - A Redis primary/replica failover can drop lock writes that were not yet replicated. Strong consistency needs additional mechanisms such as Redis Cluster/Redlock, which this version does not include.
 - If the lock TTL does not match task duration, a long task can lose its lock while still running. Automatic Redis locks use a fixed 30 seconds with continuous renewal; manual locks need a `ttl` you set high enough.
+
+## Notes and best practices
+
+- When constructing `TaskPoolConfig(storage_type="redis", ...)` by hand, `lock_type` still defaults to `"memory"`; multi-node deployments must set `lock_type="redis"` explicitly or use `TaskPoolConfig.redis()`.
+- A lock guarantees one holder at a time, not exactly-once execution; execution timeouts, process pauses or network partitions can still cause duplicate runs, so business code must be idempotent.
+- Locks are non-reentrant: re-acquiring the same lock in one instance fails, so merge critical sections in the business layer when you need reentrancy.
+- Manual locks share the namespace with automatic task locks; never use a running task's ID as a manual lock key or you will contend with the worker.
+- After a process is killed its lock expires only after the TTL, and the watchdog can only renew while the process is alive; set a large enough `ttl` for manual locks.
+- A fencing token can reject terminal writes from an old executor but cannot roll back side effects that already happened; a Redis primary/replica failover can drop unreplicated lock writes, so strong consistency needs extra mechanisms.

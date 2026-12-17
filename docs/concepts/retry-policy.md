@@ -8,6 +8,12 @@ sidebar_position: 8
 
 1.11 新增任务级重试策略，用统一的 `RetryPolicy` 表达退避方式与延迟上限。默认行为仍是线性退避，兼容旧版本。
 
+## 使用场景
+
+- 依赖方临时扰动时的退避重试：用 `exponential` 加 `max_delay` 控制重试压力。
+- 固定节奏重试用 `fixed`，默认线性 `linear` 用于温和递增。
+- 只想给单个任务定制退避而不改池配置：`submit(..., retry_policy=...)`。
+
 ## 用法
 
 ```python
@@ -55,3 +61,10 @@ print(info["retry"])  # backoff / max_delay / next_delay
 ```
 
 `explain_task().retry.next_delay` 给出下一次重试延迟；重试预算耗尽时为 `null`。完整说明见 [任务解释](../reference/task-explanation.md)。
+
+## 注意事项与建议
+
+- 同时传 `retry_policy` 与冲突的 `max_retries` / `retry_delay` 会抛 `InvalidTaskFieldError`。
+- 所有模式都受 `max_delay` 封顶且不引入 jitter；需要抖动时在业务内自行处理。
+- 延时与周期入口暂不接受 `retry_policy`，需要时在任务内部自行控制重试。
+- `max_retries=0` 关闭自动重试；用 `explain_task()` 读取生效参数与下一次延迟 `next_delay`。

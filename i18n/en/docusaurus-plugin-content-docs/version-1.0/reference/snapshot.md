@@ -8,6 +8,12 @@ sidebar_position: 7
 
 `snapshot()` returns a stable display subset suitable for chat cards, CLIs or simple dashboards; use `get_metrics()` / Prometheus for detailed monitoring.
 
+## Use cases
+
+- Show a quick queue overview in chat cards, bot replies or CLI output with a small set of stable fields.
+- Provide a lightweight single-node status summary for simple dashboards without pulling the full metric set.
+- Keep a frozen display contract when you do not want display code to shift as monitoring fields expand.
+
 ## API
 
 ```python
@@ -37,3 +43,10 @@ snapshot = await pool.snapshot_async()
 - `snapshot()` does not replace Prometheus and does not aggregate across nodes.
 
 Related: [monitoring](../reliability/monitoring.md)
+
+## Notes and best practices
+
+- Use it for display, not monitoring; `get_metrics()` is the monitoring superset, `snapshot()` is a frozen display subset.
+- Read-only and lightweight: neither loads task entities, so both suit chat cards, CLIs and dashboards.
+- Single-node scope: `snapshot()` never aggregates across nodes; in Redis multi-node setups each node reports its own.
+- Not a Prometheus replacement: use Prometheus or an external system for long-tail and percentile metrics.

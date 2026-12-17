@@ -8,6 +8,13 @@ sidebar_position: 5
 
 NeoTask has a small integration surface: create a pool inside your application process, submit tasks, and optionally subscribe to events or query metrics. The difficulty is not wiring it up but deciding which work should become asynchronous and how results flow back into the business.
 
+## Use cases
+
+- Wire submissions into web services, HTTP APIs, CLIs or message consumers: the entry layer only validates and submits, returning `task_id`.
+- Integrate NeoTask into Python code, third-party components, agents or workflows.
+- Follow the examples when task completion must flow back to business tables, frontends or monitoring systems.
+- Apply the examples directly for webhook failure retries, scheduled sync with metric reporting or completion callbacks.
+
 ## Integrating with business systems {#business-system}
 
 Split a business action into three layers:
@@ -209,3 +216,11 @@ pool.on_completed(on_completed)
 **Related:** deployment shapes in [Deployment](./deployment.md); custom executors and recovery in [Advanced usage](./best-practices.md).
 
 :::
+
+## Notes and best practices
+
+- Never depend on request context (session, request objects) inside a task; serialize the needed parameters into `data` and let the worker reload required resources.
+- Split business actions into three layers — entry, execution and callback: the entry validates and submits returning `task_id`, while the callback layer writes state back via event callbacks or polling.
+- Task `data` and return values must be JSON-serializable, since large objects amplify storage and network cost; hand blocking code to the thread executor.
+- Events are notifications only and may be dropped by a bounded queue, so read task state from storage; critical write-backs should not rely on a single `on_completed` callback — add polling or an idempotent write-back when needed.
+- In multi-node deployments ensure each instance has a unique `node_id` and enable Redis locks explicitly (`TaskPoolConfig.redis()` or a manual `lock_type="redis"`).

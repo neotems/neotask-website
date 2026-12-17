@@ -8,6 +8,12 @@ sidebar_position: 7
 
 `snapshot()` 返回面向展示的稳定子集，适合直接放入对话卡片、CLI 或简单仪表盘；详细监控仍用 `get_metrics()` / Prometheus。
 
+## 使用场景
+
+- 在对话卡片、机器人回复或 CLI 输出中展示当前队列概况，只需少量稳定字段。
+- 为简单仪表盘提供轻量的单节点状态摘要，避免拉取完整指标集。
+- 需要冻结字段契约、不希望因监控字段扩展而频繁调整展示层时使用。
+
 ## API
 
 ```python
@@ -37,3 +43,10 @@ snapshot = await pool.snapshot_async()
 - `snapshot()` 不替代 Prometheus，也不做跨节点聚合。
 
 相关页面：[监控与健康检查](../reliability/monitoring.md)
+
+## 注意事项与建议
+
+- 用它做展示，不做监控：需要完整监控字段时用 `get_metrics()`，`snapshot()` 是冻结的展示子集。
+- 只读且轻量：两者都不加载任务实体，适合放进对话卡片、CLI 或看板。
+- 单节点口径：`snapshot()` 不跨节点聚合，Redis 多节点时每个节点独立。
+- 不作 Prometheus 替代：需要长尾/分位数指标时接入 Prometheus 或外部监控系统。

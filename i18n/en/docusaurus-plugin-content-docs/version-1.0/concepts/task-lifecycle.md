@@ -8,6 +8,12 @@ sidebar_position: 2
 
 A task passes through only a small set of states between submission and completion. States live in the storage layer and events are published through the event bus; the sync and async APIs read the same record.
 
+## Use cases
+
+- Understand the transitions from `pending` to terminal states (`success` / `failed` / `cancelled`) and what triggers them.
+- Wait for results with `wait_for_result` / `wait_all` and subscribe to state events with `on_*`.
+- Bound history with `terminal_retention_seconds` and terminal cleanup.
+
 ## States
 
 | State | Meaning | Terminal |
@@ -181,3 +187,12 @@ The process executor runs in a separate process and cannot share the progress co
 **Business failures:** after the executor calls `report_failure(reason, detail)`, the task is set to `failed` as soon as the current execution ends and `failure_reason` is recorded; no retry budget is consumed and nothing is written to the dead-letter queue. For how failures are judged and ended externally, see [Failure recovery](../reliability/failure-recovery.md).
 
 :::
+
+## Notes and best practices
+
+- Cancel, retry and delete never force-stop business code that has already started: `cancel()` only applies to `pending` / `running` / `waiting`, and `delete()` does not stop in-flight code either.
+- Both automatic and manual retries inject the latest checkpoint; `retry()` only applies to `failed` / `cancelled` tasks and keeps the existing `retry_count`.
+- The process executor shares no progress context and `report_progress()` returns `False`; switch to the async or thread executor when you need progress reporting.
+- With a bounded event queue, dropped events do not change task state but can make monitoring or follow-up flows miss a notification; inspect `event_bus.get_stats()` for dropped events and slow handler counts.
+- Events are dispatched by a separate consumer task, so `task.completed` may be observed later than the actual completion; use `get_task()` timestamps or in-task timing for accurate durations.
+- Terminal cleanup only deletes expired terminal records and their checkpoints and is not failure recovery; to keep audit records long term, disable automatic cleanup or raise `terminal_retention_seconds` and archive yourself.

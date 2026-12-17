@@ -8,6 +8,12 @@ sidebar_position: 2
 
 每个任务从提交到结束只经历有限几个状态。状态保存在存储层，事件通过事件总线发布；同步 API 与异步 API 查询的是同一份记录。
 
+## 使用场景
+
+- 理解任务从 `pending` 到终态（`success` / `failed` / `cancelled`）的流转与触发条件。
+- 用 `wait_for_result` / `wait_all` 同步等待结果，用 `on_*` 回调订阅状态事件。
+- 用 `terminal_retention_seconds` 与终态清理控制历史任务规模。
+
 ## 状态
 
 | 状态 | 含义 | 是否终态 |
@@ -181,3 +187,12 @@ def thread_task(data):
 **业务失败**：执行器调用 `report_failure(reason, detail)` 后，任务在本次执行结束时直接置为 `failed`，记录 `failure_reason`，不消耗重试预算、不写入死信队列。判定与外部终结方式见 [故障恢复](../reliability/failure-recovery.md)。
 
 :::
+
+## 注意事项与建议
+
+- 取消、重试与删除都不会强制终止已经开始执行的业务代码：`cancel()` 仅对 `pending` / `running` / `waiting` 有效，`delete()` 也不停止执行中的代码。
+- 自动重试与手动重试都会注入最近一次 checkpoint；`retry()` 仅适用于 `failed` / `cancelled` 任务，且保留原有 `retry_count`。
+- 进程执行器不共享进度上下文，`report_progress()` 返回 `False`，需要进度上报时改用异步或线程执行器。
+- 设置有界事件队列后丢弃事件不会改变任务状态，但会让依赖该事件的监控或后续流程漏掉通知，可用 `event_bus.get_stats()` 观察丢弃与慢回调计数。
+- 事件由独立消费任务分发，`task.completed` 的观测时间可能晚于任务实际完成时间；精确执行耗时请用 `get_task()` 时间戳或在任务体内打点。
+- 终态清理只删除过期的终态记录并一并删除 checkpoint，不等同于故障回收；需要长期保留审计记录时关闭自动清理或调大 `terminal_retention_seconds` 并自行归档。

@@ -8,6 +8,13 @@ sidebar_position: 7
 
 1.11 adds single-parent, same-store task dependencies: a child is persisted but not enqueued until its parent succeeds. It is a lightweight execution primitive, not a DAG.
 
+## Use cases
+
+- Chain linear steps such as fetch → transform → publish so each step runs only after the previous one succeeds.
+- Run a child only after its parent succeeds, optionally injecting the parent result with `submit_chain()`.
+- End children immediately with stable error codes when the parent fails, is cancelled or goes missing, instead of letting them run anyway.
+- Check with `explain_task()` whether a child is blocked by a dependency.
+
 ## Run after parent success
 
 ```python
@@ -81,3 +88,12 @@ For full fields see [Task explanation](../reference/task-explanation.md).
 - Not a DAG: multi-parent fan-in, conditional edges and cross-node dependencies belong to the upper orchestration layer or 2.0.
 - Delayed, periodic and batch entry points reject dependencies; periodic task instances cannot be parent dependencies.
 - Keep the number of blocked children per parent reasonable; release walks the parent index one by one.
+
+## Notes and best practices
+
+- Dependencies are single-parent, linear and same-store: there is no cross-host guarantee and no DAG; multi-parent fan-in and conditional edges belong to the upper orchestration layer.
+- While the parent is not terminal, the child stays `pending` and outside the queue but still counts in `pending` statistics; use `dependency.blocked` from `explain_task()` to tell them apart.
+- Make sure the parent exists and has not failed or been cancelled at submission time, otherwise `ParentTaskNotFoundError` or `ParentTaskNotSuccessError` is raised.
+- `inject_parent_result=True` writes `data["__parent_result__"]`; keep business data away from `__parent_result__` and `__inject_parent_result__`.
+- Delayed, periodic and batch entry points reject dependencies and periodic instances cannot be parents; each chain step has its own priority and retry settings, and a failure only affects subsequent steps.
+- The idempotency key applies only to the first step; a duplicate submission returns the original task_id list. Keep the number of blocked children per parent reasonable.

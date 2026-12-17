@@ -8,6 +8,13 @@ sidebar_position: 9
 
 1.5 为任务增加业务分组与准入控制：同一分组可以限制同时执行数与单位时间启动次数；周期任务用确定性 task_id 完成单节点 slot 去重，重启或重复触发不会产生第二条任务。
 
+## 使用场景
+
+- 保护下游服务：限制同组并发（如 `"llm"`）避免打爆外部系统。
+- 控制启动速率：用 `rate` 约束邮件、爬虫等按单位时间的启动次数。
+- 按用户 / 租户隔离配额：通过 `rate_limit_key` 别名（即 `group`）。
+- 周期任务单节点去重：用确定性 slot `task_id` 避免重启或重复触发产生第二条任务。
+
 ## 任务分组
 
 `group` 是任务的一等字段，提交时可选填写，例如 `"llm"`、`"email"`、`"crawl:example.com"`。未填写表示不参与任何限流，行为与旧版本一致。
@@ -93,3 +100,12 @@ PRD_{periodic_task_id}_{slot}
 ## 相关配置
 
 `GroupLimit`、`group_limits`、`group_limit_default`、`strict_groups`、`rate_limit_defer_interval` 在 `TaskPoolConfig` 与 `SchedulerConfig` 上都可用，`TaskScheduler` 会把它们透传给内部 `TaskPool`。完整字段见 [配置参考](../start/configuration.md)。
+
+## 注意事项与建议
+
+- 分组限流是单节点口径，多节点共享 Redis 时 `max_concurrency` 与 `rate` 不会跨节点汇总，需要全局配额时在业务侧用 Redis 计数或分布式锁控制。
+- 准入是非阻塞的：未获准入的任务带 `rate_limit_defer_interval` 短延迟重新入队，限流等待不计入 `task_timeout`，也不消耗重试预算。
+- `strict_groups=True` 时提交未登记分组直接抛 `UnknownGroupError` 且不创建任务；未设置 `group_limit_default` 且非 strict 时按不限流执行，每个未知分组只告警一次。
+- `rate_limit_key` 只是 `group` 的 API 别名，同时传不同值会抛 `InvalidTaskFieldError`；它仍是进程内限流，不是 Redis 全局配额。
+- 不要解析周期执行任务的 `task_id`：1.5 起为确定性格式 `PRD_{periodic_task_id}_{slot}`，仅用于去重，应通过 `parent_task_id` 或业务字段关联。
+- slot 去重只保证同一 slot 单节点最多提交一次，不保证恰好执行一次，也不保证周期任务不重叠执行；跨实例 slot 认领尚未实现。

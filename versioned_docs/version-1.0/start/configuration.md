@@ -22,6 +22,13 @@ config = TaskPoolConfig(
 pool = TaskPool(executor=handle, config=config)
 ```
 
+## 使用场景
+
+- 首次配置 `TaskPoolConfig` 或 `SchedulerConfig` 时查阅字段、默认值与生效范围。
+- 在本地开发、单机持久化、多节点共享队列与低延迟时间轮等常用档位之间选型。
+- 配置分组限流（1.5）与持久化事件（1.6）时确认各字段含义。
+- 排查配置冲突（如启用事件存储时 `running_persist_delay` 必须为 0），或手工构造 Redis 配置时确认 `lock_type`。
+
 ## TaskPoolConfig
 
 | 字段 | 默认值 | 说明 |
@@ -198,3 +205,12 @@ config.event_store = EventStoreConfig(
 ## 环境变量 {#env-vars}
 
 该版本不读取环境变量，所有配置均通过代码传入。容器化部署时请在启动脚本中显式构造配置对象。
+
+## 注意事项与建议
+
+- 该版本不读取环境变量，所有配置均通过代码传入；容器化部署时需在启动脚本中显式构造配置对象，不要依赖外部环境注入。
+- 手工构造 `TaskPoolConfig(storage_type="redis", ...)` 时 `lock_type` 默认仍是 `"memory"`；跨节点部署须显式设为 `"redis"` 或使用 `TaskPoolConfig.redis()`。
+- 启用事件存储时 `running_persist_delay` 必须为 `0`，否则构造配置时抛 `ValueError`。
+- `priority_levels` 当前实现固定为四级；`queue_max_size` 满时提交抛出 `QueueFullError`。
+- `prefetch_size` 同时决定本地队列容量（5 倍），其余预取参数由它推导而无法单独设置。
+- 长任务除 `task_timeout` 外还需调大任务级 `ttl`；SQLite 写入已串行化，仍建议单写入者。

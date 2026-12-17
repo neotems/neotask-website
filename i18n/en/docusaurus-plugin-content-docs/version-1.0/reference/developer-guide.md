@@ -8,6 +8,12 @@ sidebar_position: 3
 
 This chapter is for developers who want to read the source, submit a patch or cut a release. NeoTask uses a `src` layout with no runtime framework dependencies; testing and release all happen inside the repository.
 
+## Use cases
+
+- Orient in the source: project layout, module boundaries and data flow.
+- Set up local development, run tests and builds, and follow the code style.
+- Contribute and release: Conventional Commits PRs, releases, and private vulnerability reports per the security policy.
+
 ## Project structure {#project-structure}
 
 ```
@@ -180,3 +186,11 @@ Security updates cover the latest stable 1.x release only. Report vulnerabilitie
 | Low | Issues that require specific conditions to exploit | 30 days |
 
 Deployment-side hardening is covered in [Deployment · Security](../start/deployment.md#security).
+
+## Notes and best practices
+
+- Public APIs must have type annotations and a short docstring; private members use a leading underscore and internal implementation must not be exported from the package entry point.
+- Avoid blocking calls inside async executors — hand blocking libraries to the thread or process executor; use the project logger instead of `print` and raise types from `common/exceptions.py`.
+- Passing `ruff check`, `ruff format`, `mypy` and `pre-commit` is required to merge, and new public interfaces must not introduce new mypy errors.
+- Do not open public issues for security problems; disclose privately via GitHub Security Advisory or email following the security policy, including affected versions and reproduction steps.
+- Security updates cover only the latest 1.x stable release; fix windows are 7–30 days by severity, and the changelog is updated with reporter credit after a fix ships.

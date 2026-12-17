@@ -8,6 +8,13 @@ sidebar_position: 1
 
 NeoTask 1.x provides two entry points: `TaskPool` handles immediate tasks, and `TaskScheduler` handles delayed and periodic scheduling. Both use the same execution model: you provide a callable, and NeoTask handles queueing, concurrent execution, state recording and result delivery.
 
+## Use cases
+
+- Install NeoTask for the first time and submit your first task to confirm the environment works.
+- Choose between sync, async or context manager usage, and follow the examples for fire-and-forget and batch submission.
+- Try optional capabilities such as 1.6 durable events, 1.7 idempotent submission and structured fields, and 1.11 run-after-parent-success.
+- Quickly match common installation or runtime errors to fixes.
+
 ## Requirements
 
 | Item | Requirement |
@@ -211,3 +218,11 @@ Before the parent succeeds, the child stays `pending` and holds no queue slot; p
 **About executor types:** When you pass a plain synchronous function, `TaskPool` wraps it as an asynchronous executor automatically; `TaskPoolConfig.executor_type` does not change this behavior. To run on a thread or in a process, pass a `ThreadExecutor` or `ProcessExecutor` instance explicitly; see [Architecture overview](../concepts/architecture.md).
 
 :::
+
+## Notes and best practices
+
+- When you pass a plain synchronous function, `TaskPool` wraps it as an asynchronous executor automatically and `TaskPoolConfig.executor_type` does not change that; pass a `ThreadExecutor` or `ProcessExecutor` instance explicitly to run on a thread or in a process.
+- Base dependencies are `aiosqlite`, `croniter` and `colorama`; Redis needs `neotask[redis]`, system metrics need `neotask[monitor]` and the web console needs `neotask[ui]`.
+- If a task stays `pending`, first confirm the pool has started, concurrency is not 0 and workers are healthy; after a `wait_for_result` timeout the task may still be running, and blocking code should move to `ThreadExecutor`.
+- SQLite writes are serialized within a single process, but multiple processes sharing one SQLite file still hit `database is locked`; use a single writer or switch to Redis.
+- Python ≥ 3.10 is required (verified on 3.10–3.13); 3.8 / 3.9 are EOL.

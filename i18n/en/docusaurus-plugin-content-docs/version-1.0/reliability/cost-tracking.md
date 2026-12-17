@@ -8,6 +8,13 @@ sidebar_position: 4
 
 Since 1.1, task records keep execution duration and business cost. NeoTask computes duration automatically; cost requires the executor to report tokens, API call counts and estimated charges. NeoTask only accumulates and queries — it does not price, bill or reconcile.
 
+## Use cases
+
+- LLM or external API tasks: accumulate tokens, API call counts and estimated cost inside the executor with `report_cost()`.
+- Aggregate consumption per task or per parent/child batch: `get_cost_summary(task_ids)` does the aggregation in storage without loading each task record.
+- Investigate queue and execution timing via `queue_wait_ms` and `duration_ms` on the task record.
+- Subscribe to `task.cost_reported` to push usage into monitoring or billing systems.
+
 ## Automatic duration fields
 
 | Field | How it is computed | When it is written |
@@ -97,3 +104,12 @@ The `task.cost_reported` payload is the breakdown of **this report**, not a cumu
 **Related pages:** [API reference](../reference/api-reference.md) · [Task relationships and shared context](../concepts/task-context.md) · [Monitoring and health checks](./monitoring.md) · [Task lifecycle](../concepts/task-lifecycle.md)
 
 :::
+
+## Notes and best practices
+
+- Cost is supplied entirely by the caller; NeoTask does not parse model pricing or validate amount units, and `estimated_cost` is a float that is not suitable for financial settlement.
+- Duration fields restart on retry and overwrite the old values, whereas cost keeps accumulating across runs and a task that ultimately fails does not lose recorded consumption.
+- The process executor has no reporting context, so call `pool.report_cost(task_id, ...)` from the parent process; in-executor reporting returns `bool` and returns `False` outside a task context.
+- Currency is taken from the first report; a task that reports different currencies is marked `MIXED` so amounts in different currencies are never silently added.
+- `task.cost_reported` carries the detail of the current report, not a running total, and may be dropped by a bounded queue; treat `get_cost_summary()` storage results as authoritative for totals.
+- Terminal cleanup deletes cost details together with the task; for long-term cost reporting, aggregate periodically and archive externally.

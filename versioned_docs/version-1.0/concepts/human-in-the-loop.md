@@ -17,6 +17,12 @@ stateDiagram-v2
     waiting --> failed: 等待超时
 ```
 
+## 使用场景
+
+- 审批流：任务在发布等关键动作前挂起，等待外部 `signal()` 放行或拒绝。
+- 等待人工数据或回调：挂起释放 Worker 并发槽位，外部补齐数据后继续执行。
+- 需要长时间等待且不想占用并发：`wait_for_signal()` 挂起即释放槽位，唤醒后重新入队。
+
 ## 执行器内等待
 
 异步任务使用 `await wait_for_signal()`，线程执行器使用 `wait_for_signal_sync()`：
@@ -89,3 +95,12 @@ failed_count = pool.cleanup_expired_waiting()
 - 对审批类流程设置合理的 `waiting_timeout`，避免任务永久悬挂。
 - 执行器重跑意味着副作用必须幂等；不要在挂起前提交不可撤销的外部操作。
 - 大量等待任务会占用存储记录而非执行槽位，仍建议配合 `ttl` 与终态清理控制规模。
+
+## 注意事项与建议
+
+- 唤醒后执行器会从头重跑，`wait_for_signal()` 直接返回 payload；挂起前的副作用必须幂等，或配合 [断点续跑](../reliability/checkpoint.md) 恢复中间状态，不要在挂起前提交不可撤销的外部操作。
+- `signal()` 只接受 `waiting` 状态，重复唤醒或状态已变化返回 `False`；入队失败会回滚到 `waiting`，调用方可稍后重试。
+- 超时由后台扫描把任务置为 `failed`，`failure_reason` 为 `waiting_timeout` 且不会自动重试；审批类流程应设置合理的 `waiting_timeout`，必要时用 `cleanup_expired_waiting()` 手动兜底。
+- 进程执行器拿不到执行上下文，调用 `wait_for_signal()` 会抛 `RuntimeError`，需改用异步执行器或线程执行器的 `wait_for_signal_sync()`。
+- 挂起释放 Worker 并发槽位与分组并发名额，唤醒后需重新参与分组准入；等待与唤醒不消耗重试预算，`retry_count` 不变。
+- 进程重启后 `waiting` 任务保持等待，不会自动执行也不会被回收；大量等待任务会占用存储记录而非执行槽位，建议配合 `ttl` 与终态清理控制规模。

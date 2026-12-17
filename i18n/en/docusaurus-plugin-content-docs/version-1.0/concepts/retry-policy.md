@@ -8,6 +8,12 @@ sidebar_position: 8
 
 1.11 adds a per-task retry policy that expresses backoff mode and delay cap with one `RetryPolicy`. Default behavior remains linear backoff for backward compatibility.
 
+## Use cases
+
+- Back off transient downstream failures with `exponential` plus `max_delay` to cap retry pressure.
+- Use `fixed` for a constant cadence, or the default `linear` for gentle growth.
+- Customize backoff for a single task without changing pool defaults via `submit(..., retry_policy=...)`.
+
 ## Usage
 
 ```python
@@ -55,3 +61,10 @@ print(info["retry"])  # backoff / max_delay / next_delay
 ```
 
 `explain_task().retry.next_delay` gives the next retry delay; it is `null` when the retry budget is exhausted. See [Task explanation](../reference/task-explanation.md).
+
+## Notes and best practices
+
+- Passing `retry_policy` together with conflicting `max_retries` / `retry_delay` raises `InvalidTaskFieldError`.
+- Every mode is capped by `max_delay` and adds no jitter; add jitter in business code when needed.
+- Delayed and periodic entry points do not accept `retry_policy` yet; control retries inside the task.
+- `max_retries=0` disables automatic retries; read effective values and `next_delay` with `explain_task()`.

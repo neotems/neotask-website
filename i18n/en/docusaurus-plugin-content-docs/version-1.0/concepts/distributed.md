@@ -8,6 +8,13 @@ sidebar_position: 8
 
 Multi-node deployments use Redis as shared storage. All nodes consume the same queue, with no primary node, leader election or task assignment; any node can submit and execute tasks.
 
+## Use cases
+
+- Scale out when one process cannot keep up, via a shared Redis queue consumed by peer nodes.
+- Reclaim tasks from a crashed node through heartbeats and the reclaimer.
+- Rely on Redis atomic operations for cross-node guarantees such as creating one `task_id` once.
+- Stay on SQLite for single-host persistence when there is no cross-node requirement.
+
 ## Prerequisites
 
 - All nodes connect to the same Redis database and set a unique `node_id`;
@@ -125,3 +132,12 @@ pool.register_event_consumer(
 **Related pages:** [Failure recovery](../reliability/failure-recovery.md) · [Distributed locks](../reliability/distributed-lock.md) · [Persistence](./persistence.md)
 
 :::
+
+## Notes and best practices
+
+- When constructing `TaskPoolConfig(storage_type="redis", ...)` by hand, `lock_type` still defaults to `"memory"`; set it to `"redis"` explicitly for cross-node mutual exclusion, otherwise task locks are process-local only.
+- All nodes must connect to the same Redis database and use a unique `node_id`, and must run matching code and task data formats.
+- Business tasks must be safe to run more than once: in the leaderless architecture a task may run on any node, and after a node crashes other nodes reclaim and re-run its tasks, with at-least-once semantics only.
+- `TaskScheduler` has no leader election or distributed deduplication: register periodic tasks on one scheduler instance, or make them idempotent with a distributed mutex; nodes that only need immediate tasks should not start `TaskScheduler`.
+- Group concurrency and rate limits are per-node: N nodes multiply the quota by N; use Redis counters or a distributed lock in the business layer when you need a global quota.
+- Durable event consumers are registered per process and are not sharded across nodes: give each process a unique consumer name, and after a restart resume with the same name but never run two consumers with that name at once.

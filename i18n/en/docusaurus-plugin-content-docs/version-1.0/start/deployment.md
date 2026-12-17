@@ -8,6 +8,13 @@ sidebar_position: 4
 
 NeoTask is an embedded library, not a standalone service: deploying NeoTask means deploying your application process and choosing a storage backend. This page covers local, container and production shapes, plus storage, network, security and upgrade notes.
 
+## Use cases
+
+- Choose a deployment shape: local, Docker, Docker Compose or single-host multiprocess (`neotask worker`).
+- Configure storage, networking, health checks and the security baseline for production.
+- Plan version upgrades: backup, staging validation, rolling restart and metric observation.
+- Confirm containerization requirements such as `node_id`, Redis and SQLite volume mounts.
+
 ## Local deployment {#local}
 
 A single-machine script or desktop tool uses Memory or SQLite directly with no extra process:
@@ -216,3 +223,12 @@ SQLite upgrades only auto-add columns with defaults. Back up before any major-ve
 **Related:** field meanings in [Configuration](./configuration.md); post-launch diagnosis in [Troubleshooting](../reliability/troubleshooting.md); capacity numbers in [Benchmarks](../reference/benchmarks.md).
 
 :::
+
+## Notes and best practices
+
+- NeoTask is an embedded library rather than a standalone service, so the image packages "your application + the neotask dependency"; containerization belongs to the host and no official Docker/Compose/Helm distribution is published.
+- SQLite upgrades only support the "add columns + defaults" automatic backfill; back up first for cross-major-version or cross-backend migrations and validate scripts in staging, never trial-run them on production.
+- Redis must be password-protected and port 6379 must not be exposed to the public internet; run containers as a non-root user with a read-only root filesystem and only data volumes writable.
+- Task `data`, `result` and checkpoints are persisted, so avoid plaintext credentials; executors are registered in code — never dynamically import modules or execute arbitrary code from external input.
+- Expose an HTTP probe from your application that calls `get_health_status()` internally, never the Redis port directly; cross-AZ Redis adds submission and heartbeat latency.
+- During rolling upgrades let old nodes shut down gracefully so new nodes take over the queue; after upgrading watch queue depth, oldest pending task age, failure rate and reclaim counts.

@@ -8,6 +8,13 @@ sidebar_position: 1
 
 故障恢复依赖 Redis 模式下的节点心跳、任务回收器与死信队列。memory 与 SQLite 模式没有自动回收能力：进程退出后，运行中的任务会停留在 `running`。终态清理只删除已结束的记录，不属于故障恢复。
 
+## 使用场景
+
+- 节点宕机、进程被杀或执行超时后，希望 `running` 任务被其他节点自动回收并重新入队。
+- 需要判断任务最终失败的原因：执行超时、重试耗尽、僵尸锁还是业务失败。
+- 执行器发现业务判定不通过时，用 `report_failure()` 直接定稿为 `failed` 而不进入自动重试。
+- 排查事件侧投递失败与死信，必要时通过 `list_dead_letters()` / `replay_dead_letter()` 重放。
+
 ## 恢复来源
 
 | 场景 | 检测方式 | 处理 |
@@ -136,3 +143,12 @@ pool.report_failure(task_id, "qa_failed", "score=42")
 **推荐做法**：为所有长任务显式设置 `ttl`，保持 `heartbeat_timeout` 小于节点重启时间，并确保任务幂等。相关配置见 [配置参考](../start/configuration.md)。
 
 :::
+
+## 注意事项与建议
+
+- 自动回收只在 `storage_type="redis"` 且配置 `redis_url` 时创建；memory 与 SQLite 没有自动回收，进程退出后运行中的任务会停留在 `running`。
+- `task_timeout` 限制单次执行，任务 `ttl` 是回收器判断运行中超时的阈值，两者不是一回事；建议都显式设置，并为长任务调大 `ttl`。
+- 回收不终止原进程中的业务代码，旧节点恢复后可能重复执行；锁只能降低概率，不能替代业务幂等。
+- 业务失败直接定稿为 `failed`，不进入自动重试、不写入死信队列，`retry_count` 保持不变；需要利用 checkpoint 续跑时显式调用 `retry(task_id)`。
+- 关闭心跳会失去节点存活视图，孤儿回收将被跳过；回收器每周期最多处理 100 个任务，大量堆积时需多个节点共同回收。
+- 任务死信与事件死信是两套独立机制：任务死信当前没有公开查询或重放 API，事件死信可用 `list_dead_letters()` / `replay_dead_letter()`，且消费者仍需按 `event_id` 幂等。

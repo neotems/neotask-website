@@ -22,6 +22,13 @@ config = TaskPoolConfig(
 pool = TaskPool(executor=handle, config=config)
 ```
 
+## Use cases
+
+- Look up fields, defaults and scope when configuring `TaskPoolConfig` or `SchedulerConfig` for the first time.
+- Choose between the common presets: local development, single-host persistence, multi-node shared queue and the low-latency time wheel.
+- Confirm field meanings when configuring group rate limits (1.5) and durable events (1.6).
+- Diagnose configuration conflicts (e.g. `running_persist_delay` must be 0 when the event store is enabled) or confirm `lock_type` when constructing a Redis config by hand.
+
 ## TaskPoolConfig
 
 | Field | Default | Notes |
@@ -198,3 +205,12 @@ When the event store is enabled, `running_persist_delay` must be `0` (which is t
 ## Environment variables {#env-vars}
 
 This version does not read environment variables; all configuration is passed in code. In containerized deployments, construct the configuration object explicitly in your startup script.
+
+## Notes and best practices
+
+- This version does not read environment variables — all configuration is passed in code; in containerized deployments construct the configuration object explicitly in the startup script instead of relying on injected environment variables.
+- When constructing `TaskPoolConfig(storage_type="redis", ...)` by hand, `lock_type` still defaults to `"memory"`; multi-node deployments must set `"redis"` explicitly or use `TaskPoolConfig.redis()`.
+- With the event store enabled, `running_persist_delay` must be 0, otherwise constructing the config raises `ValueError`.
+- `priority_levels` is fixed at four levels in the current implementation; submissions raise `QueueFullError` when `queue_max_size` is full.
+- `prefetch_size` also determines the local queue capacity (5×), and the remaining prefetch parameters are derived from it and cannot be set separately.
+- Long tasks need a larger task-level `ttl` in addition to `task_timeout`; SQLite writes are serialized, so keep a single writer.

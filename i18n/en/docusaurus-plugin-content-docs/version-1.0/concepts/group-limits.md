@@ -8,6 +8,13 @@ sidebar_position: 9
 
 1.5 adds business groups and admission control to tasks: a group can limit how many tasks run at the same time and how many start per unit of time; periodic tasks use a deterministic task_id for single-node slot deduplication, so a restart or a duplicate trigger does not produce a second task.
 
+## Use cases
+
+- Protect downstream services by capping concurrency per group, such as `"llm"`.
+- Bound the start rate with `rate` for email or crawling workloads.
+- Isolate quotas per user / tenant through the `rate_limit_key` alias (which is `group`).
+- Deduplicate periodic runs on one node via the deterministic slot `task_id`.
+
 ## Task groups
 
 `group` is a first-class task field and is optional at submit time, for example `"llm"`, `"email"` or `"crawl:example.com"`. When omitted, the task takes part in no rate limiting and behaves as in earlier versions.
@@ -93,3 +100,12 @@ PRD_{periodic_task_id}_{slot}
 ## Related configuration
 
 `GroupLimit`, `group_limits`, `group_limit_default`, `strict_groups` and `rate_limit_defer_interval` are available on both `TaskPoolConfig` and `SchedulerConfig`, and `TaskScheduler` passes them through to its internal `TaskPool`. See the [configuration reference](../start/configuration.md) for all fields.
+
+## Notes and best practices
+
+- Group limits are per-node: with multiple nodes sharing Redis, `max_concurrency` and `rate` are not aggregated across nodes; use Redis counters or a distributed lock in the business layer for a global quota.
+- Admission is non-blocking: tasks that cannot get a slot are re-enqueued with a short `rate_limit_defer_interval` delay; waiting for admission does not count toward `task_timeout` and consumes no retry budget.
+- With `strict_groups=True`, submitting an unregistered group raises `UnknownGroupError` and creates no task; without `group_limit_default` and with `strict_groups=False` the group runs unlimited and warns once per unknown group.
+- `rate_limit_key` is only an API alias for `group`; passing different values for both raises `InvalidTaskFieldError`, and it remains a process-local limit, not a Redis global quota.
+- Do not parse the `task_id` of periodic runs: since 1.5 it uses the deterministic `PRD_{periodic_task_id}_{slot}` format purely for deduplication; correlate through `parent_task_id` or a business field instead.
+- Slot deduplication only guarantees at most one submission per slot on a single node; it does not guarantee exactly-once execution or prevent overlapping periodic runs, and cross-instance slot claiming is not implemented yet.

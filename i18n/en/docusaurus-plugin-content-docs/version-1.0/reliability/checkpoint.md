@@ -8,6 +8,12 @@ sidebar_position: 3
 
 Since 1.1, NeoTask supports resuming from a checkpoint: while a task runs it writes intermediate state to the checkpoint repository, and when the task is retried or resubmitted the latest state is injected into `data["__checkpoint__"]`, so business code does not have to start over. It suits paged imports, batch processing, long call chains and any task that can be split by progress.
 
+## Use cases
+
+- Tasks that can be split by progress — paged imports, batch processing, long call chains — saving intermediate state and resuming from the latest checkpoint on retry or resubmit.
+- Letting automatic retries or a manual `retry()` continue from the last saved progress instead of starting over.
+- Reading and writing progress from outside the task with the `pool.save_checkpoint()` / `pool.load_checkpoint()` task-level API from a process-executor parent or an external scheduler.
+
 ## Enable and configure
 
 ```python
@@ -122,3 +128,12 @@ pool.event_bus.subscribe("task.checkpointed", on_checkpointed)
 **Related pages:** [Failure recovery](./failure-recovery.md) · [Persistence](../concepts/persistence.md) · [API reference](../reference/api-reference.md) · [Task lifecycle](../concepts/task-lifecycle.md)
 
 :::
+
+## Notes and best practices
+
+- `state` must be JSON-serializable, and each save stores a full snapshot rather than an incremental log; keep state small and avoid writing large results repeatedly.
+- A checkpoint is not a transaction: work done after a save and before the next one still runs again on recovery, so every step must remain idempotent.
+- The reserved key `__checkpoint__` overwrites a business field of the same name in `data`; do not use that key for business data.
+- A business failure (`report_failure`) triggers no automatic retry and therefore no automatic resume; call `retry()` explicitly when you want to continue.
+- In-executor save functions return `False` / `None` without raising when called outside a task context, after the task ended or when checkpoints are disabled; treat that as "no progress to resume" rather than a task failure.
+- Submitting the same `task_id` again while the record exists raises `TaskAlreadyExistsError`; use `retry(task_id)` to resume an existing record, and use `resume_from_checkpoint=True` only when the record was deleted or is first created in another process — with an explicit `task_id`.

@@ -8,6 +8,13 @@ sidebar_position: 5
 
 NeoTask uses four priority levels. Lower numbers run first, so `CRITICAL` is dequeued first. Priority is fixed at submission time; since 1.11 you can adjust it while the task is still `pending` with `update_priority()`, and it never changes during execution.
 
+## Use cases
+
+- Separate tasks by business importance: alerting and billing at high priority, background cleanup at low priority.
+- Assign one priority to a whole batch when submitting similar tasks together.
+- Adjust dequeue order dynamically with `update_priority()` while a task is still `pending` (since 1.11).
+- Diagnose ordering issues within the same priority, with custom task IDs on Redis, or caused by prefetching.
+
 ## Priority values
 
 | Enum | Value | Use |
@@ -105,3 +112,12 @@ For order-sensitive workloads, set `enable_prefetch=False`, or use `worker_concu
 ## Delayed tasks
 
 Tasks submitted with `submit(..., delay=n)` enter the delayed queue first and move to the priority queue at their original priority once they are due. `delay=0` goes straight to the priority queue. The delayed queue is an in-process min-heap and is not persisted with storage.
+
+## Notes and best practices
+
+- Priority only controls dequeue order and never preempts running tasks; many low-priority long tasks delay `CRITICAL` work, so raise concurrency, split long tasks or use a separate TaskPool.
+- There is no priority aging: sustained high-priority traffic can starve `LOW` tasks; if you need fairness, rate-limit high-priority submissions in the business layer or split queues.
+- On Redis, equal scores are dequeued in lexicographic order, so unsorted custom `task_id` values break same-priority FIFO; use default IDs or SQLite when strict FIFO matters.
+- Public entry points accept only `0–3`; passing `-1`, `4` or a boolean raises `InvalidPriorityError`, and `-8..-1` are reserved for the kernel.
+- `update_priority()` only applies to `pending` tasks and never preempts `running` ones; a failed queue reorder does not roll back the field update.
+- With prefetching enabled, strict cross-priority order holds only per dequeue batch; disable prefetch, or use `worker_concurrency=1` with `prefetch_size=1` for order-sensitive workloads.

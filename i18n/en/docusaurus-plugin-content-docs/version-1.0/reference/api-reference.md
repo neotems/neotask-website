@@ -12,6 +12,13 @@ The public entry points are `TaskPool` and `TaskScheduler`. Unless noted otherwi
 from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig, TaskQuery
 ```
 
+## Use cases
+
+- Look up public methods, default arguments and return semantics of `TaskPool` and `TaskScheduler`.
+- Use as a quick reference for the 1.11 dependency, retry policy, task explanation and priority update APIs.
+- Match exceptions and error codes in the tables to diagnose failed calls.
+- Confirm exported symbols and import paths before writing host or operations scripts.
+
 ## TaskPool
 
 ```python
@@ -369,3 +376,12 @@ neotask events --storage redis --redis-url redis://127.0.0.1:6379/0 \
 The executor-scoped functions added in 1.1, `report_failure`, `report_cost`, `save_checkpoint`, `load_checkpoint`, and the synchronous variants `save_checkpoint_sync` and `load_checkpoint_sync`, are exported directly as well.
 
 Exports added in 1.3–1.7: `wait_for_signal` / `wait_for_signal_sync`, `GroupLimit`, `EventStoreConfig`, `EventRecord`, `TaskQuery`, and the exceptions `UnknownGroupError`, `EventStoreFullError`, `EventCursorExpiredError`, `WaitAllTimeoutError`, `InvalidTaskFieldError`, `IdempotencyConflictError` and `UnsupportedQueryError`. 1.8 adds the executor extension interfaces `neotask.executor.TaskExecutor`, `get_registry` and `ExecutorNotFoundError` (a registered name is referenced through `config.executor_type`); 1.11 adds `RetryPolicy`, `ParentTaskNotFoundError`, `ParentTaskNotSuccessError` and `InvalidPriorityError`. The `WebUIServer` console is not a top-level export; import it from `neotask.web.server`. See `neotask.__all__` for the complete list.
+
+## Notes and best practices
+
+- Unless noted otherwise, every synchronous method has an `_async` counterpart; call the `_async` version inside an event loop to avoid blocking.
+- Prefer `submit_many` / `submit_batch` over looping `submit()`: the former submits one by one and stops on first failure, while the latter rolls back the whole batch by default.
+- `resume_from_checkpoint` requires an explicit `task_id`; `metadata` queries only allow keys listed in `metadata_index_keys`, and unregistered keys raise `UnsupportedQueryError`.
+- `wait_all()` does not raise on an individual failure and returns `None` for missing tasks, raising `WaitAllTimeoutError` only past the shared deadline; `wait_for_result()` raises on failure, cancellation or timeout.
+- `wait_for_signal` / `wait_for_signal_sync` are module-level functions rather than `TaskPool` methods; the in-executor `report_failure(reason, detail)` differs in signature from `TaskPool.report_failure(task_id, ...)`.
+- `get_health_status()` is cached for 5 seconds; `get_metrics()` only reads counters and aggregate queries — use `get_stats()` or `get_task()` when you need task details.

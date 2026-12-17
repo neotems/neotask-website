@@ -8,6 +8,12 @@ sidebar_position: 8
 
 排查 NeoTask 问题有一条固定顺序：先确认任务处于哪个状态，再看这个状态由哪一层负责，最后检查那一层的输入（提交参数、配置、存储与上游依赖）。本文按现象组织，便于直接对照。
 
+## 使用场景
+
+- 任务卡在 `pending` / `running`、提交报错、结果为空或重复执行时，按现象对照常见原因与处理。
+- 需要分析日志关键字、查看错误诊断与全局快照时查阅本文。
+- 排查部署与性能问题（吞吐、延迟、内存增长），以及确认 `waiting` 超时、事件重复投递等常见行为疑问。
+
 ## 常见问题 {#common-issues}
 
 | 现象 | 常见原因 | 处理 |
@@ -187,3 +193,12 @@ SQLite 会在启动时自动补齐缺失列；跨后端或跨大版本迁移请�
 **仍未解决**：带上 `neotask.__version__`、后端类型、任务状态、`get_metrics()` 快照与相关日志，在 [GitHub Issues](https://github.com/neopen/neotask/issues) 提问。请勿公开粘贴包含密钥或业务数据的日志。
 
 :::
+
+## 注意事项与建议
+
+- 排查顺序固定：先看任务状态与 `get_task()` / `get_result()` 字段，再看 `get_metrics()` 全局快照，最后检查提交参数、配置、存储与上游依赖。
+- `wait_for_result()` 超时只影响调用方、不会取消任务；`waiting` 任务除非设置 `waiting_timeout` 否则不会自动超时，也可调用 `cleanup_expired_waiting()` 或 `cancel()` 结束。
+- 直接传入的同步函数会被包装为异步调用，但协程内调用阻塞代码仍会阻塞整个事件循环；这类逻辑应放入 `ThreadExecutor` 或 `ProcessExecutor`。
+- 锁只能降低重复执行概率，不能替代业务幂等；跨节点部署需使用 Redis 锁，并用稳定的业务键做去重或 upsert。
+- `delete(task_id)` 不撤销已发生的副作用也不中断执行，排队中的任务应先 `cancel()`。
+- 提问前准备 `neotask.__version__`、后端类型、任务状态、`get_metrics()` 快照与相关日志，不要公开粘贴包含密钥或业务数据的日志。

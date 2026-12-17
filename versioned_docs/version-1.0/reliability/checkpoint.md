@@ -8,6 +8,12 @@ sidebar_position: 3
 
 1.1 起 NeoTask 支持断点续跑：任务在执行过程中把中间状态写入 checkpoint 仓储，任务被重试或重新提交时，最近一次状态会注入 `data["__checkpoint__"]`，业务代码不必从头开始。它适合分页导入、批量处理、长链路调用等可以按进度切分的任务。
 
+## 使用场景
+
+- 分页导入、批量处理、长链路调用等可按进度切分的任务：定期保存中间状态，重试或重新提交时从最近 checkpoint 恢复。
+- 任务自动重试或 `retry()` 手动重试时，希望从上次进度继续而不是从头开始。
+- 进程执行器的父进程或外部调度组件需要在任务之外读写进度时，使用 `pool.save_checkpoint()` / `pool.load_checkpoint()` 任务级 API。
+
 ## 启用与配置
 
 ```python
@@ -122,3 +128,12 @@ pool.event_bus.subscribe("task.checkpointed", on_checkpointed)
 **相关页面：**[故障恢复](./failure-recovery.md) · [持久化存储](../concepts/persistence.md) · [API 参考](../reference/api-reference.md) · [任务生命周期](../concepts/task-lifecycle.md)
 
 :::
+
+## 注意事项与建议
+
+- `state` 必须可 JSON 序列化，保存的是完整快照而非增量日志；状态应保持精简，避免把大结果反复写入存储。
+- checkpoint 不是事务：保存之后、下一次保存之前的工作在恢复时仍会重复执行，因此每一步仍需幂等。
+- 保留键 `__checkpoint__` 会覆盖 `data` 中的同名业务字段，业务数据不要使用该键。
+- 业务失败（`report_failure`）不会触发自动重试，也不会自动续跑；需要续跑时显式调用 `retry()`。
+- 执行器内的保存函数在任务上下文外、任务已结束或未启用时返回 `False` / `None` 而不抛异常，应视为「这次没有进度可续」而不是任务失败。
+- 同一 `task_id` 记录仍存在时重复 `submit()` 会抛 `TaskAlreadyExistsError`；复用已有记录续跑用 `retry(task_id)`，删除记录或在另一进程首次创建时才用 `resume_from_checkpoint=True`，且必须显式提供 `task_id`。

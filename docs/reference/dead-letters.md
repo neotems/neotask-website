@@ -8,6 +8,12 @@ sidebar_position: 8
 
 死信分两类：事件死信可以重放；任务死信只读，重放需要运行中的任务池。
 
+## 使用场景
+
+- 排查持久化事件投递持续失败的消费者：查看原因分布后批量 replay。
+- 清理不再需要的事件死信：按消费者 purge（需二次确认）。
+- 查看任务死信（只读），决定在运行中的任务池里 `retry()` 或重新提交。
+
 ## 事件死信
 
 Web 操作台 `/deadletters` 支持：
@@ -47,3 +53,10 @@ neotask deadletters purge --kind event --yes --storage redis --redis-url ...
 - 单节点视图；不跨节点聚合。
 
 相关：[Web 操作台](./web-console.md) · [可靠持久化事件](../reliability/event-store.md)
+
+## 注意事项与建议
+
+- 事件死信可重放；任务死信只读，重放需在运行中的任务池里 `retry()` 或重新提交。
+- purge 会删除数据，类型/原因筛选不限制清理范围；写操作复用同源校验、token 与审计。
+- 单节点视图，不跨节点聚合。
+- 重放不改变已提交位点，可能重复投递，消费者需按 `event_id` 幂等。

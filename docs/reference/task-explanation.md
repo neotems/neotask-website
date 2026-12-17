@@ -54,7 +54,7 @@ info = await pool.explain_task_async(task_id)  # 异步
 | `last_error` | 取自 `error_info` 的稳定错误码与可重试标记 |
 | `suggestions` | 按确定性规则生成的原因与操作建议 |
 
-## 典型用途
+## 使用场景
 
 - 判断子任务是否因父任务尚未成功而阻塞。
 - 查看任务在即时队列还是延迟队列，以及下一次重试延迟。
@@ -72,3 +72,11 @@ for line in info["suggestions"]:
 - schema 只做增量字段扩展；不兼容调整会提升 `schema_version`。
 - 建议文案是确定性规则，不做概率诊断。
 - 相关页面：[任务依赖](../concepts/task-dependencies.md) · [重试策略](../concepts/retry-policy.md) · [优先级队列](../concepts/priority-queue.md)
+
+## 注意事项与建议
+
+- 只读接口：不加载也不返回 `data` / `result`，调用不会改变任务状态，可以放心用于排障与宿主展示。
+- schema 只做增量字段扩展，不兼容调整会提升 `schema_version`；解析方应按 `schema_version` 判断兼容性。
+- 建议文案由确定性规则生成，不做概率诊断，适合展示与脚本辅助，不要当作业务决策的唯一依据。
+- 任务不存在时返回 `None`，调用方需自行判空；`TaskScheduler` 提供同名委托方法。
+- 判断子任务是否被阻塞看 `dependency.blocked`；`queue.queued` 与 `queue.delayed` 均为 `false` 表示未排队，重试预算耗尽时 `retry.next_delay` 为 `null`。

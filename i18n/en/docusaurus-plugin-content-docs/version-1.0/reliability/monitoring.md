@@ -8,6 +8,13 @@ sidebar_position: 7
 
 NeoTask offers three capabilities: task metrics, health checks and metric reporting. Core metrics are in-process data and no HTTP endpoint starts by default; when you need a UI or a JSON entry point, you can start the lightweight `WebUIServer` manually.
 
+## Use cases
+
+- Add metric snapshots, periodic push and health checks to your service and wire them into existing monitoring or probes.
+- Do high-frequency reporting with the lightweight `get_metrics()` snapshot or the `on_metrics()` periodic push.
+- Watch event bus backpressure (dropped events, slow handlers) and, for 1.6 durable events, consumer progress and dead letters.
+- Enable `WebUIServer` or `PrometheusReporter` when you need a UI or Prometheus scraping.
+
 ## Stats snapshot
 
 ```python
@@ -275,3 +282,12 @@ await manager.start()
 Metrics are derived from lifecycle events: `task.created`, `task.started`, `task.completed`, `task.failed`, `task.cancelled` and `task.retry`. Metrics therefore cover only the events produced or consumed by the current process; cross-node aggregation requires shipping each node's data to the same monitoring system. When a bounded event queue drops events, event-based statistics lose the corresponding records as well.
 
 The `task.checkpointed` and `task.cost_reported` events added in 1.1 are not part of the built-in throughput and duration statistics; use them for application-side collection of checkpoint versions and cost details.
+
+## Notes and best practices
+
+- Core metrics are in-process data and no HTTP endpoint starts by default; enable `WebUIServer` manually for a UI or `/metrics`, and note it targets single-node operations without multi-tenancy, orchestration views or historical audit storage.
+- Metrics are derived from lifecycle events and cover only events produced or consumed by the current process; cross-node aggregation requires shipping each node's data to the same monitoring system, and dropped events in a bounded queue cause missing statistics.
+- Duration percentiles come from a sliding window (1000 samples by default), not full history; combine with external monitoring for long-tail metrics.
+- `get_health_status()` caches its result for 5 seconds; `get_metrics()` only reads counters and aggregate queries — use `get_stats()` or `get_task()` when you need task details.
+- `PrometheusReporter` depends on `aiohttp`, which is not in NeoTask's dependencies or extras, so install it yourself; it pushes metrics via Pushgateway and exposes no `/metrics` endpoint.
+- Put remote console access behind an authenticating proxy and enable `token`; `TaskPool` / `TaskScheduler` never mount `WebUIServer` automatically, so instantiate it yourself.

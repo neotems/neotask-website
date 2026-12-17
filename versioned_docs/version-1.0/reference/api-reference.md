@@ -12,6 +12,13 @@ sidebar_position: 1
 from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig, TaskQuery
 ```
 
+## 使用场景
+
+- 查阅 `TaskPool` 与 `TaskScheduler` 的公开方法、参数默认值与返回语义。
+- 需要 1.11 的依赖、重试策略、任务解释与优先级调整 API 时作为速查。
+- 对照异常表与错误码定位调用失败原因。
+- 编写宿主或运维脚本前确认导出项与导入路径。
+
 ## TaskPool
 
 ```python
@@ -369,3 +376,12 @@ neotask events --storage redis --redis-url redis://127.0.0.1:6379/0 \
 1.1 新增的执行器内函数 `report_failure`、`report_cost`、`save_checkpoint`、`load_checkpoint` 与同步版本 `save_checkpoint_sync`、`load_checkpoint_sync` 也直接导出。
 
 1.3–1.7 新增的导出：`wait_for_signal` / `wait_for_signal_sync`、`GroupLimit`、`EventStoreConfig`、`EventRecord`、`TaskQuery`，以及异常 `UnknownGroupError`、`EventStoreFullError`、`EventCursorExpiredError`、`WaitAllTimeoutError`、`InvalidTaskFieldError`、`IdempotencyConflictError`、`UnsupportedQueryError`。1.8 新增执行器扩展接口 `neotask.executor.TaskExecutor`、`get_registry` 与 `ExecutorNotFoundError`（注册名通过 `config.executor_type` 引用）；1.11 新增 `RetryPolicy`、`ParentTaskNotFoundError`、`ParentTaskNotSuccessError` 与 `InvalidPriorityError`。操作台 `WebUIServer` 不在一级导出，需从 `neotask.web.server` 导入。完整列表见 `neotask.__all__`。
+
+## 注意事项与建议
+
+- 除特别标注外每个同步方法都有同名 `_async` 版本；在事件循环内应调用 `_async` 版本，避免阻塞。
+- 批量提交优先用 `submit_many` / `submit_batch` 替代循环 `submit()`：前者逐条提交、失败即中断，后者默认整批回滚。
+- `resume_from_checkpoint` 需配合显式 `task_id`；`metadata` 查询只允许 `metadata_index_keys` 中登记的键，未登记会抛 `UnsupportedQueryError`。
+- `wait_all()` 单项失败不抛异常、缺失项为 `None`，只有超过共享截止才抛 `WaitAllTimeoutError`；`wait_for_result()` 在失败、取消或超时都会抛异常。
+- `wait_for_signal` / `wait_for_signal_sync` 是模块级函数而非 `TaskPool` 方法；执行器内的 `report_failure(reason, detail)` 与 `TaskPool.report_failure(task_id, ...)` 参数不同，注意区分。
+- `get_health_status()` 缓存 5 秒；`get_metrics()` 只读取计数与聚合查询，需要任务明细时改用 `get_stats()` 或 `get_task()`。

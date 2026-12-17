@@ -17,6 +17,12 @@ stateDiagram-v2
     waiting --> failed: wait timeout
 ```
 
+## Use cases
+
+- Approval flows: suspend before a critical action such as publishing and release or reject it with an external `signal()`.
+- Waiting for manual data or callbacks: free the Worker concurrency slot and continue once the outside fills in the data.
+- Long waits that must not hold a concurrency slot: `wait_for_signal()` releases the slot on suspend and re-enqueues after waking.
+
 ## Waiting inside the executor
 
 Async tasks use `await wait_for_signal()`; thread executors use `wait_for_signal_sync()`:
@@ -89,3 +95,12 @@ With [persistent events](../reliability/event-store.md) enabled, these three eve
 - Set a sensible `waiting_timeout` for approval flows so tasks do not hang forever.
 - Rerunning the executor means side effects must be idempotent; do not commit irreversible external actions before suspending.
 - Many waiting tasks occupy storage records rather than execution slots, but `ttl` and terminal cleanup are still recommended to bound the volume.
+
+## Notes and best practices
+
+- After waking, the executor reruns from the start and `wait_for_signal()` returns the payload directly; side effects before suspending must be idempotent, or use [checkpoint resume](../reliability/checkpoint.md) for intermediate state — never commit irreversible external actions before suspending.
+- `signal()` accepts only the `waiting` state; duplicate wake-ups or changed states return `False`, and a failed enqueue rolls back to `waiting` so the caller can retry later.
+- The timeout scan sets the task to `failed` with `failure_reason` set to `waiting_timeout` and no automatic retry; set a sensible `waiting_timeout` for approval flows and use `cleanup_expired_waiting()` as a manual fallback.
+- Process executors have no execution context and `wait_for_signal()` raises `RuntimeError`; switch to the async executor or to `wait_for_signal_sync()` in the thread executor.
+- Suspending releases both the Worker concurrency slot and the group concurrency quota, and waking requires group admission again; waiting and waking consume no retry budget and keep `retry_count` unchanged.
+- After a process restart `waiting` tasks stay waiting: they neither run nor get reclaimed; many waiting tasks occupy storage records rather than slots, so pair them with `ttl` and terminal cleanup to bound the volume.

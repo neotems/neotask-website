@@ -8,6 +8,12 @@ sidebar_position: 7
 
 `neotask cluster status` read-only aggregates Redis node heartbeats and process summaries for a global glance; it is not a cross-node control plane.
 
+## Use cases
+
+- Inspect node heartbeats and process summaries (`active / draining / stopped / reclaimed / stale / missing`) in multi-node Redis deployments.
+- Wire `--json` + `--strict` into CI or alerting; the command exits non-zero when stale/stopped/missing nodes exist.
+- Get a read-only global glance without performing any writes.
+
 ## Command
 
 ```bash
@@ -38,3 +44,10 @@ neotask cluster status --redis-url ... --stale-after 30 --strict
 - No cross-node task details or actions.
 
 Related: [operations](./operations.md)
+
+## Notes and best practices
+
+- Read-only and Redis-only; use `neotask worker status` for SQLite/memory single-process runs.
+- No cross-node task details or actions and no control plane.
+- Global queue depth is read once and never summed per node.
+- Use the relevant ops entry point for mutating operations; this command never changes state.

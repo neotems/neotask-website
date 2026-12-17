@@ -8,6 +8,12 @@ sidebar_position: 11
 
 1.8 provides stable executor extension points: plug in a custom executor without modifying the core package and pass host or sandbox options through unchanged. Built-in async / thread / process executor behavior is unchanged.
 
+## Use cases
+
+- Plug a host runtime or sandbox protocol (WebAssembly, remote execution, a private scheduler) into the same execution pipeline by implementing `execute_with_progress()`.
+- Give stateful service objects a custom construction lifecycle beyond the default `ClassExecutor` wiring.
+- Distribute an executor via the `neotask.executors` entry-point so projects share one implementation without touching the core package.
+
 ## Executor protocol
 
 Subclass `TaskExecutor` and override `execute_with_progress()` to read per-task options:
@@ -72,3 +78,10 @@ The core never interprets the options or validates sandbox or host protocols. Ev
 :::
 
 Related: [Architecture overview](./architecture.md) · [Configuration reference](../start/configuration.md)
+
+## Notes and best practices
+
+- `executor_options` is persisted with the task and passed through all three backends and workers; keep secrets and non-serializable objects out of it.
+- Register the name before using it; an unregistered name raises `ExecutorNotFoundError` during factory construction.
+- The core never interprets or validates the options; cross-process isolation, sandboxes and resource quotas belong to the host or a companion component.
+- Every `submit_chain` step accepts `executor_options`; pass them per step when later steps need different options.

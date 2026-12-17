@@ -8,6 +8,12 @@ sidebar_position: 11
 
 1.8 提供稳定的执行器扩展点：无需修改核心包，即可接入自定义执行器，并把宿主或沙箱选项原样透传给执行器。默认的异步 / 线程 / 进程执行器行为不变。
 
+## 使用场景
+
+- 接入宿主运行时或沙箱协议，例如 WebAssembly、远程执行或私有调度器，通过实现 `execute_with_progress()` 挂到同一执行链路上。
+- 让带状态的服务对象复用自定义构造逻辑，超出 `ClassExecutor` 的默认装配方式。
+- 在发行版里用 `neotask.executors` entry-point 注册执行器，多个项目共享同一实现而不改核心包。
+
 ## 执行器协议
 
 自定义执行器继承 `TaskExecutor`，可覆盖 `execute_with_progress()` 读取逐任务选项：
@@ -72,3 +78,10 @@ with TaskPool(uppercase_handler, config=config) as pool:
 :::
 
 相关：[架构概览](./architecture.md) · [配置参考](../start/configuration.md)
+
+## 注意事项与建议
+
+- `executor_options` 会随任务落库并透传三后端与 Worker，不要写密钥或不可序列化对象。
+- 注册名必须先注册再使用；未注册的名字在工厂构造阶段抛 `ExecutorNotFoundError`。
+- 核心不解释也不校验选项内容；跨进程隔离、沙箱与资源配额由宿主或伴随组件负责。
+- `submit_chain` 的每一步都支持 `executor_options`，若各段不同需逐段传入。

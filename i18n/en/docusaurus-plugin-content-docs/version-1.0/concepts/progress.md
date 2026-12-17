@@ -8,6 +8,12 @@ sidebar_position: 10
 
 1.10 adds optional stages on top of percentage progress, so long tasks can show `2/3 · inference`. `progress` remains the only authoritative value; `step/total_steps` are display metadata.
 
+## Use cases
+
+- Show staged progress on long tasks with `step` / `total_steps`, such as `2/3 · inference` plus a percentage.
+- Render the percentage and current stage in a task detail page, console or host UI.
+- Push progress to dashboards or subscribers through the `task.progress` event.
+
 ## API
 
 ```python
@@ -47,3 +53,10 @@ Thread executors use `report_progress_sync()` with the same signature.
 - Stages are display metadata only; they do not affect completion, priority or retry decisions.
 - The process executor cannot access the ContextVar, so `report_progress()` is unavailable there.
 - Related: [task context](../concepts/task-context.md) · [monitoring](../reliability/monitoring.md)
+
+## Notes and best practices
+
+- Provide `step` and `total_steps` together and keep `1 <= step <= total_steps`; otherwise `InvalidTaskFieldError` is raised.
+- `progress` remains authoritative and is set to 1.0 on success; stages are display metadata only and never affect retry or priority.
+- The process executor cannot access the ContextVar, so `report_progress()` is unavailable; use an async or thread executor.
+- Progress writes are throttled and the stage fields are `null` when never reported; do not use them for timing control.

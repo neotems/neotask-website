@@ -14,6 +14,12 @@ sidebar_position: 6
 | 查看/重放/清理死信 | [死信运维](./dead-letters.md) |
 | SQLite compact、备份/恢复/迁移 | [存储维护](./storage-maintenance.md) |
 
+## 使用场景
+
+- 找运维入口：cluster status / 死信 / 存储维护各自在哪一页。
+- 生成脱敏诊断包：`neotask diagnose` 导出配置白名单、指标、健康与近期失败摘要。
+- 单机多进程查看聚合状态：`neotask worker status`。
+
 ## 诊断与多进程状态
 
 ```bash
@@ -33,3 +39,10 @@ neotask worker status --state-file logs/neotask-state.json
 跨节点视图、分布式配额与远程控制面不在 1.x 范围内。
 
 :::
+
+## 注意事项与建议
+
+- 本页只做导航，具体能力与参数到各独立页面查看。
+- 所有入口都面向当前节点，不提供跨节点控制面或远程操作。
+- `diagnose` 不含业务 `data`、Redis URL 自动脱敏，但输出仍属运维敏感信息，注意存放权限。
+- 写操作（如存储迁移、死信清理）通常需要 `--apply` 或二次确认，先在预发验证。

@@ -8,6 +8,12 @@ sidebar_position: 8
 
 NeoTask troubleshooting follows a fixed order: confirm the task's state, identify which layer owns that state, then check that layer's inputs (submit parameters, config, storage and upstream dependencies). This page is organized by symptom for direct lookup.
 
+## Use cases
+
+- Match symptoms to common causes and fixes when tasks stick in `pending` / `running`, submissions fail, results are empty or tasks run twice.
+- Consult this page when analyzing log keywords, error diagnosis and the global snapshot.
+- Troubleshoot deployment and performance issues (throughput, latency, memory growth) and confirm common behavior questions such as `waiting` timeouts and duplicate event delivery.
+
 ## Common issues {#common-issues}
 
 | Symptom | Likely cause | Action |
@@ -187,3 +193,12 @@ SQLite adds missing columns automatically at startup; for cross-backend or major
 **Still stuck:** open an issue on [GitHub Issues](https://github.com/neopen/neotask/issues) with `neotask.__version__`, backend type, task state, the `get_metrics()` snapshot and relevant logs. Never paste logs containing secrets or business data publicly.
 
 :::
+
+## Notes and best practices
+
+- Follow the fixed diagnosis order: check task state and `get_task()` / `get_result()` fields first, then the `get_metrics()` global snapshot, and finally submit parameters, config, storage and upstream dependencies.
+- A `wait_for_result()` timeout affects only the caller and never cancels the task; `waiting` tasks do not time out automatically unless `waiting_timeout` is set, and can also be ended with `cleanup_expired_waiting()` or `cancel()`.
+- Passing a plain sync function wraps it as an async call, but blocking code called inside a coroutine still blocks the whole event loop; move such logic to `ThreadExecutor` or `ProcessExecutor`.
+- Locks only reduce the chance of duplicate execution and never replace business idempotency; multi-node deployments need Redis locks plus deduplication or upsert on a stable business key.
+- `delete(task_id)` neither reverts side effects that already happened nor stops in-flight execution; call `cancel()` first for queued tasks.
+- Before asking for help, prepare `neotask.__version__`, backend type, task state, the `get_metrics()` snapshot and relevant logs, and never paste logs containing secrets or business data publicly.

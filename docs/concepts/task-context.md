@@ -8,6 +8,13 @@ sidebar_position: 4
 
 1.1 补齐了三类“任务之间”的能力：父子任务关联、外部指定 `task_id`，以及 memory 模式下的进程内共享上下文（Blackboard）。默认父子关联只负责记录与查询；1.11 起可用 `parent_trigger="success"` 建立单父执行依赖，见 [任务依赖与链式提交](./task-dependencies.md)。
 
+## 使用场景
+
+- 追踪父子任务：用 `parent_task_id` 建立关联，`get_children` / `get_parent` 查询。
+- 把业务主键映射到任务 ID：用外部 `task_id` 防止同一 ID 被重复创建。
+- 按业务维度检索、统计、清理：`task_type` / `batch_id` / `tags` / `metadata`。
+- handler 内读取只读快照：`current_task()`；进程内共享状态（仅 memory）：Blackboard。
+
 ## 父子任务关联
 
 提交时传入 `parent_task_id`，即可把子任务挂在父任务下。默认仍只建立关联：不校验父任务是否存在，也不会改变执行顺序或触发父任务等待。1.11 需要“父成功后再执行”时，改用 `depends_on=parent_id` 或显式 `parent_trigger="success"`，见 [任务依赖与链式提交](./task-dependencies.md)。
@@ -140,3 +147,12 @@ pool.context_delete("feature_flags")
 **相关页面：**[API 参考](../reference/api-reference.md) · [断点续跑](../reliability/checkpoint.md) · [成本与耗时](../reliability/cost-tracking.md) · [持久化存储](./persistence.md)
 
 :::
+
+## 注意事项与建议
+
+- 默认的 `parent_task_id` 只建立关联，不校验父任务存在，也不改变执行顺序；需要父成功后再执行时改用 `depends_on` 或 `parent_trigger="success"`。
+- 父任务不做自动汇总，`get_children()` 只返回 ID；需要汇总时由业务代码调用 `wait_all()`、`get_result()` 自行判断。
+- `submit_batch()` 与 `create_pending_task()` 没有 `parent_task_id` 参数，需要父子关联时逐条 `submit()`；单个父任务下大量子任务建议分页消费。
+- 外部 `task_id` 的唯一性只防止重复创建，不代表只执行一次；重新执行已有 ID 用 `retry(task_id)`，删除记录也会一并删除其 checkpoint。
+- `metadata` 中未登记到 `metadata_index_keys` 白名单的键无法查询，会抛 `UnsupportedQueryError`；`task_id` 防重复创建、`idempotency_key` 防重复提交，作用域都仅限当前 NeoTask 存储。
+- `current_task()` 在进程执行器中返回 `None`，需显式传参；Blackboard 仅 memory 后端可用，进程退出即丢失，且不提供跨键事务。

@@ -8,6 +8,12 @@ sidebar_position: 3
 
 以下建议来自 1.x 系列的实际行为约束，不是通用最佳实践清单。每条都对应一个具体限制。
 
+## 使用场景
+
+- 首次从开发环境切换到生产环境，需要一份经过约束校验的配置起点。
+- 上线前逐项核对执行器幂等、并发与超时、重试、存储选型与可观测性配置。
+- 排查线上任务重复执行、超时回收或重启丢任务等问题时，对照对应约束逐条检查。
+
 ## 生产配置模板
 
 下面是一份 Redis 多节点部署的起点配置，不是所有场景的通用答案。每个实例必须使用唯一 `node_id`。使用 `TaskPoolConfig.redis()` 工厂时 `lock_type` 会自动设为 `redis`；这里直接构造配置，因此需要显式指定。
@@ -122,3 +128,12 @@ pool = TaskPool(executor=handle, config=config)
 这张表用于上线前逐项确认。具体参数含义与默认值见 [配置参考](./configuration.md)，故障处理流程见 [故障恢复](../reliability/failure-recovery.md)。
 
 :::
+
+## 注意事项与建议
+
+- 生产配置模板只是 Redis 多节点部署的起点：每个实例必须使用唯一 `node_id`，直接构造配置时需显式设置 `lock_type="redis"`。
+- 长任务除 `task_timeout` 外还要同时调大任务级 `ttl`，否则回收器会按默认 3600 秒判定运行超时。
+- 任务可能因重试、超时回收或节点宕机被再次执行，业务必须幂等；参数错误、数据校验失败等确定性结果用 `report_failure()` 终结而不是依赖重试。
+- 自动重试延迟是 `retry_delay × n` 的线性延迟而非指数退避；1.11 起可用 `RetryPolicy` 配置 fixed / exponential 与延迟上限。
+- 高频监控用 `get_metrics()` / `on_metrics()`，探针用 `get_health_status()`（结果缓存 5 秒），不要用 `get_stats()` 承担高频轮询或探针。
+- 停机使用 `shutdown(graceful=True, timeout=...)`；周期任务只有在 SQLite / Redis 且 `enable_persistence=True` 时才能跨重启恢复。

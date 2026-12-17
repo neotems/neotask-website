@@ -8,6 +8,13 @@ sidebar_position: 7
 
 NeoTask 提供任务指标、健康检查与指标上报三类能力。核心指标都是进程内数据，默认不启动 HTTP 端点；需要界面或 JSON 入口时，可手动启用轻量 `WebUIServer`。
 
+## 使用场景
+
+- 为服务添加指标快照、周期推送与健康检查，接入现有监控或探针。
+- 用 `get_metrics()` 轻量快照或 `on_metrics()` 周期推送做高频上报。
+- 观测事件总线背压（丢弃事件、慢回调）与 1.6 持久化事件的消费进度与死信。
+- 需要界面或 Prometheus 抓取时，启用 `WebUIServer` 或 `PrometheusReporter`。
+
 ## 统计快照
 
 ```python
@@ -275,3 +282,12 @@ await manager.start()
 指标由生命周期事件推导：`task.created`、`task.started`、`task.completed`、`task.failed`、`task.cancelled`、`task.retry`。因此指标只覆盖当前进程产生或消费的事件，跨节点汇总需要把各节点数据送到同一个监控系统。有界事件队列发生丢弃时，依赖事件的统计也会缺失对应记录。
 
 1.1 新增的 `task.checkpointed` 与 `task.cost_reported` 不参与内置吞吐与耗时统计，可用于业务侧采集 checkpoint 版本与成本明细。
+
+## 注意事项与建议
+
+- 核心指标都是进程内数据，默认不启动 HTTP 端点；需要界面或 `/metrics` 时手动启用 `WebUIServer`，它面向单节点运维，不提供多租户、编排视图或历史审计存储。
+- 指标由生命周期事件推导，只覆盖当前进程产生或消费的事件；跨节点汇总需把各节点数据送到同一监控系统，有界队列丢弃事件时相关统计也会缺失。
+- 耗时分位数基于滑动窗口（默认 1000 条）而非全量历史，长尾指标需结合外部监控系统。
+- `get_health_status()` 结果缓存 5 秒；`get_metrics()` 只读计数与聚合查询，需要任务明细时改用 `get_stats()` 或 `get_task()`。
+- `PrometheusReporter` 依赖 `aiohttp`，不在 NeoTask 的依赖或 extras 中，需要自行安装；它通过 Pushgateway 推送指标，不暴露 `/metrics` 端点。
+- 远程访问操作台时应置于鉴权代理之后并启用 `token`；`TaskPool` / `TaskScheduler` 不会自动挂载 `WebUIServer`，需要自行实例化。

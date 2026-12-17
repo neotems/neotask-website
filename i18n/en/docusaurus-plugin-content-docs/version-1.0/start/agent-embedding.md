@@ -8,6 +8,13 @@ sidebar_position: 6
 
 NeoTask is an execution SDK embedded in the host process, not a standalone service. This page is navigation only; each capability has its own page.
 
+## Use cases
+
+- Embed NeoTask in a host process (web service, CLI or agent runtime) and quickly find the page for each capability.
+- Pick the right entry when you need to wait synchronously for results, read `current_task()`, show multi-stage progress or expose `snapshot()` to a UI.
+- Look up the docs for per-user / API key rate limits, result TTL control, or cluster status / dead letter / compact operations views.
+- Start from a minimal runnable example to confirm the embedding approach.
+
 ## Choose by need
 
 | Need | Page |
@@ -44,3 +51,11 @@ async def main():
 - `rate_limit_key` is process-local, not a global Redis quota.
 - The process executor does not propagate ContextVar across processes; `current_task()` returns `None`.
 - NeoTask does not ship an official Docker/Compose/Helm distribution; the host owns containerization.
+
+## Notes and best practices
+
+- `rate_limit_key` remains a process-local limit, not a global Redis quota; control quotas in the business layer when you need a global limit across nodes.
+- The process executor does not propagate ContextVar across processes and `current_task()` returns `None`, so pass arguments explicitly; progress reporting and checkpoints are unavailable there too.
+- NeoTask does not ship an official Docker/Compose/Helm distribution; the host owns containerization and deployment.
+- This page is navigation only; for exact parameters, defaults and version differences rely on each capability page and the configuration reference.
+- The minimal example uses the memory backend, which loses state on process exit; switch to SQLite / Redis and see the corresponding pages when you need persistence across restarts.

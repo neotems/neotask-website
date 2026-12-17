@@ -54,7 +54,7 @@ Returns `None` if the task does not exist. `TaskScheduler` provides the same del
 | `last_error` | Stable error code and retryable flag from `error_info` |
 | `suggestions` | Deterministic cause and action hints |
 
-## Typical uses
+## Use cases
 
 - Check whether a child is blocked because its parent has not succeeded.
 - See whether a task is in the immediate or delayed queue, plus its next retry delay.
@@ -72,3 +72,11 @@ for line in info["suggestions"]:
 - The schema only grows with additive fields; incompatible changes bump `schema_version`.
 - Suggestions are deterministic rules, not probabilistic diagnosis.
 - Related: [Task dependencies](../concepts/task-dependencies.md) · [RetryPolicy](../concepts/retry-policy.md) · [Priority queue](../concepts/priority-queue.md)
+
+## Notes and best practices
+
+- Read-only: it neither loads nor returns `data` / `result` and triggers no state change, so it is safe for troubleshooting and host display.
+- The schema only grows with additive fields and incompatible changes bump `schema_version`; parsers should check `schema_version` for compatibility.
+- Suggestions come from deterministic rules rather than probabilistic diagnosis; use them for display and script hints, not as the sole basis for business decisions.
+- Returns `None` when the task does not exist, so callers must handle null; `TaskScheduler` provides the same delegated methods.
+- Check `dependency.blocked` to see whether a child is blocked; `queue.queued` and `queue.delayed` both `false` mean not enqueued, and `retry.next_delay` is `null` once the retry budget is exhausted.

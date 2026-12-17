@@ -8,6 +8,13 @@ sidebar_position: 1
 
 NeoTask uses a facade structure: only `TaskPool` and `TaskScheduler` are public, while internally it is split by responsibility into dispatch, queue, execution, lifecycle, event and storage components. All nodes are peers and no central scheduler is involved.
 
+## Use cases
+
+- Get a quick picture of component boundaries and data flow during evaluation or design review, and see which components a submission passes through before completion.
+- Choose a storage backend, executor type or deployment topology by comparing the responsibility and capability tables.
+- Locate which layer — dispatch, queue, worker, lifecycle or storage — a stuck task, undelivered event or node reclamation issue belongs to.
+- Understand extension points and version boundaries before adding a custom executor or exposing read-only views to an agent host.
+
 ## Component relationships
 
 ```mermaid
@@ -158,3 +165,12 @@ In Redis mode every node consumes the same queue; there is no primary node, lead
 **Related pages:** [Task lifecycle](./task-lifecycle.md) · [Priority queue](./priority-queue.md) · [Distributed deployment](./distributed.md) · [Persistence](./persistence.md)
 
 :::
+
+## Notes and best practices
+
+- All nodes are peers with no master or election: do not base scheduling decisions on `TaskPool.is_leader()`, and remember that ordering only covers dequeue order, not cross-node completion order.
+- Execution context is bound to a single run via contextvars; the process executor cannot see checkpoint, cost or business-failure context, so the parent process must report on its behalf.
+- For full event auditing keep `event_queue_max_size=None` and avoid blocking inside subscriber callbacks; a bounded queue drops new events.
+- Durable events are node-local: when multiple processes share SQLite / Redis, give each process a distinct consumer name; events are not forwarded across nodes.
+- Dependency release and propagation rely on shared storage and work only within the same store; there is no cross-host dependency.
+- Remember the limits of each deployment topology: memory loses everything on exit, SQLite has a single writer, and Redis requires a unique `node_id`.

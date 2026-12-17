@@ -27,6 +27,12 @@ server.stop()
 pip install "neotask[ui]"
 ```
 
+## Use cases
+
+- Single-node manual triage: browse tasks, filter `waiting`, inspect detail and events.
+- Manual intervention: cancel / retry / signal one or a batch of tasks.
+- Dead-letter handling: filter event dead letters, batch replay and per-consumer purge.
+
 ## Parameters
 
 | Parameter | Default | Notes |
@@ -100,3 +106,11 @@ See [dead-letter operations](./dead-letters.md) for filtering, replay, purge and
 **Scope:** the console is for single-node diagnosis and manual intervention. It provides no multi-tenancy, orchestration view, permission system or audit storage; those capabilities belong to a platform layer above.
 
 :::
+
+## Notes and best practices
+
+- Listens on `127.0.0.1` only by default; put it behind an authenticating proxy and enable `token` for remote access.
+- Write endpoints require JSON `Content-Type` and same-origin checks; a missing `token` returns `401`.
+- Pagination and batch sizes are capped (`limit` defaults to 50 with a maximum of 200; batch `task_ids` at most 200).
+- The event view depends on persistent events and returns `501` when they are disabled.
+- No multi-tenancy, permission system or historical audit storage is provided.

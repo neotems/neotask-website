@@ -14,6 +14,12 @@ This page is navigation only; each capability has its own page. Every entry targ
 | Inspect, replay or purge dead letters | [Dead letters](./dead-letters.md) |
 | SQLite compact, backup/restore/migrate | [Storage maintenance](./storage-maintenance.md) |
 
+## Use cases
+
+- Locate each ops capability: cluster status / dead letters / storage maintenance.
+- Produce a redacted diagnostics bundle with `neotask diagnose` (config allowlist, metrics, health, recent failures).
+- Inspect aggregate state of single-host multiprocessing with `neotask worker status`.
+
 ## Diagnostics and multiprocess status
 
 ```bash
@@ -33,3 +39,10 @@ Independent pages: [cluster status](./cluster-status.md) · [Dead letters](./dea
 Cross-node views, distributed quotas and remote control planes are outside 1.x.
 
 :::
+
+## Notes and best practices
+
+- This page is navigation only; each capability has its own page.
+- Every entry targets the current node and provides no cross-node control plane or remote operations.
+- `diagnose` excludes business `data` and redacts Redis URLs, but the bundle is still sensitive; restrict access to it.
+- Mutating operations (storage migration, dead-letter purge) typically need `--apply` or confirmation; validate them in staging first.

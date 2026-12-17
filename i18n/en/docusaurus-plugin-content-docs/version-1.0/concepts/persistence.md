@@ -8,6 +8,13 @@ sidebar_position: 7
 
 The storage backend determines whether task records, queues and periodic definitions survive a process exit. NeoTask 1.x provides three implementations — memory, SQLite and Redis — selected with `storage_type`. The durable events added in 1.6 reuse the same backend: once enabled, events and consumer offsets are retained under the same rules described here.
 
+## Use cases
+
+- Choose between development/testing, single-host persistence and multi-node peer deployments by comparing memory / SQLite / Redis capabilities and limits.
+- Confirm which data actually survives a restart when you need tasks, queues, periodic definitions or checkpoints to be retained.
+- Understand how durable events and consumer offsets follow the same backend retention rules when enabling `event_store`.
+- Plan upgrades of older SQLite databases or terminal cleanup and archival with the automatic upgrade and cleanup rules.
+
 ## Comparison
 
 |  | memory | SQLite | Redis |
@@ -142,3 +149,12 @@ pool.purge_completed(
 A task-level `ttl` is the **result retention period** (completion time + `ttl`), not an execution timeout; execution timeouts use `task_timeout`. To keep audit records long term, disable automatic cleanup or set a larger `terminal_retention_seconds` and archive records yourself. Checkpoints of cleaned-up tasks are deleted as well; the dead letter queue still expires per `dead_letter_ttl` (7 days by default) and is unaffected by terminal cleanup. See [storage maintenance](../reference/storage-maintenance.md) for SQLite compaction.
 
 Durable events have their own pruning loop: lifecycle events follow `terminal_retention_seconds` and progress events follow `progress_retention_seconds`, pruned in batches every `prune_interval`. **Deleting a task or cleaning up terminal records never deletes events**; events are retained under their own policy, and `purge_task_events(task_id)` removes them immediately when needed. The upper bounds are controlled by `max_total_events` and `max_events_per_task`; see [Reliable durable events](../reliability/event-store.md) for the behavior when they are exceeded.
+
+## Notes and best practices
+
+- The memory backend loses all tasks, queues and periodic definitions on process exit and creates no heartbeat, reclaimer or dead letter queue; use it only for development and tests.
+- SQLite writes are serialized, so more workers do not scale linearly; keep a single writer in production and switch to Redis for high write concurrency.
+- With Redis, all nodes must connect to the same database and use a unique `node_id`; when constructing config manually, set `lock_type` to `"redis"` explicitly.
+- A task-level `ttl` is the result retention period, not an execution timeout — use `task_timeout` for the latter; for long-term audit records disable automatic cleanup or raise `terminal_retention_seconds` and archive yourself.
+- The delayed heap, Blackboard, real-time EventBus events and metrics are not persisted; delayed tasks waiting at restart are not re-enqueued automatically.
+- Deleting a task or cleaning terminal records never deletes durable events; call `purge_task_events(task_id)` when you need them removed immediately.

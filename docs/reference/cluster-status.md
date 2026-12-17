@@ -8,6 +8,12 @@ sidebar_position: 7
 
 `neotask cluster status` 只读聚合 Redis 节点心跳与进程摘要，用于缓解“看全局”的刚需；它不是跨节点控制面。
 
+## 使用场景
+
+- 多节点 Redis 部署中查看各节点心跳与进程摘要（`active / draining / stopped / reclaimed / stale / missing`）。
+- 巡检脚本里用 `--json` + `--strict`，存在 stale/stopped/missing 节点时返回非零，接入 CI 或告警。
+- 只读的“全局一瞥”：不执行任何写操作。
+
 ## 命令
 
 ```bash
@@ -38,3 +44,10 @@ neotask cluster status --redis-url ... --stale-after 30 --strict
 - 不提供跨节点任务明细或操作。
 
 相关：[运维与诊断](./operations.md)
+
+## 注意事项与建议
+
+- 只读且仅支持 Redis；SQLite/memory 单进程用 `neotask worker status`。
+- 不提供跨节点任务明细或操作，也不是控制面。
+- 全局队列深度只读一次，不按节点求和。
+- 需要写操作时用对应运维入口，本命令不会改变任何状态。

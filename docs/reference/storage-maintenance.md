@@ -8,6 +8,12 @@ sidebar_position: 9
 
 本页覆盖存储空间与逻辑归档；结果保留期与 `purge_completed` 见[持久化与清理](../concepts/persistence.md)。
 
+## 使用场景
+
+- 回收 SQLite 空间：`neotask storage compact`，可选 `--vacuum`。
+- 备份、恢复与迁移：`backup` / `restore` / `migrate` 在 sqlite 与 redis 之间搬运任务与队列。
+- 逻辑归档与跨存储迁移前的演练与回滚准备。
+
 ## SQLite compact
 
 ```bash
@@ -32,3 +38,10 @@ neotask migrate --from sqlite --from-sqlite-path data/tasks.db \
 恢复默认把 RUNNING 重置为 PENDING 并重新入队，写操作需要 `--apply`。
 
 相关：[持久化存储](../concepts/persistence.md) · [运维与诊断](./operations.md)
+
+## 注意事项与建议
+
+- `--vacuum` 需要独占锁，可能阻塞写入；在生产低峰期执行。
+- 归档显式排除事件存储与幂等记录；恢复默认把 `RUNNING` 重置为 `PENDING` 并重新入队。
+- 写操作需要 `--apply` 才生效，先不加 `--apply` 演练。
+- 跨存储在预发环境验证脚本，迁移前先备份。
