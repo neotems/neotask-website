@@ -29,7 +29,8 @@ pool = TaskPool(executor=handle, config=config)
 | `storage_type` | `"memory"` | `memory` / `sqlite` / `redis` |
 | `sqlite_path` | `"/data/neotask.db"` | SQLite 数据库路径 |
 | `redis_url` | `None` | Redis 连接串；使用 Redis 时必填 |
-| `executor_type` | `ExecutorType.ASYNC` | 仅在传入异步执行器时生效 |
+| `executor_type` | `ExecutorType.ASYNC` | 内置枚举，或 1.8 注册的自定义执行器名称 |
+| `executor_options` | `{}` | 1.8 构造期不透明选项，原样交给执行器工厂；内置执行器忽略 |
 | `max_workers` | `10` | 执行器内部线程/进程数，取决于执行器实现 |
 | `worker_concurrency` | `10` | 同时执行的任务数 |
 | `prefetch_size` | `20` | 每次预取任务数；同时决定本地队列容量（5 倍） |
@@ -45,7 +46,7 @@ pool = TaskPool(executor=handle, config=config)
 | `enable_health_check` | `True` | 启用存储、队列、系统健康检查 |
 | `enable_reporter` | `False` | 每 60 秒输出一次控制台指标摘要 |
 | `max_retries` | `3` | 失败后的自动重试次数 |
-| `retry_delay` | `1.0` | 重试延迟基数；第 n 次重试延迟为 `retry_delay × n` |
+| `retry_delay` | `1.0` | 重试延迟基数；默认线性 `retry_delay × n`，1.11 起可用任务级 `RetryPolicy` 覆盖退避方式与上限 |
 | `enable_checkpoint` | `True` | 启用断点续跑；关闭后 checkpoint 仓储不创建，相关 API 返回 0 / `False` |
 | `checkpoint_keep_versions` | `5` | 单个任务保留的 checkpoint 版本数；0 表示不保留 |
 | `enable_prefetch` | `True` | 启用批量预取 |
@@ -73,6 +74,10 @@ pool = TaskPool(executor=handle, config=config)
 | `error_traceback_max_bytes` | `4096` | 失败堆栈写入 `error_info` 的字节上限；0 表示不记录堆栈 |
 | `running_persist_delay` | `0.0` | `RUNNING` 落库延迟；开启事件存储时必须为 0 |
 | `event_store` | `EventStoreConfig(enabled=False)` | 持久化事件配置，见下文与 [可靠持久化事件](../reliability/event-store.md) |
+| `maintenance_enabled` | `True` | 1.9 维护类任务总开关：终态清理、等待超时扫描、事件清理 |
+| `event_dispatcher_enabled` | `True` | 1.9 是否启动持久化事件消费者投递 |
+| `startup_recovery_enabled` | `True` | 1.9 启动时恢复 `PENDING` 与遗留 `RUNNING` |
+| `shutdown_drain_scope` | `"shared"` | 1.9 排空范围：`shared` 等待共享队列清空，`local` 只排在途任务；非法值构造时抛 `ValueError` |
 | `node_id` | 主机名 | 节点标识；分布式部署时必须唯一 |
 
 :::note
@@ -105,10 +110,12 @@ pool = TaskPool(executor=handle, config=config)
 | `waiting_timeout` / `waiting_scan_interval` | `None` / `30.0` | 等待信号超时与扫描间隔 |
 | `idempotency_ttl` / `metadata_index_keys` / `error_traceback_max_bytes` | `86400` / `[]` / `4096` | 1.7 幂等记录保留期、metadata 索引白名单与错误堆栈上限，透传给内部 TaskPool |
 | `event_store` | `EventStoreConfig(enabled=False)` | 持久化事件配置，透传给内部 TaskPool |
+| `maintenance_enabled` / `event_dispatcher_enabled` / `startup_recovery_enabled` | `True` / `True` / `True` | 1.9 维护、事件投递与启动恢复开关，透传给内部 TaskPool |
+| `shutdown_drain_scope` | `"shared"` | 1.9 停机票空范围：`shared` / `local` |
 
 :::warning
 
-**配置只部分向下传递：**`TaskScheduler` 会把存储、`worker_concurrency`、重试、checkpoint、进度写回、分组限流、等待超时、1.7 的幂等 / metadata 索引 / 错误堆栈字段、事件存储与事件总线字段传给内部 `TaskPool`，并根据存储类型设置锁类型。预取、监控、`task_timeout`、队列容量、死信等参数仍需直接构造 `TaskPool` 或修改底层配置；`SchedulerConfig` 当前没有暴露这些字段。
+**配置只部分向下传递：**`TaskScheduler` 会把存储、`worker_concurrency`、重试、checkpoint、进度写回、分组限流、等待超时、1.7 的幂等 / metadata 索引 / 错误堆栈字段、1.9 的维护 / 恢复 / 排空字段、1.11 的 `RetryPolicy` 任务参数、事件存储与事件总线字段传给内部 `TaskPool`，并根据存储类型设置锁类型。预取、监控、`task_timeout`、队列容量、死信等参数仍需直接构造 `TaskPool` 或修改底层配置；`SchedulerConfig` 当前没有暴露这些字段。
 
 :::
 

@@ -112,6 +112,27 @@ volumes:
 
 :::
 
+## Single-host multiprocessing (1.9) {#multiprocess}
+
+1.9 provides the managed launcher `neotask worker`: one control process runs `TaskScheduler` and N worker processes run `TaskPool`, sharing Redis queues, locks and heartbeats. `--workers > 1` supports Redis only; SQLite remains limited to a single writing process.
+
+```bash
+# Start 1 control + 3 workers
+neotask worker --workers 3 --concurrency 8 \
+  --storage redis --redis-url redis://127.0.0.1:6379/2 \
+  --executor app.tasks:handle \
+  --state-file logs/neotask-state.json --metrics-interval 5
+
+# Inspect aggregate metrics and process state
+neotask worker status --state-file logs/neotask-state.json
+```
+
+- Each process gets a unique `node_id = hostname-pid`; child logs go to `neotask_<date>_w<index>.log`.
+- Graceful shutdown marks `draining` first, drains or re-enqueues in-flight tasks and releases locks; worker children use `shutdown_drain_scope="local"`.
+- A crashed worker is restarted by the parent automatically (at most 5 times in 60 seconds); `RUNNING` tasks from the old node are reclaimed to `PENDING` by peers after heartbeat timeout and re-enqueued in the `RECOVERY` band, still at-least-once.
+- If the parent is force-killed, children detect control-pipe EOF and drain and exit on their own.
+- Single-host multiprocessing only: no cross-host claiming, control plane or distributed quotas; multi-node shared queues still use the peer deployment above.
+
 ## Production deployment {#production}
 
 | Shape | Storage | Scale | Watch out for |

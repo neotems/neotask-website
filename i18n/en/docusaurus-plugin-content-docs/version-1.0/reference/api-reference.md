@@ -1,12 +1,12 @@
 ---
 title: "API reference"
-description: "Public TaskPool and TaskScheduler methods, APIs added in 1.7, parameter defaults, and return semantics."
+description: "Public TaskPool and TaskScheduler methods, 1.11 dependency/retry/explain APIs, parameter defaults, and return semantics."
 slug: /api-reference
 sidebar_label: "API reference"
 sidebar_position: 1
 ---
 
-The public entry points are `TaskPool` and `TaskScheduler`. Unless noted otherwise, every synchronous method has an `_async` counterpart with the same parameters and return value. This documentation is based on 1.7.1; version markers in the tables indicate the release in which a capability became available.
+The public entry points are `TaskPool` and `TaskScheduler`. Unless noted otherwise, every synchronous method has an `_async` counterpart with the same parameters and return value. This documentation is based on 1.11.0; version markers in the tables indicate the release in which a capability became available.
 
 ```python
 from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig, TaskQuery
@@ -48,8 +48,22 @@ TaskPool(executor=None, config=None)
 | `retry_delay` | Overrides the global `retry_delay`; `None` inherits |
 | `idempotency_key` | Business idempotency key (1–255 characters); the same key with the same parameters returns the original `task_id`, a different payload raises `IdempotencyConflictError` |
 | `idempotency_ttl` | Seconds the idempotency record is kept; defaults to `TaskPoolConfig.idempotency_ttl` (86400) |
+| `executor_options` | 1.8 per-task pass-through options, opaque JSON (≤ 64 KiB), persisted with the task and passed to custom executors |
 
 Timeouts keep using the per-task `ttl`; 1.7 adds no separate timeout field. Idempotency records are decoupled from the task TTL, so after they expire the same key can be submitted again as a new request.
+
+### Dependencies and execution policy (1.11)
+
+| Method / parameter | Description |
+| --- | --- |
+| `submit(..., depends_on=parent_id)` | Run the child after the parent succeeds; equivalent to `parent_task_id + parent_trigger="success"` |
+| `submit(..., parent_trigger="none" \| "success")` | `none` by default (link only); `success` creates an execution dependency |
+| `submit(..., retry_policy=RetryPolicy(...))` | Per-task backoff policy; conflicting explicit `max_retries` / `retry_delay` raises `InvalidTaskFieldError` |
+| `submit_chain(steps, parent_task_id=None, inject_parent_result=False, idempotency_key=None)` | Submit an ordered dependency chain; optional injection into `data["__parent_result__"]`, idempotency applies to the first step only |
+| `explain_task(task_id)` / `explain_task_async(task_id)` | Read-only explanation schema v1; returns `None` if the task does not exist |
+| `update_priority(task_id, priority)` / `update_priority_async(...)` | `pending` tasks and user priorities `0–3` only; invalid values raise `InvalidPriorityError` |
+
+Every `submit_chain` step accepts `data`, `priority`, `ttl`, `max_retries`, `retry_delay`, `retry_policy`, `tags`, `metadata` and `executor_options`. For dependency, chain and blocking error codes see [Task dependencies and chains](../concepts/task-dependencies.md); for backoff formulas see [RetryPolicy](../concepts/retry-policy.md); for explanation fields see [Task explanation](./task-explanation.md).
 
 ### Waiting and queries
 
@@ -95,6 +109,7 @@ print(result)  # {'matched': 120, 'deleted': 120, 'skipped_non_terminal': 0}
 | `retry(task_id, delay=0)` | Reset a terminal task and enqueue it again |
 | `delete(task_id)` | Delete the task record |
 | `cleanup_terminal_tasks()` / `cleanup_terminal_tasks_async()` | Clean up terminal tasks past their retention period immediately; returns the number deleted |
+| `purge_completed(before=None, statuses=("success", "failed", "cancelled"))` | 1.10 purge terminal tasks in bulk by completion time; returns the number deleted; `before=None` uses the retention policy, non-terminal tasks are unaffected |
 | `cleanup_expired_waiting()` | 1.3 process timed-out waiting tasks immediately; returns the number moved to `failed` |
 | `pause()` / `resume()` | Pause / resume dequeueing; submissions are still accepted |
 | `clear_queue()` | Clear the queue; existing task records are not modified |
@@ -150,6 +165,8 @@ Calling these on a non-memory backend raises `UnsupportedFeatureError`. The scop
 | `on_metrics(handler, interval=60)` | 1.2 periodic push of `get_metrics()` snapshots; returns an unsubscribe function |
 | `get_worker_stats()` | Busy state and counters for each worker |
 | `get_health_status()` | Storage, queue and system health checks; cached for 5 seconds |
+| `snapshot()` / `snapshot_async()` | 1.10 read-only display snapshot (`schema_version: 1`): counters, queue depth by priority, worker utilization and storage health, without loading task entities |
+| `get_diagnostics(recent_error_limit=10)` / `get_diagnostics_async(...)` | 1.9 redacted diagnostics bundle: version, config allowlist, metrics, health and recent failure summaries; excludes business `data` |
 | `get_queue_size()` | Total of the priority queue and the delayed queue |
 
 `get_metrics()` reads counters and aggregate queries only and suits probes and high-frequency reporting; when you need full task detail, use `get_stats()` or `get_task()` instead. See [Monitoring and health checks](../reliability/monitoring.md).
@@ -232,6 +249,8 @@ It creates a `TaskPool` internally and adds delayed, periodic and Cron schedulin
 | Method | Description |
 | --- | --- |
 | `submit(...)` / `submit_async(...)` | Same as TaskPool; the 1.7 structured fields, retry overrides and idempotency parameters are available as well |
+| `submit_chain(...)` / `explain_task(...)` / `update_priority(...)` | Same as TaskPool (1.11) |
+| `snapshot(...)` / `purge_completed(...)` | Same as TaskPool (1.10) |
 | `submit_many(...)` | Same as TaskPool; the batch entry point does not accept the 1.7 per-task fields or idempotency key, so call `submit()` per task when needed |
 | `wait_for_result(...)` | Same as TaskPool |
 | `get_status` / `get_result` / `get_task` / `task_exists` / `list_tasks` | Same as TaskPool |
@@ -254,7 +273,12 @@ Event dead letter management (`list_dead_letters` / `replay_dead_letter` / `purg
 
 | Method | Success | Failure / not found |
 | --- | --- | --- |
-| `submit*` | Task ID string | Raises `QueueFullError` when the queue is full; raises `TaskAlreadyExistsError` on a duplicate ID; raises `IdempotencyConflictError` on an idempotency conflict |
+| `submit*` | Task ID string | Raises `QueueFullError` when the queue is full; raises `TaskAlreadyExistsError` on a duplicate ID; raises `IdempotencyConflictError` on an idempotency conflict; raises `ParentTaskNotFoundError` / `ParentTaskNotSuccessError` when a dependency parent is missing or not successful |
+| `submit_chain` | List of task_ids in the chain | Raises `InvalidTaskFieldError` on an invalid step; dependency parent errors as above |
+| `explain_task` | Schema v1 dictionary | `None` when the task does not exist |
+| `update_priority` | `True` | `False` (missing or not `pending`); invalid priority raises `InvalidPriorityError` |
+| `purge_completed` | Number deleted | Raises `InvalidTaskFieldError` on invalid arguments; only terminal tasks are processed |
+| `snapshot` | Read-only display dictionary | Field semantics in [Display snapshot](./snapshot.md) |
 | `wait_for_result` | Executor return value | Raises an exception; `TimeoutError` on timeout |
 | `wait_all` | List of result views in input order | Raises `WaitAllTimeoutError` when the shared deadline passes; missing items are `None` |
 | `query_tasks` | List of task dictionaries | Raises `UnsupportedQueryError` when a `metadata` key has no registered index |
@@ -288,6 +312,9 @@ Event dead letter management (`list_dead_letters` / `replay_dead_letter` / `purg
 | `IdempotencyConflictError` | 1.7, the same `idempotency_key` was used with different submission parameters; carries `idempotency_key` |
 | `UnsupportedQueryError` | 1.7, a `metadata` query used a key that is not registered in `metadata_index_keys` |
 | `UnsupportedFeatureError` | The current storage backend does not support the capability, for example calling Blackboard on a non-memory backend, or persistent events not being enabled |
+| `ParentTaskNotFoundError` | 1.11 dependency parent does not exist |
+| `ParentTaskNotSuccessError` | 1.11 dependency parent has already failed or been cancelled |
+| `InvalidPriorityError` | 1.11 `update_priority` received a priority outside `0–3` |
 | `UnknownGroupError` | 1.5, a group that was not declared was submitted while `strict_groups=True`; inherits from `ValueError` |
 | `EventStoreFullError` | The total event count, a single task or the dead letter capacity exceeded its limit; `reason` is `total` / `task` / `dead_letter` |
 | `EventCursorExpiredError` | The event cursor is earlier than the prune watermark; carries `cursor`, `oldest_sequence`, `last_pruned_sequence` |
@@ -341,4 +368,4 @@ neotask events --storage redis --redis-url redis://127.0.0.1:6379/0 \
 
 The executor-scoped functions added in 1.1, `report_failure`, `report_cost`, `save_checkpoint`, `load_checkpoint`, and the synchronous variants `save_checkpoint_sync` and `load_checkpoint_sync`, are exported directly as well.
 
-Exports added in 1.3–1.7: `wait_for_signal` / `wait_for_signal_sync`, `GroupLimit`, `EventStoreConfig`, `EventRecord`, `TaskQuery`, and the exceptions `UnknownGroupError`, `EventStoreFullError`, `EventCursorExpiredError`, `WaitAllTimeoutError`, `InvalidTaskFieldError`, `IdempotencyConflictError` and `UnsupportedQueryError`. The `WebUIServer` console is not a top-level export; import it from `neotask.web.server`. See `neotask.__all__` for the complete list.
+Exports added in 1.3–1.7: `wait_for_signal` / `wait_for_signal_sync`, `GroupLimit`, `EventStoreConfig`, `EventRecord`, `TaskQuery`, and the exceptions `UnknownGroupError`, `EventStoreFullError`, `EventCursorExpiredError`, `WaitAllTimeoutError`, `InvalidTaskFieldError`, `IdempotencyConflictError` and `UnsupportedQueryError`. 1.8 adds the executor extension interfaces `neotask.executor.TaskExecutor`, `get_registry` and `ExecutorNotFoundError` (a registered name is referenced through `config.executor_type`); 1.11 adds `RetryPolicy`, `ParentTaskNotFoundError`, `ParentTaskNotSuccessError` and `InvalidPriorityError`. The `WebUIServer` console is not a top-level export; import it from `neotask.web.server`. See `neotask.__all__` for the complete list.

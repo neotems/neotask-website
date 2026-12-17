@@ -14,6 +14,7 @@ NeoTask is an execution SDK embedded in the host process, not a standalone servi
 | --- | --- |
 | Wait from a sync thread or async endpoint | [Integration: Python and HTTP](./integration.md#python) |
 | Read task_id / parent / metadata in a handler | [Task links and shared context: current_task](../concepts/task-context.md) |
+| Continue with the next step after parent success | [Task dependencies and chains](../concepts/task-dependencies.md) |
 | Staged progress such as `2/3 · inference` | [Progress substeps](../concepts/progress.md) |
 | Show runtime state to an agent/UI | [Display snapshot](../reference/snapshot.md) |
 | Rate limit by user / API key | [Group limits: rate_limit_key](../concepts/group-limits.md) |

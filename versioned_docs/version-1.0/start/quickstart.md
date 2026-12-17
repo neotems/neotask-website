@@ -1,6 +1,6 @@
 ---
 title: "快速开始"
-description: "安装 NeoTask 1.7.1，提交第一个任务，并选择同步、异步或上下文管理器用法。"
+description: "安装 NeoTask 1.11.0，提交第一个任务，并选择同步、异步或上下文管理器用法。"
 slug: /quickstart
 sidebar_label: "快速开始"
 sidebar_position: 1
@@ -27,15 +27,15 @@ pip install neotask
 
 ```bash
 python -c "import neotask; print(neotask.__version__)"
-# 1.7.1
+# 1.11.0
 
 neotask --version
-# neotask 1.7.1
+# neotask 1.11.0
 ```
 
 如果导入失败，先确认当前 Python 环境与安装位置一致。Redis 后端和系统指标是可选依赖，未安装时不影响内存模式运行。1.0.8 起安装包提供 `neotask` 命令行入口，支持版本查询与轻量基准；完整基准与 API 说明见 [性能基准](../reference/benchmarks.md)。
 
-1.3 起支持人工介入（等待与信号），1.4 提供 Web 操作台，1.5 增加分组限流与周期 slot 去重，1.6 引入可靠持久化事件，1.7 增加幂等提交、结构化任务字段与查询，1.7.1 加固分布式锁续期与 fencing。需要这些能力时，从 [可靠持久化事件](../reliability/event-store.md)、[API 参考](../reference/api-reference.md) 或 [监控与健康检查](../reliability/monitoring.md) 开始。
+1.3 起支持人工介入（等待与信号），1.4 提供 Web 操作台，1.5 增加分组限流与周期 slot 去重，1.6 引入可靠持久化事件，1.7 增加幂等提交与结构化任务字段，1.8 提供自定义执行器与 `executor_options` 透传，1.9 增加系统内部优先级、运维工具与单机多进程，1.10 补齐智能体嵌入与本地运维，1.11 新增单父任务依赖、重试策略、任务解释与优先级调整。需要这些能力时，从 [自定义执行器](../concepts/custom-executor.md)、[任务依赖](../concepts/task-dependencies.md)、[重试策略](../concepts/retry-policy.md) 或 [API 参考](../reference/api-reference.md) 开始。
 
 ## 轻量性能自测
 
@@ -159,6 +159,28 @@ count = pool.count_tasks(TaskQuery(batch_id="batch-2026-12"))
 
 `metadata` 只有登记在 `metadata_index_keys` 中的键才能用于查询，未登记会抛 `UnsupportedQueryError`。完整参数与返回语义见 [API 参考](../reference/api-reference.md)。
 
+## 可选：父成功后执行（1.11）
+
+```python
+from neotask import RetryPolicy
+
+parent = pool.submit({"step": "fetch"})
+child = pool.submit(
+    {"step": "transform"},
+    depends_on=parent,
+    retry_policy=RetryPolicy(max_retries=3, delay=1, backoff="exponential", max_delay=10),
+)
+result = pool.wait_for_result(child, timeout=60)
+
+# 一次提交顺序链；父结果注入到 data["__parent_result__"]
+ids = pool.submit_chain(
+    [{"data": {"step": "draft"}}, {"data": {"step": "publish"}}],
+    inject_parent_result=True,
+)
+```
+
+父任务成功前，子任务保持 `pending` 且不占队列；父失败、取消或缺失会传播稳定错误码。详见 [任务依赖与链式提交](../concepts/task-dependencies.md) 与 [重试策略](../concepts/retry-policy.md)。
+
 ## 常见错误
 
 | 现象 | 常见原因 | 处理 |
@@ -172,7 +194,11 @@ count = pool.count_tasks(TaskQuery(batch_id="batch-2026-12"))
 ## 下一步
 
 - 调整并发、超时、存储与重试：[配置参考](./configuration.md)
+- 实现并注册自定义执行器：[自定义执行器](../concepts/custom-executor.md)
 - 了解任务状态与事件：[任务生命周期](../concepts/task-lifecycle.md)
+- 父成功后串行执行：[任务依赖与链式提交](../concepts/task-dependencies.md)
+- 配置退避与上限：[重试策略 RetryPolicy](../concepts/retry-policy.md)
+- 排查阻塞与重试原因：[任务解释 explain_task](../reference/task-explanation.md)
 - 需要审批或人工介入：[等待与信号](../concepts/human-in-the-loop.md)
 - 限制第三方 API 并发：[分组限流与周期去重](../concepts/group-limits.md)
 - 可靠回调、审计与重启续读：[可靠持久化事件](../reliability/event-store.md)

@@ -172,7 +172,7 @@ def thread_task(data):
 
 :::note
 
-**自动重试**：执行失败后，若 `retry_count < max_retries`，任务回到 `pending` 并以 `retry_delay × n` 的延迟重新入队。自动重试与手动重试都会把最近一次 checkpoint 注入 `data["__checkpoint__"]`；重试耗尽后写入 `failed`，Redis 模式下同时投递死信队列。
+**自动重试**：执行失败后，若 `retry_count < max_retries`，任务回到 `pending` 并重新入队。1.11 起延迟由 `RetryPolicy` 计算（默认线性 `retry_delay × n`），可配置 fixed / exponential 与延迟上限，见 [重试策略](./retry-policy.md)。自动重试与手动重试都会把最近一次 checkpoint 注入 `data["__checkpoint__"]`；重试耗尽后写入 `failed`，Redis 模式下同时投递死信队列。
 
 :::
 

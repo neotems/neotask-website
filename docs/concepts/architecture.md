@@ -51,6 +51,18 @@ flowchart LR
 | `EventBus` | 异步事件队列；可选有界丢弃、慢回调告警，派发不阻塞任务主链路 |
 | `TaskReclaimer` | 仅 Redis 模式：回收超时、孤儿任务与僵尸锁 |
 
+## 1.8–1.9 执行扩展与单机多进程
+
+1.8 起执行器可替换，1.9 增加单机多进程运行形态：
+
+| 能力 | 说明 |
+| --- | --- |
+| 自定义执行器（1.8） | 实现 `TaskExecutor.execute_with_progress()`，通过 `neotask.executors` entry-point 或注册表接入；详见 [自定义执行器](./custom-executor.md) |
+| `executor_options`（1.8） | 构造期与逐任务不透明 JSON（≤ 64 KiB），经三后端与 Worker 原样透传 |
+| 系统内部优先级（1.9） | 保留带 `-8..-1` 只影响队列顺序，公开优先级仍为 `0–3`；详见 [优先级队列](./priority-queue.md) |
+| `neotask worker`（1.9） | 单机一个 control + N 个 worker 共享 Redis；仅单机多进程，详见 [部署指南](../start/deployment.md#multiprocess) |
+| 运维入口（1.9） | `diagnose`、`deadletters`、`backup/restore/migrate`、`storage compact`；详见 [运维与诊断](../reference/operations.md) |
+
 ## v1.10 嵌入与运维视角
 
 在原有执行链路上，1.10 增加了面向智能体宿主的只读视图与上下文：
@@ -63,6 +75,19 @@ flowchart LR
 | `rate_limit_key` | `group` 的 API 别名，仍使用进程内 `GroupLimit` |
 | `cluster status` / `/deadletters` | 只读节点摘要与事件死信视图；不做跨节点控制面 |
 
+## v1.11 依赖与执行策略
+
+| 能力 | 说明 |
+| --- | --- |
+| 单父依赖 | `parent_trigger="success"` 的子任务先落库不入队；父成功由 `DependencyManager` 释放 |
+| 失败传播 | 父失败 / 取消 / 缺失写入 `PARENT_FAILED` / `PARENT_CANCELLED` / `PARENT_MISSING` |
+| 启动补偿 | `reconcile()` 处理父已终态未释放、缺失父与崩溃窗口；终态清理跳过未收口父任务 |
+| 链式提交 | `submit_chain()` 复用同一机制；可选注入 `data["__parent_result__"]` |
+| 重试策略 | `RetryPolicy` 统一 fixed / linear / exponential 与 `max_delay`，worker 与 reclaimer 共用 |
+| 解释与重排 | `explain_task()` 生成只读诊断；`update_priority()` 先字段 CAS，再重排即时/延迟队列 |
+
+依赖释放与传播通过共享存储完成，单机多进程 Redis 下自然生效；不提供跨主机依赖。
+
 ## 任务执行路径
 
 1. 调用 `submit()` 或 `submit_async()`，`TaskDispatcher` 创建 `PENDING` 任务并写入存储。
@@ -70,7 +95,7 @@ flowchart LR
 3. `WorkerPool` 出队并将任务置为 `RUNNING`，获取任务锁后绑定 checkpoint、成本与失败登记上下文，再调用执行器。
 4. 任务调用 `wait_for_signal()` 时转 `waiting`：释放并发槽位并中止本次执行，等待 `signal()` 重新入队。
 5. 执行完成写入 `SUCCESS` / `FAILED`：启用持久化事件时，状态与事件在同一事务内提交；随后把事件投递到 EventBus 并唤醒 `wait_for_result()`。业务失败按 `failure_reason` 定稿，执行耗时与成本写入任务记录。
-6. 失败且未超过 `max_retries` 时重置为 `PENDING`，注入最近 checkpoint，按线性延迟重新入队。
+6. 失败且未超过 `max_retries` 时重置为 `PENDING`，注入最近 checkpoint，按 `RetryPolicy`（默认线性）计算延迟后重新入队。
 
 :::note
 
@@ -126,6 +151,7 @@ Redis 模式下所有节点消费同一个队列，没有主节点、选主或�
 | ThreadExecutor | 线程池 | 适合阻塞 IO；支持 `report_progress_sync()`、`save_checkpoint_sync()` 与成本/失败上报 |
 | ProcessExecutor | 进程池 | 适合 CPU 密集任务；不支持进度上报，也拿不到 checkpoint、成本与业务失败上下文 |
 | ClassExecutor | 调用对象 `execute()` | 适合带状态的服务对象 |
+| 自定义执行器（1.8） | 实现 `execute_with_progress()` 并注册 | 适合接入宿主运行时或沙箱协议，见 [自定义执行器](./custom-executor.md) |
 
 :::note
 

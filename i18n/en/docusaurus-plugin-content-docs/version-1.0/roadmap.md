@@ -25,7 +25,7 @@ Every version and capability on this site is labeled with one of the four states
 | Planned | Scope is defined but implementation has not started | Use it to evaluate direction only; it is not a release commitment |
 | Deferred or out of scope | Postponed, or explicitly owned by the upper service | Do not expect these capabilities on 1.x today |
 
-**Current status:** the latest stable release is **1.9.0** (2026-12-14), the license is **Apache-2.0**, and the minimum Python version is **3.10** (validated on 3.10–3.13). **1.10.0 is implemented and has passed the full test suite, pending release**; 1.11.0 is planned; the optional sandbox component and 2.0 are deferred.
+**Current status:** the latest stable release is **1.11.0** (2026-12-17), the license is **Apache-2.0**, and the minimum Python version is **3.10** (validated on 3.10–3.13). 1.8–1.11 are all released; the optional sandbox component and 2.0 are deferred.
 
 ## Version overview
 
@@ -42,8 +42,8 @@ Every version and capability on this site is labeled with one of the four states
 | 1.7.1 | Distributed lock reliability hardening (renewal / loss / fencing) | Released (2026-12-11) |
 | 1.8.0 | Execution extension points and throughput governance | Released (2026-12-13) |
 | 1.9.0 | Production operations, scheduling enhancements and multi-process deployment | Released (2026-12-14) |
-| 1.10.0 | Agent embedding, local operations and validation | In development (pending release) |
-| 1.11.0 | Single-parent task dependency and execution policy | Planned |
+| 1.10.0 | Agent embedding, local operations and validation | Released (2026-12-16) |
+| 1.11.0 | Single-parent task dependency and execution policy | Released (2026-12-17) |
 | neotask-sandbox 1.0 / 1.1 | Sandbox resource core and pooled reuse as an optional companion component | Planned (started on demand) |
 | 2.0.0 | NeoFlow execution-plane integration (DAG contract consumption) | Deferred |
 
@@ -51,9 +51,9 @@ Every version and capability on this site is labeled with one of the four states
 
 - `releases/release_1.x` maintains only the **latest 1.x minor**; patch releases follow `always-bump-patch`.
 - When a new minor (such as 1.8.0) ships, the maintenance line moves to it and the previous minor (such as 1.7.x) stops receiving patches.
-- Hotfixes released from the maintenance line must be merged back into `main` / `dev`. 1.8 and 1.9 are both 1.x releases and do not get separate maintenance branches.
+- Hotfixes released from the maintenance line must be merged back into `main` / `dev`. 1.8–1.11 are all 1.x releases and do not get separate maintenance branches.
 
-## 1.x capability boundaries (current baseline 1.10)
+## 1.x capability boundaries (current baseline 1.11)
 
 | Capability | Status | Notes |
 | --- | --- | --- |
@@ -61,7 +61,10 @@ Every version and capability on this site is labeled with one of the four states
 | Four priority levels | Released | Lower values run first |
 | Delayed, fixed interval, Cron | Released | `TaskScheduler`; since 1.5 periodic runs are deduplicated by slot |
 | Memory / SQLite / Redis | Released | Redis supports a queue shared across nodes |
-| Automatic retry, timeout, progress | Released | 1.7 allows per-task overrides of `max_retries` / `retry_delay`; timeouts still use the per-task `ttl` |
+| Automatic retry, timeout, progress | Released | 1.7 allows per-task overrides of `max_retries` / `retry_delay`; 1.10 adds progress substeps; 1.11 unifies backoff with `RetryPolicy`; timeouts use `task_timeout` |
+| Custom executors (1.8) | Released | `TaskExecutor.execute_with_progress()`, the `neotask.executors` entry-point group and `ExecutorRegistry`; `executor_options` for construction and per-task pass-through (≤ 64 KiB) |
+| System-internal priorities (1.9) | Released | Reserved band `-8..-1` for signal / timeout / recovery only; public entry points accept `0–3`, invalid values raise `InvalidPriorityError` |
+| Operations tools (1.9) | Released | `diagnose`, `deadletters`, `backup/restore/migrate`, `storage compact`; redacted export via `get_diagnostics()` |
 | Idempotent submission | Released (1.7) | `idempotency_key`: the same key with the same parameters returns the original `task_id`, a different payload raises `IdempotencyConflictError` |
 | Structured task fields and queries | Released (1.7) | `task_type`, `batch_id`, `tags`, `metadata`; `query_tasks()` / `count_tasks()` / `purge_tasks()` |
 | Structured errors | Released (1.7) | `error_info` carries `code`, `exception_type`, `retryable` and a truncated `traceback` |
@@ -81,6 +84,17 @@ Every version and capability on this site is labeled with one of the four states
 | Reliable durable events | Released (1.6, optional dependency) | `EventStoreConfig`: written in the same transaction as state, query/replay, consumer offsets and event dead letters |
 | Lifecycle events and backpressure | Released | EventBus dispatches asynchronously; the queue limit and overflow policy are configurable |
 | Automatic terminal task cleanup | Released | Enabled by default; retention is configurable; events are pruned independently under their own policy |
+| `current_task` execution context | Released (1.10) | Visible in async/thread; returns `None` in the process executor |
+| Progress substeps | Released (1.10) | `step/total_steps` written to the task record and `task.progress` events |
+| `snapshot()` display snapshot | Released (1.10) | Stable display contract with read-only aggregate counters |
+| `rate_limit_key` alias | Released (1.10) | Equivalent to `group`; still process-local rate limiting |
+| Local operations entry points | Released (1.10) | Read-only `cluster status`, dead-letter UI, `purge_completed`, `storage compact` |
+| Single-host multiprocessing (1.9) | Released | `neotask worker` managed launch of control + N workers sharing Redis; `--workers > 1` requires Redis |
+| Single-parent task dependency (1.11) | Released | `depends_on` / `parent_trigger="success"`; child persisted without enqueue, released on parent success, failure propagates `PARENT_*` |
+| Task chains (1.11) | Released | `submit_chain()` linear dependency chain, first-step idempotency, optional injection into `data["__parent_result__"]` |
+| Retry policy (1.11) | Released | `RetryPolicy`: fixed / linear / exponential with `max_delay` cap, no jitter |
+| Task explanation (1.11) | Released | `explain_task()` read-only schema v1: queue, dependency blocking, retry and suggestions |
+| Priority update (1.11) | Released | `update_priority()` pending tasks only, user priorities `0–3`; field CAS first, then best-effort reorder |
 | CLI and lightweight benchmarks | Released | `neotask --benchmark`, `--version`, `--help` and `neotask events` |
 | DAG workflows and conditional branches | Out of scope | Handled by the NeoFlow orchestration service; NeoTask executes individual tasks only |
 | Multi-tenancy and a dedicated admin console | Out of scope | Provided by the platform or orchestration service above |
@@ -92,7 +106,7 @@ Capabilities outside the library can usually be composed from the existing primi
 | Requirement | Approach on 1.x | Left to you |
 | --- | --- | --- |
 | Deduplicating repeated submissions | Pass `idempotency_key` at submit time (1.7) | The idempotency scope is the current NeoTask storage only; cross-system transactions and business projections still need compensation |
-| Chaining multiple tasks | Link tasks with `parent_task_id` and submit the next step on the completion event or after `wait_for_result()` returns | Ordering dependencies, failure propagation, timeouts and cross-task checkpoint recovery |
+| Chaining multiple tasks | Express single-parent linear order with `depends_on` or `submit_chain()` (1.11) | Single parent, same store, not a DAG; multi-branch and conditional orchestration still belong to NeoFlow |
 | Conditional branches | Have tasks return structured results, and let the business layer decide which task to submit next | Branch state tracking and failure compensation |
 | Parallel subtasks | Use `submit_batch()`, or submit individually with `parent_task_id`, then aggregate with `wait_all()` | Cleanup on partial failure, retries and parent/child status rollup |
 | Business rule rejection | `report_failure()` records `failure_reason` and ends the task directly, skipping automatic retry | Reason-code conventions, compensation flows and manual review |
@@ -225,24 +239,58 @@ For details see [Group limits and periodic deduplication](./concepts/group-limit
 
 Performance acceptance (300 tasks × 3 interleaved A/B rounds): Memory 1.28×, SQLite 1.87×, Redis 1.14× completion time. This is the cost of explicitly enabling events, which are off by default. See [Reliable durable events](./reliability/event-store.md) and [Performance benchmarks](./reference/benchmarks.md#persistent-events).
 
+## Released: v1.8–v1.11
+
+### v1.8: execution extension points and throughput governance (released)
+
+1.8.0 was released on 2026-12-13:
+
+- Stable executor protocol `TaskExecutor.execute_with_progress(task_data, progress_callback, executor_options)`;
+- the `neotask.executors` entry-point group and `ExecutorRegistry`; `executor_type` can reference a registered name, and an unregistered name raises `ExecutorNotFoundError` during factory construction;
+- `executor_options` for construction and per-task pass-through (opaque JSON, ≤ 64 KiB); the core does not interpret sandbox or host protocols;
+- the completion path now deep-copies only mutable fields written in this update instead of whole-object clones and repeated `deepcopy`; reference implementation `reference-process` and `examples/28_custom_executor.py`.
+
+See [Custom executors](./concepts/custom-executor.md) and [Benchmarks](./reference/benchmarks.md).
+
+### v1.9: production operations, scheduling enhancements and single-host multiprocessing (released)
+
+1.9.0 was released on 2026-12-14:
+
+- **System-internal priorities**: reserved band `-8..-1`; signal wakeup (-3), timeout re-dispatch (-2) and recovery (-1) dequeue first; `Task.priority` stays user `0–3`, invalid user priorities raise `InvalidPriorityError`;
+- **Observability and operations**: Prometheus event and internal re-enqueue metrics, console runtime state panel, `neotask deadletters`, `TaskPool.get_diagnostics()` / `neotask diagnose`;
+- **Storage operations**: `neotask backup/restore/migrate` ships in the wheel; archives exclude events and idempotency records, and writes require `--apply`;
+- **Single-host multiprocessing**: `neotask worker` and `ProcessSupervisor` start control + N workers sharing Redis, with graceful drain, crash restart, parent-death self-drain and aggregate metrics;
+- new config fields `maintenance_enabled`, `event_dispatcher_enabled`, `startup_recovery_enabled` and `shutdown_drain_scope`.
+
+See [Priority queue](./concepts/priority-queue.md), [Operations and diagnostics](./reference/operations.md) and [Deployment guide](./start/deployment.md#multiprocess).
+
+### v1.10: agent embedding and local operations (released)
+
+1.10.0 was released on 2026-12-16:
+
+- `TaskContext` / `current_task()` execution context, visible in async / thread, `None` in process;
+- progress substeps `report_progress(..., step=..., total_steps=...)` and the `rate_limit_key` alias;
+- `snapshot()` stable display contract (`schema_version: 1`);
+- `purge_completed()` terminal cleanup and `neotask storage compact`;
+- read-only `cluster status`, console `/deadletters` and agent embedding examples.
+
+See [Agent embedding](./start/agent-embedding.md), [Progress substeps](./concepts/progress.md), [Display snapshot](./reference/snapshot.md) and [Storage maintenance](./reference/storage-maintenance.md).
+
+### v1.11: single-parent task dependency and execution policy (released)
+
+1.11.0 was released on 2026-12-17:
+
+- **Single-parent dependency**: `depends_on=parent_id` or `parent_task_id` + `parent_trigger="success"`; blocked children are persisted but not enqueued, released on parent success, and parent failure / cancellation / missing propagates `PARENT_*` codes; `reconcile()` covers startup and crash windows; no new `TaskStatus`;
+- **Chains**: `submit_chain()` submits a linear chain, with first-step idempotency and optional `inject_parent_result=True` into `data["__parent_result__"]`;
+- **Retry policy**: `RetryPolicy(max_retries, delay, backoff, max_delay)` with fixed / linear / exponential, `max_delay` cap and no jitter; workers and the reclaimer share `compute_retry_delay`;
+- **Diagnosis and updates**: `explain_task()` read-only schema v1; `update_priority()` adjusts only `pending` user priorities `0–3`, CAS on the field first then best-effort queue reorder, never preempting `running`;
+- **Boundaries**: single parent, linear, same store; not a DAG; delayed / periodic / batch entry points reject dependencies.
+
+See [Task dependencies and chains](./concepts/task-dependencies.md), [RetryPolicy](./concepts/retry-policy.md) and [Task explanation explain_task](./reference/task-explanation.md).
+
 ## Planned
 
 The versions below have not started implementation; their scope only serves to evaluate direction and is not a release commitment. Design documents and acceptance criteria are added when work is kicked off.
-
-### v1.8: execution extension points and throughput governance (planned)
-
-- A stable `Executor` protocol: third-party executors can register against the protocol without modifying the core package;
-- a `neotask.executors` entry-point group and configuration references, with behavior identical to 1.7 when nothing is registered;
-- task spec pass-through, so the core never interprets sandbox or host protocols;
-- completion-path sampling and profiling to locate the throughput regression since 1.3 and establish a reproducible baseline;
-- the documentation benchmark page updated to the new method.
-
-### v1.9: production operations, scheduling enhancements and multi-process deployment (planned)
-
-- An internal reserved priority used only for internal scheduling such as resuming after human intervention, timeout termination and reclamation; public entry points reject user-specified values;
-- event lag, dead-letter inspections and replay status, and lock metric dashboards;
-- diagnostic bundles and normalized migration / backup scripts for the three backends;
-- managed startup, reclamation, graceful shutdown and process-level metric aggregation for multi-process workers on a single machine.
 
 ### neotask-sandbox 1.0 / 1.1: optional companion component (planned)
 
@@ -268,6 +316,9 @@ The following are handled by the NeoFlow orchestration layer and will not be imp
 - Depend on public APIs only: do not read or write Redis keys directly or call internal modules; storage structures may change between versions.
 - Record your current configuration: save `TaskPoolConfig` and `SchedulerConfig` before upgrading, then compare them against the new configuration reference after release.
 - 1.0.x → 1.7.1 requires no manual migration: missing columns and the `task_checkpoints` table are created automatically at startup; 1.7 adds the structured fields and the `lock_fence` column, and once `event_store` is enabled the event tables are created automatically as well.
+- 1.8 automatically adds the `executor_options` column to legacy databases; since 1.9 an invalid priority on single submission raises `InvalidPriorityError` (it used to fall back to NORMAL silently), so check caller values before upgrading.
+- 1.10 unifies `ttl` as result retention; execution timeout uses `task_timeout`; legacy databases gain `progress_step` / `progress_total_steps` columns and terminal indexes automatically.
+- 1.11 keeps children `pending` without a queue slot until the parent succeeds; delayed / periodic / batch entry points reject dependency parameters, and the `submit_chain()` idempotency key applies to the first step only.
 - The minimum supported Python version is 3.10 (validated on 3.10–3.13; 3.8 / 3.9 are EOL); confirm the runtime environment before upgrading.
 - Persistent events in 1.6 are off by default and behavior matches 1.5.x when off; when enabled, only `running_persist_delay=0` is supported.
 - 1.7's `wait_all()` returns a list instead of a dictionary; search for and migrate callers that depend on the old shape before upgrading.
@@ -288,6 +339,6 @@ Whichever 1.x release you run, use `/docs/latest/` for the newest docs or `/docs
 
 :::note
 
-**Versioning policy:** 1.0–1.7 share the `/docs/v1.0/` line, and `latest` currently points to it; once 2.0 ships, `/docs/v2.0/` and `/docs/latest/` both point to 2.0 while `/docs/v1.0/` keeps the 1.x snapshot.
+**Versioning policy:** 1.0–1.11 share the `/docs/v1.0/` line, and `latest` currently points to it; once 2.0 ships, `/docs/v2.0/` and `/docs/latest/` both point to 2.0 while `/docs/v1.0/` keeps the 1.x snapshot.
 
 :::

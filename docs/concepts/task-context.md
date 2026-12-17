@@ -6,11 +6,11 @@ sidebar_label: "任务关联与共享上下文"
 sidebar_position: 4
 ---
 
-1.1 补齐了三类“任务之间”的能力：父子任务关联、外部指定 `task_id`，以及 memory 模式下的进程内共享上下文（Blackboard）。NeoTask 只负责记录、查询与保存，不做依赖编排、状态汇总或跨节点共享。
+1.1 补齐了三类“任务之间”的能力：父子任务关联、外部指定 `task_id`，以及 memory 模式下的进程内共享上下文（Blackboard）。默认父子关联只负责记录与查询；1.11 起可用 `parent_trigger="success"` 建立单父执行依赖，见 [任务依赖与链式提交](./task-dependencies.md)。
 
 ## 父子任务关联
 
-提交时传入 `parent_task_id`，即可把子任务挂在父任务下。关联只写入任务记录，不校验父任务是否存在，也不会改变执行顺序或触发父任务等待。
+提交时传入 `parent_task_id`，即可把子任务挂在父任务下。默认仍只建立关联：不校验父任务是否存在，也不会改变执行顺序或触发父任务等待。1.11 需要“父成功后再执行”时，改用 `depends_on=parent_id` 或显式 `parent_trigger="success"`，见 [任务依赖与链式提交](./task-dependencies.md)。
 
 ```python
 parent_id = pool.submit({"batch": "2026-11"}, task_id="batch-2026-11")

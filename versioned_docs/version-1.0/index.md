@@ -10,7 +10,7 @@ NeoTask 是一个 asyncio 原生的轻量任务运行时。本页是 1.x 文档�
 
 :::note
 
-当前文档基线：**1.7.1**（2026-12-11）· Python **≥ 3.10**（已验证 3.10–3.13）· 许可证 **Apache-2.0**。已交付、规划中与后移项见 [版本路线图](./roadmap.md)。
+当前文档基线：**1.11.0**（2026-12-17）· Python **≥ 3.10**（已验证 3.10–3.13）· 许可证 **Apache-2.0**。已交付、规划中与后移项见 [版本路线图](./roadmap.md)。
 
 :::
 
@@ -22,6 +22,7 @@ NeoTask 是一个 asyncio 原生的轻量任务运行时。本页是 1.x 文档�
 | 调整并发、重试、存储与监控 | [配置参考](./start/configuration.md) |
 | 部署到生产环境 | [部署指南](./start/deployment.md) |
 | 了解整体分层与执行模型 | [架构概览](./concepts/architecture.md) |
+| 父任务成功后执行下一步 | [任务依赖与链式提交](./concepts/task-dependencies.md) |
 | 接入现有应用 | [集成指南](./start/integration.md) |
 
 ## 核心概念
@@ -29,6 +30,9 @@ NeoTask 是一个 asyncio 原生的轻量任务运行时。本页是 1.x 文档�
 - [任务生命周期](./concepts/task-lifecycle.md)：状态流转、事件与终态查询
 - [优先级与延时任务](./concepts/priority-queue.md)：四级优先级、延迟与调度
 - [任务关联与共享上下文](./concepts/task-context.md)：父子任务、结构化字段与 Blackboard
+- [任务依赖与链式提交](./concepts/task-dependencies.md)：单父依赖、失败传播与 `submit_chain`
+- [重试策略 RetryPolicy](./concepts/retry-policy.md)：fixed / linear / exponential 与延迟上限
+- [自定义执行器](./concepts/custom-executor.md)：1.8 执行器协议、注册与 `executor_options` 透传
 - [分布式执行](./concepts/distributed.md)：多节点共享队列、心跳与回收
 - [分组限流与周期去重](./concepts/group-limits.md)：并发配额与周期 slot
 - [人工介入](./concepts/human-in-the-loop.md)：等待、信号与超时
@@ -47,6 +51,7 @@ NeoTask 是一个 asyncio 原生的轻量任务运行时。本页是 1.x 文档�
 ## 参考
 
 - [API 参考](./reference/api-reference.md)：公开接口、参数与返回语义
+- [任务解释 explain_task](./reference/task-explanation.md)：队列、依赖、重试与建议
 - [Web 操作台](./reference/web-console.md)：单节点任务查看与操作
 - [性能基准](./reference/benchmarks.md)：吞吐、延迟与复现方法
 - [术语表](./reference/glossary.md)：核心术语的统一解释

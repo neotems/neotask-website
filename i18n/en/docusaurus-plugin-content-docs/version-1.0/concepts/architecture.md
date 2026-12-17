@@ -51,6 +51,18 @@ flowchart LR
 | `EventBus` | Asynchronous event queue; optional bounded dropping and slow-callback warnings, and dispatch never blocks the main task path |
 | `TaskReclaimer` | Redis mode only: reclaims timed-out tasks, orphan tasks and zombie locks |
 
+## 1.8–1.9 execution extensions and single-host multiprocessing
+
+Since 1.8 the executor is replaceable, and 1.9 adds a single-host multiprocess runtime:
+
+| Capability | Description |
+| --- | --- |
+| Custom executors (1.8) | Implement `TaskExecutor.execute_with_progress()`, registered via the `neotask.executors` entry-point group or the registry; see [Custom executors](./custom-executor.md) |
+| `executor_options` (1.8) | Opaque JSON (≤ 64 KiB) for construction and per-task pass-through across all three backends and workers |
+| System-internal priorities (1.9) | Reserved band `-8..-1` only affects queue order while public priorities stay `0–3`; see [Priority queue](./priority-queue.md) |
+| `neotask worker` (1.9) | Single-host one control + N workers sharing Redis; single-host only, see [Deployment guide](../start/deployment.md#multiprocess) |
+| Operations entry points (1.9) | `diagnose`, `deadletters`, `backup/restore/migrate`, `storage compact`; see [Operations and diagnostics](../reference/operations.md) |
+
 ## v1.10 embedding and operations view
 
 On top of the execution pipeline, 1.10 adds agent-facing read-only views and execution context:
@@ -63,6 +75,19 @@ On top of the execution pipeline, 1.10 adds agent-facing read-only views and exe
 | `rate_limit_key` | API alias for `group`; still uses the process-local `GroupLimit` |
 | `cluster status` / `/deadletters` | Read-only node summaries and event dead-letter views; no cross-node control plane |
 
+## v1.11 dependencies and execution policy
+
+| Capability | Description |
+| --- | --- |
+| Single-parent dependency | A child with `parent_trigger="success"` is persisted first and not enqueued; released by `DependencyManager` after parent success |
+| Failure propagation | Parent failure / cancellation / missing writes `PARENT_FAILED` / `PARENT_CANCELLED` / `PARENT_MISSING` |
+| Startup reconciliation | `reconcile()` handles parents already terminal but unreleased, missing parents and crash windows; terminal cleanup skips parents with unresolved blocked children |
+| Chains | `submit_chain()` reuses the same mechanism; optional injection into `data["__parent_result__"]` |
+| Retry policy | `RetryPolicy` unifies fixed / linear / exponential with `max_delay`, shared by workers and the reclaimer |
+| Explain and reorder | `explain_task()` produces read-only diagnostics; `update_priority()` does a field CAS first, then reorders immediate / delayed queues |
+
+Dependency release and propagation work through shared storage and therefore work naturally across processes sharing Redis on one host; cross-host dependencies are not provided.
+
 ## Task execution path
 
 1. Call `submit()` or `submit_async()`; `TaskDispatcher` creates a `PENDING` task and writes it to storage.
@@ -70,7 +95,7 @@ On top of the execution pipeline, 1.10 adds agent-facing read-only views and exe
 3. `WorkerPool` dequeues the task and sets it to `RUNNING`, acquires the task lock, binds the checkpoint, cost and failure-reporting contexts, then invokes the executor.
 4. When the task calls `wait_for_signal()` it switches to `waiting`: the concurrency slot is released and the current execution is aborted, waiting for `signal()` to re-enqueue it.
 5. On completion it writes `SUCCESS` / `FAILED`: with durable events enabled, the state and the event are committed in the same transaction; the event is then published to the EventBus and `wait_for_result()` is woken. Business failures are finalized by `failure_reason`, and execution duration and cost are written to the task record.
-6. If the task failed and `max_retries` is not exceeded, it is reset to `PENDING`, the latest checkpoint is injected, and it is re-enqueued with a linear delay.
+6. If the task failed and `max_retries` is not exceeded, it is reset to `PENDING`, the latest checkpoint is injected, and it is re-enqueued with a delay computed by `RetryPolicy` (linear by default).
 
 :::note
 
@@ -126,6 +151,7 @@ In Redis mode every node consumes the same queue; there is no primary node, lead
 | ThreadExecutor | Thread pool | Good for blocking IO; supports `report_progress_sync()`, `save_checkpoint_sync()` and cost/failure reporting |
 | ProcessExecutor | Process pool | Good for CPU-bound work; no progress reporting and no access to checkpoint, cost or business-failure contexts |
 | ClassExecutor | Calls the object's `execute()` | Good for stateful service objects |
+| Custom executor (1.8) | Implements `execute_with_progress()` and is registered | Integrate host runtimes or sandbox protocols; see [Custom executors](./custom-executor.md) |
 
 :::note
 

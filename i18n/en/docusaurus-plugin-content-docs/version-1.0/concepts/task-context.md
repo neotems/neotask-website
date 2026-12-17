@@ -6,11 +6,11 @@ sidebar_label: "Task links and shared context"
 sidebar_position: 4
 ---
 
-1.1 filled in three cross-task capabilities: parent-child task links, a caller-supplied `task_id`, and an in-process shared context (Blackboard) in memory mode. NeoTask only records, queries and stores; it does not orchestrate dependencies, aggregate state or share data across nodes.
+1.1 filled in three cross-task capabilities: parent-child task links, a caller-supplied `task_id`, and an in-process shared context (Blackboard) in memory mode. Parent-child links record and query only by default; since 1.11 `parent_trigger="success"` creates a single-parent execution dependency, see [Task dependencies and chains](./task-dependencies.md).
 
 ## Parent-child task links
 
-Pass `parent_task_id` at submit time to attach a child task to a parent. The link is written to the task record only: NeoTask does not check that the parent exists, and it changes neither execution order nor parent waiting.
+Pass `parent_task_id` at submit time to attach a child task to a parent. The default remains a link only: NeoTask does not check that the parent exists, and it changes neither execution order nor parent waiting. Since 1.11, use `depends_on=parent_id` or explicit `parent_trigger="success"` when the child must run after parent success; see [Task dependencies and chains](./task-dependencies.md).
 
 ```python
 parent_id = pool.submit({"batch": "2026-11"}, task_id="batch-2026-11")

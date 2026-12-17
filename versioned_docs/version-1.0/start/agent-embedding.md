@@ -14,6 +14,7 @@ NeoTask 是嵌入宿主进程的执行 SDK，不是独立服务。本页只做�
 | --- | --- |
 | 同步线程 / async 端点等待结果 | [集成指南：Python 与 HTTP](./integration.md#python) |
 | handler 内读取 task_id / parent / metadata | [任务关联与共享上下文：current_task](../concepts/task-context.md) |
+| 父任务成功后继续下一步 | [任务依赖与链式提交](../concepts/task-dependencies.md) |
 | 多阶段进度 `2/3 · inference` | [进度子步骤](../concepts/progress.md) |
 | 给智能体/UI 展示运行态 | [展示快照 snapshot](../reference/snapshot.md) |
 | 按用户 / API Key 限流 | [分组限流：rate_limit_key](../concepts/group-limits.md) |

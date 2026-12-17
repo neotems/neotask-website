@@ -32,6 +32,11 @@ sidebar_position: 4
 | 死信 | Dead letter | 重试耗尽或回收失败的任务记录，Redis 模式提供 |
 | 断点 | Checkpoint | 任务内部进度的持久化快照，用于续跑 |
 | 父子任务 | Parent / child task | 通过 `parent_task_id` 建立关联，不自动汇总 |
+| 任务依赖 | Task dependency | 1.11 单父、线性、同存储；父成功后才释放子任务 |
+| 链式提交 | `submit_chain` | 1.11 按顺序提交依赖链，可选父结果注入与首段幂等 |
+| 重试策略 | `RetryPolicy` | 1.11 fixed / linear / exponential 退避与 `max_delay` 封顶，无 jitter |
+| 任务解释 | `explain_task` | 1.11 只读 schema v1：队列、依赖阻塞、重试与建议 |
+| 优先级调整 | `update_priority` | 1.11 仅 `pending`、用户 0–3；先更新字段再尽力重排队列 |
 | 幂等键 | `idempotency_key` | 1.7 与 `task_id` 解耦的业务去重键；同键同参数返回原任务，不同参数抛 `IdempotencyConflictError` |
 | 结构化任务字段 | `task_type` / `batch_id` / `tags` / `metadata` | 1.7 新增的可选业务维度，用于查询、统计与批量清理 |
 | 结构化查询 | `TaskQuery` | 1.7 的有限 AND 查询模型，`metadata` 只允许白名单键 |
@@ -70,6 +75,9 @@ sidebar_position: 4
 
 - 整体结构与数据流见 [架构概览](../concepts/architecture.md)；
 - 状态迁移与事件见 [任务生命周期](../concepts/task-lifecycle.md)；
+- 父任务依赖与链式提交见 [任务依赖与链式提交](../concepts/task-dependencies.md)；
+- 重试退避见 [重试策略](../concepts/retry-policy.md)；
+- 阻塞与重试解释见 [任务解释](./task-explanation.md)；
 - 等待与信号见 [人工介入](../concepts/human-in-the-loop.md)；
 - 事件重放与游标见 [可靠持久化事件](../reliability/event-store.md)；
 - 监控字段见 [监控与健康检查](../reliability/monitoring.md)；
@@ -77,6 +85,6 @@ sidebar_position: 4
 
 :::note
 
-**文档版本**：本页对应 NeoTask 1.7.1（2026-12-11）。术语以 1.x 公开 API 为准，规划中的概念会在 [版本路线图](../roadmap.md) 中明确标注。
+**文档版本**：本页对应 NeoTask 1.11.0（2026-12-17）。术语以 1.x 公开 API 为准，规划中的概念会在 [版本路线图](../roadmap.md) 中明确标注。
 
 :::

@@ -1,0 +1,74 @@
+---
+title: "自定义执行器"
+description: "1.8 执行扩展点：TaskExecutor 协议、entry-point 注册、executor_options 构造期与逐任务透传。"
+slug: /custom-executor
+sidebar_label: "自定义执行器"
+sidebar_position: 11
+---
+
+1.8 提供稳定的执行器扩展点：无需修改核心包，即可接入自定义执行器，并把宿主或沙箱选项原样透传给执行器。默认的异步 / 线程 / 进程执行器行为不变。
+
+## 执行器协议
+
+自定义执行器继承 `TaskExecutor`，可覆盖 `execute_with_progress()` 读取逐任务选项：
+
+```python
+from neotask.executor import TaskExecutor, get_registry
+
+class LabelExecutor(TaskExecutor):
+    def __init__(self, func, *, options=None, max_workers=None):
+        self._func = func
+        self.options = options or {}
+
+    async def execute(self, task_data):
+        return self._func(task_data)
+
+    async def execute_with_progress(
+        self, task_data, progress_callback=None, executor_options=None
+    ):
+        result = await self.execute(task_data)
+        result["executor_options"] = executor_options
+        return result
+
+def label_factory(func, *, options=None, max_workers=None):
+    return LabelExecutor(func, options=options, max_workers=max_workers)
+```
+
+工厂约定为 `factory(func, /, *, options=None, max_workers=None) -> TaskExecutor`，其中 `options` 来自配置的 `executor_options`。
+
+## 注册与使用
+
+进程内注册适合脚本和测试：
+
+```python
+from neotask import TaskPool, TaskPoolConfig
+
+get_registry().register("example.label", label_factory)
+
+config = TaskPoolConfig.memory()
+config.executor_type = "example.label"      # 使用注册名，而非内置 ExecutorType
+config.executor_options = {"env": "example"} # 构造期选项，交给工厂
+
+with TaskPool(uppercase_handler, config=config) as pool:
+    task_id = pool.submit({"value": "hello"}, executor_options={"run": 1})
+    print(pool.wait_for_result(task_id, timeout=10))
+```
+
+发行版中可在 `pyproject.toml` 声明 `[project.entry-points."neotask.executors"]`，启动时由 `ExecutorRegistry.discover()` 发现；未注册的名字会在工厂构造阶段抛 `ExecutorNotFoundError`。
+
+## executor_options 透传
+
+| 入口 | 语义 |
+| --- | --- |
+| `TaskPoolConfig.executor_options` | 构造期不透明选项，原样传给执行器工厂 |
+| `submit(..., executor_options={...})` | 逐任务不透明 JSON（≤ 64 KiB），经 Task、三后端存储与 Worker 原样送达 `execute_with_progress()` |
+
+核心不解释选项内容，也不校验沙箱或宿主协议。`submit_chain` 的每一步同样支持 `executor_options`。完整示例见仓库 `examples/28_custom_executor.py`。
+
+:::note
+
+**边界**：`executor_options` 会随任务落库，不要放密钥或不可序列化对象；需要跨进程隔离、沙箱或资源配额时，由独立伴随组件或宿主负责。
+
+:::
+
+相关：[架构概览](./architecture.md) · [配置参考](../start/configuration.md)

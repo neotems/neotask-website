@@ -29,7 +29,8 @@ pool = TaskPool(executor=handle, config=config)
 | `storage_type` | `"memory"` | `memory` / `sqlite` / `redis` |
 | `sqlite_path` | `"/data/neotask.db"` | SQLite database path |
 | `redis_url` | `None` | Redis connection string; required when using Redis |
-| `executor_type` | `ExecutorType.ASYNC` | Takes effect only when an asynchronous executor is passed |
+| `executor_type` | `ExecutorType.ASYNC` | Built-in enum, or a custom executor name registered since 1.8 |
+| `executor_options` | `{}` | 1.8 opaque constructor options passed unchanged to the executor factory; ignored by built-in executors |
 | `max_workers` | `10` | Thread/process count inside the executor, depending on the executor implementation |
 | `worker_concurrency` | `10` | Number of tasks executed concurrently |
 | `prefetch_size` | `20` | Tasks prefetched per batch; also determines the local queue capacity (5 times) |
@@ -45,7 +46,7 @@ pool = TaskPool(executor=handle, config=config)
 | `enable_health_check` | `True` | Enable storage, queue and system health checks |
 | `enable_reporter` | `False` | Print a console metrics summary every 60 seconds |
 | `max_retries` | `3` | Automatic retries after a failure |
-| `retry_delay` | `1.0` | Retry delay base; the delay of the n-th retry is `retry_delay × n` |
+| `retry_delay` | `1.0` | Retry delay base; linear `retry_delay × n` by default, since 1.11 overridable per task with `RetryPolicy` |
 | `enable_checkpoint` | `True` | Enable checkpoint resume; when off no checkpoint repository is created and the related APIs return 0 / `False` |
 | `checkpoint_keep_versions` | `5` | Checkpoint versions kept per task; 0 means keep none |
 | `enable_prefetch` | `True` | Enable batch prefetch |
@@ -73,6 +74,10 @@ pool = TaskPool(executor=handle, config=config)
 | `error_traceback_max_bytes` | `4096` | Byte limit for the failure traceback written into `error_info`; 0 means no traceback |
 | `running_persist_delay` | `0.0` | Delay before `RUNNING` is written to storage; must be 0 when the event store is enabled |
 | `event_store` | `EventStoreConfig(enabled=False)` | Persistent event configuration, see below and [Reliable persistent events](../reliability/event-store.md) |
+| `maintenance_enabled` | `True` | 1.9 master switch for maintenance tasks: terminal cleanup, wait-timeout scan and event pruning |
+| `event_dispatcher_enabled` | `True` | 1.9 whether to start durable event consumer delivery |
+| `startup_recovery_enabled` | `True` | 1.9 recover `PENDING` and abandoned `RUNNING` tasks at startup |
+| `shutdown_drain_scope` | `"shared"` | 1.9 drain scope: `shared` waits for the shared queue to empty, `local` drains in-flight tasks only; invalid values raise `ValueError` at construction |
 | `node_id` | Hostname | Node identifier; must be unique in a distributed deployment |
 
 :::note
@@ -105,10 +110,12 @@ pool = TaskPool(executor=handle, config=config)
 | `waiting_timeout` / `waiting_scan_interval` | `None` / `30.0` | Signal wait timeout and scan interval |
 | `idempotency_ttl` / `metadata_index_keys` / `error_traceback_max_bytes` | `86400` / `[]` / `4096` | 1.7 idempotency record retention, metadata index whitelist and error traceback limit, passed to the internal TaskPool |
 | `event_store` | `EventStoreConfig(enabled=False)` | Persistent event configuration, passed through to the internal TaskPool |
+| `maintenance_enabled` / `event_dispatcher_enabled` / `startup_recovery_enabled` | `True` / `True` / `True` | 1.9 maintenance, event delivery and startup recovery switches, passed through to the internal TaskPool |
+| `shutdown_drain_scope` | `"shared"` | 1.9 shutdown drain scope: `shared` / `local` |
 
 :::warning
 
-**Configuration is only passed down in part:** `TaskScheduler` passes storage, `worker_concurrency`, retries, checkpoint, progress write-back, group limits, waiting timeouts, the 1.7 idempotency / metadata index / error traceback fields, the event store and event bus fields to the internal `TaskPool`, and sets the lock type according to the storage type. Prefetch, monitoring, `task_timeout`, queue capacity, dead letter and other parameters still require constructing `TaskPool` directly or modifying the underlying config; `SchedulerConfig` does not expose these fields today.
+**Configuration is only passed down in part:** `TaskScheduler` passes storage, `worker_concurrency`, retries, checkpoint, progress write-back, group limits, waiting timeouts, the 1.7 idempotency / metadata index / error traceback fields, the 1.9 maintenance / recovery / drain fields, 1.11 per-task `RetryPolicy` parameters, the event store and event bus fields to the internal `TaskPool`, and sets the lock type according to the storage type. Prefetch, monitoring, `task_timeout`, queue capacity, dead letter and other parameters still require constructing `TaskPool` directly or modifying the underlying config; `SchedulerConfig` does not expose these fields today.
 
 :::
 

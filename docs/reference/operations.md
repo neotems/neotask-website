@@ -21,9 +21,12 @@ neotask diagnose --storage sqlite --sqlite-path data/tasks.db --output bundle.js
 neotask worker status --state-file logs/neotask-state.json
 ```
 
-- `diagnose` 导出脱敏的配置白名单、指标、健康与近期失败摘要，不含业务 `data`。
-- `worker status` 读取 `neotask worker` 的聚合指标状态文件。
+- `diagnose` 导出脱敏的配置白名单、指标、健康与近期失败摘要，不含业务 `data`，Redis URL 自动脱敏；代码内可调用 `TaskPool.get_diagnostics()` / `get_diagnostics_async()`。
+- `worker status` 读取 `neotask worker` 的聚合指标状态文件，适合单机多进程。
 - `cluster status` 看多个进程节点的心跳与摘要；三者视角不同。
+- 1.9 操作台“运行时状态”面板汇总事件存储、锁可靠性、队列分布（含 `system` 桶与内部重排计数）。
+
+独立页面：[cluster status](./cluster-status.md) · [死信运维](./dead-letters.md) · [存储维护](./storage-maintenance.md)。
 
 :::note
 

@@ -172,7 +172,7 @@ The process executor runs in a separate process and cannot share the progress co
 
 :::note
 
-**Automatic retry:** after an execution failure, if `retry_count < max_retries`, the task returns to `pending` and is re-enqueued with a `retry_delay × n` delay. Both automatic and manual retries inject the latest checkpoint into `data["__checkpoint__"]`; once retries are exhausted the task is written as `failed`, and in Redis mode an entry is also published to the dead-letter queue.
+**Automatic retry:** after an execution failure, if `retry_count < max_retries`, the task returns to `pending` and is re-enqueued. Since 1.11 the delay is computed by `RetryPolicy` (linear `retry_delay × n` by default) with fixed / exponential modes and a delay cap available; see [RetryPolicy](./retry-policy.md). Both automatic and manual retries inject the latest checkpoint into `data["__checkpoint__"]`; once retries are exhausted the task is written as `failed`, and in Redis mode an entry is also published to the dead-letter queue.
 
 :::
 

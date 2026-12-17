@@ -21,9 +21,12 @@ neotask diagnose --storage sqlite --sqlite-path data/tasks.db --output bundle.js
 neotask worker status --state-file logs/neotask-state.json
 ```
 
-- `diagnose` exports a redacted allowlist of configuration, metrics, health and recent failure summaries; business `data` is excluded.
-- `worker status` reads the aggregate metrics state file from `neotask worker`.
+- `diagnose` exports a redacted allowlist of configuration, metrics, health and recent failure summaries; business `data` is excluded and Redis URLs are automatically redacted. From code call `TaskPool.get_diagnostics()` / `get_diagnostics_async()`.
+- `worker status` reads the aggregate metrics state file from `neotask worker`, suitable for single-host multiprocessing.
 - `cluster status` shows heartbeats and summaries across process nodes; the three views are different.
+- Since 1.9 the console's runtime state panel summarizes event store, lock reliability and queue distribution (including the `system` bucket and internal re-enqueue counts).
+
+Independent pages: [cluster status](./cluster-status.md) · [Dead letters](./dead-letters.md) · [Storage maintenance](./storage-maintenance.md).
 
 :::note
 

@@ -1,6 +1,6 @@
 ---
 title: "Quickstart"
-description: "Install NeoTask 1.7.1, submit your first task, and choose sync, async, or context manager usage."
+description: "Install NeoTask 1.11.0, submit your first task, and choose sync, async, or context manager usage."
 slug: /quickstart
 sidebar_label: "Quickstart"
 sidebar_position: 1
@@ -27,15 +27,15 @@ pip install neotask
 
 ```bash
 python -c "import neotask; print(neotask.__version__)"
-# 1.7.1
+# 1.11.0
 
 neotask --version
-# neotask 1.7.1
+# neotask 1.11.0
 ```
 
 If the import fails, first confirm that the current Python environment matches the install location. The Redis backend and system metrics are optional dependencies; when they are missing, the memory mode still runs. Since 1.0.8 the package ships a `neotask` CLI entry point for version queries and lightweight benchmarks; see [Benchmarks](../reference/benchmarks.md) for the full benchmarks and the API details.
 
-Since 1.3 NeoTask supports human-in-the-loop work (waiting and signals); 1.4 provides the Web console; 1.5 adds group limits and periodic slot deduplication; 1.6 introduces reliable durable events; 1.7 adds idempotent submission and structured task fields with queries; 1.7.1 hardens distributed lock renewal and fencing. When you need these capabilities, start with [Reliable durable events](../reliability/event-store.md), the [API reference](../reference/api-reference.md) or [Monitoring and health checks](../reliability/monitoring.md).
+Since 1.3 NeoTask supports human-in-the-loop work (waiting and signals); 1.4 provides the Web console; 1.5 adds group limits and periodic slot deduplication; 1.6 introduces reliable durable events; 1.7 adds idempotent submission and structured task fields with queries; 1.8 adds custom executors and `executor_options` pass-through; 1.9 adds system-internal priorities, operations tools and single-host multiprocessing; 1.10 completes agent embedding and local operations; 1.11 adds single-parent task dependencies, retry policies, task explanation and priority updates. When you need these capabilities, start with [Custom executors](../concepts/custom-executor.md), [Task dependencies](../concepts/task-dependencies.md), [RetryPolicy](../concepts/retry-policy.md) or the [API reference](../reference/api-reference.md).
 
 ## Lightweight benchmark
 
@@ -159,6 +159,28 @@ count = pool.count_tasks(TaskQuery(batch_id="batch-2026-12"))
 
 Only `metadata` keys registered in `metadata_index_keys` can be used in queries; an unregistered key raises `UnsupportedQueryError`. For the full parameters and return semantics see the [API reference](../reference/api-reference.md).
 
+## Optional: run after parent success (1.11)
+
+```python
+from neotask import RetryPolicy
+
+parent = pool.submit({"step": "fetch"})
+child = pool.submit(
+    {"step": "transform"},
+    depends_on=parent,
+    retry_policy=RetryPolicy(max_retries=3, delay=1, backoff="exponential", max_delay=10),
+)
+result = pool.wait_for_result(child, timeout=60)
+
+# Submit an ordered chain in one call; parent result goes to data["__parent_result__"]
+ids = pool.submit_chain(
+    [{"data": {"step": "draft"}}, {"data": {"step": "publish"}}],
+    inject_parent_result=True,
+)
+```
+
+Before the parent succeeds, the child stays `pending` and holds no queue slot; parent failure, cancellation or a missing parent propagates a stable error code. See [Task dependencies and chains](../concepts/task-dependencies.md) and [RetryPolicy](../concepts/retry-policy.md).
+
 ## Common errors
 
 | Symptom | Common cause | What to do |
@@ -172,7 +194,11 @@ Only `metadata` keys registered in `metadata_index_keys` can be used in queries;
 ## Next steps
 
 - Tune concurrency, timeouts, storage and retries: [Configuration reference](./configuration.md)
+- Implement and register a custom executor: [Custom executors](../concepts/custom-executor.md)
 - Learn about task states and events: [Task lifecycle](../concepts/task-lifecycle.md)
+- Run steps after parent success: [Task dependencies and chains](../concepts/task-dependencies.md)
+- Configure backoff and caps: [RetryPolicy](../concepts/retry-policy.md)
+- Troubleshoot blocking and retries: [Task explanation explain_task](../reference/task-explanation.md)
 - Need approvals or human intervention: [Waiting and signals](../concepts/human-in-the-loop.md)
 - Limit concurrency against third-party APIs: [Group limits and periodic deduplication](../concepts/group-limits.md)
 - Reliable callbacks, auditing and resume after restart: [Reliable persistent events](../reliability/event-store.md)

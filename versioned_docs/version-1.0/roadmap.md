@@ -25,7 +25,7 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 | 规划中 | 已明确范围，尚未开始实现 | 仅用于评估方向，不构成发布承诺 |
 | 后移 / 不在范围 | 延期或明确由上层服务负责 | 不要在当前 1.x 上期待这些能力 |
 
-**当前状态**：最新稳定版为 **1.9.0**（2026-12-14），许可证为 **Apache-2.0**，最低 Python 版本为 **3.10**（已验证 3.10–3.13）。**1.10.0 已实现并通过全量测试，待发布**；1.11.0 规划中；可选沙箱组件与 2.0 后移。
+**当前状态**：最新稳定版为 **1.11.0**（2026-12-17），许可证为 **Apache-2.0**，最低 Python 版本为 **3.10**（已验证 3.10–3.13）。1.8–1.11 均已交付；可选沙箱组件与 2.0 后移。
 
 ## 版本总览
 
@@ -42,8 +42,8 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 | 1.7.1 | 分布式锁可靠性加固（续期 / 丢失 / fencing） | 已交付（2026-12-11） |
 | 1.8.0 | 执行扩展点与吞吐治理 | 已交付（2026-12-13） |
 | 1.9.0 | 生产运维、调度增强与多进程部署 | 已交付（2026-12-14） |
-| 1.10.0 | 智能体嵌入、本地运维与验收 | 开发中（待发布） |
-| 1.11.0 | 单父任务依赖与执行策略 | 规划中 |
+| 1.10.0 | 智能体嵌入、本地运维与验收 | 已交付（2026-12-16） |
+| 1.11.0 | 单父任务依赖与执行策略 | 已交付（2026-12-17） |
 | neotask-sandbox 1.0 / 1.1 | 可选伴随组件的沙箱资源核心与池化复用 | 规划中（按需启动） |
 | 2.0.0 | NeoFlow 执行面接入（DAG 契约消费） | 后移 |
 
@@ -51,9 +51,9 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 
 - `releases/release_1.x` 只维护**当前最新的 1.x minor**，补丁版按 `always-bump-patch` 发布。
 - 新 minor（如 1.8.0）发布后，维护线同步到该版本，上一 minor（如 1.7.x）停止补丁支持。
-- 从维护线发布的 hotfix 需要回流 `main` / `dev`。1.8 / 1.9 同属 1.x，不单独开维护分支。
+- 从维护线发布的 hotfix 需要回流 `main` / `dev`。1.8–1.11 同属 1.x，不单独开维护分支。
 
-## 1.x 能力边界（当前基线 1.10）
+## 1.x 能力边界（当前基线 1.11）
 
 | 能力 | 状态 | 说明 |
 | --- | --- | --- |
@@ -61,7 +61,10 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 | 四级优先级 | 已交付 | 数值越小越优先 |
 | 延时、固定间隔、Cron | 已交付 | `TaskScheduler`；1.5 起周期执行按 slot 去重 |
 | Memory / SQLite / Redis | 已交付 | Redis 支持多节点共享队列 |
-| 自动重试、超时、进度 | 已交付 | 1.7 支持单任务覆盖 `max_retries` / `retry_delay`；超时仍使用逐任务 `ttl` |
+| 自动重试、超时、进度 | 已交付 | 1.7 支持单任务覆盖 `max_retries` / `retry_delay`；1.10 支持进度子步骤；1.11 用 `RetryPolicy` 统一退避；超时由 `task_timeout` 控制 |
+| 自定义执行器（1.8） | 已交付 | `TaskExecutor.execute_with_progress()`、`neotask.executors` entry-point、`ExecutorRegistry`；`executor_options` 构造期与逐任务透传（≤ 64 KiB） |
+| 系统内部优先级（1.9） | 已交付 | 保留带 `-8..-1` 仅用于 signal / timeout / recovery；用户入口只接受 `0–3`，非法值抛 `InvalidPriorityError` |
+| 运维工具（1.9） | 已交付 | `diagnose`、`deadletters`、`backup/restore/migrate`、`storage compact`；`get_diagnostics()` 脱敏导出 |
 | 幂等提交 | 已交付（1.7） | `idempotency_key`：同键同参数返回原 `task_id`，同键不同参数抛 `IdempotencyConflictError` |
 | 结构化任务字段与查询 | 已交付（1.7） | `task_type`、`batch_id`、`tags`、`metadata`；`query_tasks()` / `count_tasks()` / `purge_tasks()` |
 | 结构化错误 | 已交付（1.7） | `error_info` 包含 `code`、`exception_type`、`retryable` 与截断后的 `traceback` |
@@ -81,11 +84,17 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 | 可靠持久化事件 | 已交付（1.6，可选依赖） | `EventStoreConfig`：与状态同事务写入、查询/重放、消费者位点与事件死信 |
 | 生命周期事件与背压 | 已交付 | EventBus 异步投递，可配置队列上限与溢出策略 |
 | 终态任务自动清理 | 已交付 | 默认开启，保留期可配置；事件按自身策略独立清理 |
-| `current_task` 执行上下文 | 开发中（1.10） | async/thread 可见；process 执行器返回 `None` |
-| 进度子步骤 | 开发中（1.10） | `step/total_steps` 写入任务记录与 `task.progress` 事件 |
-| `snapshot()` 展示快照 | 开发中（1.10） | 稳定展示契约，只读聚合计数 |
-| `rate_limit_key` 别名 | 开发中（1.10） | 等价于 `group`，仍为进程内限流 |
-| 运维入口 | 开发中（1.10） | 只读 `cluster status`、死信 UI、`storage compact` |
+| `current_task` 执行上下文 | 已交付（1.10） | async/thread 可见；process 执行器返回 `None` |
+| 进度子步骤 | 已交付（1.10） | `step/total_steps` 写入任务记录与 `task.progress` 事件 |
+| `snapshot()` 展示快照 | 已交付（1.10） | 稳定展示契约，只读聚合计数 |
+| `rate_limit_key` 别名 | 已交付（1.10） | 等价于 `group`，仍为进程内限流 |
+| 本地运维入口 | 已交付（1.10） | 只读 `cluster status`、死信 UI、`purge_completed`、`storage compact` |
+| 单机多进程（1.9） | 已交付 | `neotask worker` 受管启动 control + N worker，共享 Redis；`--workers > 1` 仅 Redis |
+| 单父任务依赖（1.11） | 已交付 | `depends_on` / `parent_trigger="success"`；子任务先落库不入队，父成功释放，失败传播 `PARENT_*` |
+| 链式提交（1.11） | 已交付 | `submit_chain()` 线性依赖链，首段幂等，可选注入 `data["__parent_result__"]` |
+| 重试策略（1.11） | 已交付 | `RetryPolicy`：fixed / linear / exponential + `max_delay` 封顶，无 jitter |
+| 任务解释（1.11） | 已交付 | `explain_task()` 只读 schema v1：队列、依赖阻塞、重试与建议 |
+| 优先级调整（1.11） | 已交付 | `update_priority()` 仅 `pending`、用户 `0–3`；先字段 CAS 再尽力重排队列 |
 | 命令行与轻量基准 | 已交付 | `neotask --benchmark`、`--version`、`--help` 与 `neotask events` |
 | DAG 工作流与条件分支 | 不在范围 | 由上层编排服务 NeoFlow 负责，NeoTask 只执行单个任务 |
 | 多租户与独立管理后台 | 不在范围 | 由上层平台或编排服务提供 |
@@ -97,7 +106,7 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 | 需求 | 1.x 做法 | 需要自行处理 |
 | --- | --- | --- |
 | 重复提交去重 | 提交时传 `idempotency_key`（1.7） | 幂等域仅限当前 NeoTask 存储；跨系统事务与业务投影仍需补偿 |
-| 串联多个任务 | 用 `parent_task_id` 建立关联，在任务完成事件或 `wait_for_result()` 返回后提交下一步 | 依赖顺序、失败传播、超时与跨任务断点恢复 |
+| 串联多个任务 | 用 `depends_on` 或 `submit_chain()`（1.11）表达单父线性顺序 | 仅单父、同存储、非 DAG；多分支与条件编排仍交给 NeoFlow |
 | 条件分支 | 任务返回结构化结果，由业务层决定提交哪个后续任务 | 分支状态记录与失败补偿 |
 | 并行子任务 | `submit_batch()` 或逐条提交并设置 `parent_task_id`，再用 `wait_all()` 汇总 | 部分失败时的清理、重试与父子状态汇总 |
 | 业务判定不通过 | `report_failure()` 记录 `failure_reason` 并直接终结，跳过自动重试 | 原因码规范、补偿流程与人工复核 |
@@ -230,24 +239,58 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 
 性能验收（300 任务 × 3 轮交错 A/B）：Memory 1.28×、SQLite 1.87×、Redis 1.14× 完成耗时，属显式开启后的成本，默认关闭。详见 [可靠持久化事件](./reliability/event-store.md) 与 [性能基准](./reference/benchmarks.md#persistent-events)。
 
+## 已交付：v1.8–v1.11
+
+### v1.8：执行扩展点与吞吐治理（已交付）
+
+1.8.0 于 2026-12-13 发布：
+
+- 稳定执行器协议 `TaskExecutor.execute_with_progress(task_data, progress_callback, executor_options)`；
+- `neotask.executors` entry-point 组与 `ExecutorRegistry`，`executor_type` 可引用注册名，未注册在工厂期抛 `ExecutorNotFoundError`；
+- `executor_options`（构造期）与逐任务透传（不透明 JSON，≤ 64 KiB），核心不解释沙箱或宿主协议；
+- 完成路径改为只深拷贝本次写入的可变字段，减少整对象克隆与重复 `deepcopy`；参考实现 `reference-process` 与 `examples/28_custom_executor.py`。
+
+详见 [自定义执行器](./concepts/custom-executor.md) 与 [性能基准](./reference/benchmarks.md)。
+
+### v1.9：生产运维、调度增强与单机多进程（已交付）
+
+1.9.0 于 2026-12-14 发布：
+
+- **系统内部优先级**：保留带 `-8..-1`，signal 唤醒（-3）、超时重派（-2）、回收恢复（-1）优先出队；`Task.priority` 仍是用户 `0–3`，非法用户优先级抛 `InvalidPriorityError`；
+- **可观测与运维**：Prometheus 事件与内部重排指标、操作台运行时状态面板、`neotask deadletters`、`TaskPool.get_diagnostics()` / `neotask diagnose`；
+- **存储运维**：`neotask backup/restore/migrate` 进入 wheel，归档排除事件与幂等记录，写操作需 `--apply`；
+- **单机多进程**：`neotask worker` 与 `ProcessSupervisor` 启动 control + N worker 共享 Redis，优雅排空、崩溃重启、父进程死亡自愈、聚合指标；
+- 配置新增 `maintenance_enabled`、`event_dispatcher_enabled`、`startup_recovery_enabled`、`shutdown_drain_scope`。
+
+详见 [优先级队列](./concepts/priority-queue.md)、[运维与诊断](./reference/operations.md)、[部署指南](./start/deployment.md#multiprocess)。
+
+### v1.10：智能体嵌入与本地运维（已交付）
+
+1.10.0 于 2026-12-16 发布：
+
+- `TaskContext` / `current_task()` 执行上下文，async / thread 可见，process 返回 `None`；
+- 进度子步骤 `report_progress(..., step=..., total_steps=...)` 与 `rate_limit_key` 别名；
+- `snapshot()` 稳定展示契约（`schema_version: 1`）；
+- `purge_completed()` 终态清理与 `neotask storage compact`；
+- 只读 `cluster status`、操作台 `/deadletters` 与智能体嵌入示例。
+
+详见 [智能体嵌入](./start/agent-embedding.md)、[进度子步骤](./concepts/progress.md)、[展示快照](./reference/snapshot.md) 与 [存储维护](./reference/storage-maintenance.md)。
+
+### v1.11：单父任务依赖与执行策略（已交付）
+
+1.11.0 于 2026-12-17 发布：
+
+- **单父依赖**：`depends_on=parent_id` 或 `parent_task_id` + `parent_trigger="success"`；阻塞子任务先落库不入队，父成功后释放，父失败 / 取消 / 缺失传播 `PARENT_*` 错误码；`reconcile()` 覆盖启动与崩溃窗口；不新增 `TaskStatus`；
+- **链式提交**：`submit_chain()` 线性顺序提交，首段幂等，可选 `inject_parent_result=True` 注入 `data["__parent_result__"]`；
+- **重试策略**：`RetryPolicy(max_retries, delay, backoff, max_delay)`，支持 fixed / linear / exponential，`max_delay` 封顶，无 jitter；worker 与回收器共用 `compute_retry_delay`；
+- **诊断与调整**：`explain_task()` 只读解释 schema v1；`update_priority()` 仅调整 `pending` 任务的用户优先级 `0–3`，先字段 CAS 再尽力重排队列，不抢占 `running`；
+- **边界**：单父、线性、同存储；不是 DAG；延迟 / 周期 / 批量入口拒绝依赖。
+
+详见 [任务依赖与链式提交](./concepts/task-dependencies.md)、[重试策略 RetryPolicy](./concepts/retry-policy.md) 与 [任务解释 explain_task](./reference/task-explanation.md)。
+
 ## 规划中
 
 以下版本尚未开始实现，范围仅用于评估方向，不构成发布承诺。按要求启动时才会补充设计文档与验收标准。
-
-### v1.8：执行扩展点与吞吐治理（规划中）
-
-- 稳定 `Executor` 协议：第三方执行器可按协议注册，不修改核心包；
-- `neotask.executors` entry-point 组与配置引用，未注册时行为与 1.7 一致；
-- 任务规格透传，核心不解释沙箱或宿主协议；
-- 完成路径采样剖析，定位 1.3 以来的吞吐回退并建立可复现基线；
-- 官网基准页按新口径更新。
-
-### v1.9：生产运维、调度增强与多进程部署（规划中）
-
-- 系统内部保留优先级，仅用于人工介入续跑、超时终结与回收等内部调度，公开入口拒绝用户指定；
-- 事件滞后、死信巡检与重放状态、锁指标面板；
-- 诊断信息包与三后端迁移 / 备份脚本规范化；
-- 单机多进程 worker 的受管启动、回收、优雅停机与进程级指标汇总。
 
 ### neotask-sandbox 1.0 / 1.1：可选伴随组件（规划中）
 
@@ -273,6 +316,9 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 - 只依赖公开 API：不要直接读写 Redis 键或调用内部模块，存储结构可能随版本变化。
 - 记录当前配置：升级前保存 `TaskPoolConfig` 与 `SchedulerConfig`，发布后逐项对照新版配置参考。
 - 1.0.x → 1.7.1 无需手工迁移：启动期自动补列并创建 `task_checkpoints` 表；1.7 会补齐结构化字段与 `lock_fence` 列，开启 `event_store` 后事件表也会自动创建。
+- 1.8 老库启动时自动补齐 `executor_options` 列；1.9 起单条提交非法优先级抛 `InvalidPriorityError`（此前会静默回退为 NORMAL），升级前检查调用方传入值。
+- 1.10 统一 `ttl` 为结果保留期，执行超时使用 `task_timeout`；旧库自动补 `progress_step` / `progress_total_steps` 列与终态索引。
+- 1.11 子任务在父成功前保持 `pending` 但不占队列；延迟 / 周期 / 批量入口不接受依赖参数，`submit_chain()` 首段幂等键只作用于第一段。
 - 最低支持 Python 3.10（已验证 3.10–3.13，3.8 / 3.9 已 EOL），升级前确认运行环境。
 - 1.6 的持久化事件默认关闭，关闭时行为与 1.5.x 一致；开启后只支持 `running_persist_delay=0`。
 - 1.7 的 `wait_all()` 返回列表而非字典；升级前搜索并迁移依赖旧返回结构的调用。
@@ -293,6 +339,6 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 
 :::note
 
-**版本策略**：1.0–1.7 统归于 `/docs/v1.0/` 版本线，当前 `latest` 指向它；2.0 发布后 `/docs/v2.0/` 与 `/docs/latest/` 同步指向 2.0，`/docs/v1.0/` 继续保留 1.x 快照。
+**版本策略**：1.0–1.11 统归于 `/docs/v1.0/` 版本线，当前 `latest` 指向它；2.0 发布后 `/docs/v2.0/` 与 `/docs/latest/` 同步指向 2.0，`/docs/v1.0/` 继续保留 1.x 快照。
 
 :::

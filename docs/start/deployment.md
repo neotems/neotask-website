@@ -112,6 +112,27 @@ volumes:
 
 :::
 
+## 单机多进程（1.9） {#multiprocess}
+
+1.9 提供受管启动器 `neotask worker`：一个 control 进程运行 `TaskScheduler`，N 个 worker 进程运行 `TaskPool`，共享 Redis 队列、锁与心跳。`--workers > 1` 仅支持 Redis；SQLite 仍限制单写入进程。
+
+```bash
+# 启动 1 个 control + 3 个 worker
+neotask worker --workers 3 --concurrency 8 \
+  --storage redis --redis-url redis://127.0.0.1:6379/2 \
+  --executor app.tasks:handle \
+  --state-file logs/neotask-state.json --metrics-interval 5
+
+# 查看聚合指标与进程状态
+neotask worker status --state-file logs/neotask-state.json
+```
+
+- 每个进程 `node_id = hostname-pid` 自动唯一；子进程日志写入 `neotask_<date>_w<index>.log`。
+- 优雅停机先标记 `draining`，排空或回灌在途任务并释放锁；worker 子进程使用 `shutdown_drain_scope="local"`。
+- worker 崩溃后由父进程自动重启（60 秒内最多 5 次）；旧节点的 `RUNNING` 任务在心跳超时后由同伴回收为 `PENDING`，按 `RECOVERY` 档重新入队，语义仍为至少一次。
+- 父进程被强杀时子进程检测到控制管道 EOF，自行排空退出。
+- 仅单机多进程：不做跨主机认领、控制面或分布式配额；多节点共享队列仍按上方的对等部署方式。
+
 ## 生产环境部署 {#production}
 
 | 形态 | 存储 | 适用规模 | 注意点 |

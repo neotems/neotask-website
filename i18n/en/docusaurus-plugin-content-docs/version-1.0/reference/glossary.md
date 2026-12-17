@@ -32,6 +32,11 @@ This page unifies the task, queue, scheduling and reliability terms that recur t
 | Dead letter | Dead letter | Records of tasks that exhausted retries or failed reclaim; Redis mode only |
 | Checkpoint | Checkpoint | Persisted snapshot of in-task progress used to resume |
 | Parent / child task | Parent / child task | Linked through `parent_task_id`; not aggregated automatically |
+| Task dependency | Task dependency | 1.11 single-parent, linear, same-store; child is released only after parent success |
+| Task chain | `submit_chain` | 1.11 submit an ordered dependency chain with optional parent result injection and first-step idempotency |
+| Retry policy | `RetryPolicy` | 1.11 fixed / linear / exponential backoff with `max_delay` cap, no jitter |
+| Task explanation | `explain_task` | 1.11 read-only schema v1: queue, dependency blocking, retry and suggestions |
+| Priority update | `update_priority` | 1.11 `pending` tasks only, user priorities 0–3; update the field first, then best-effort reorder the queue |
 | Idempotency key | `idempotency_key` | 1.7 business deduplication key decoupled from `task_id`; the same key with the same parameters returns the original task, a different payload raises `IdempotencyConflictError` |
 | Structured task fields | `task_type` / `batch_id` / `tags` / `metadata` | 1.7 optional business dimensions used for querying, counting and bulk purging |
 | Structured query | `TaskQuery` | 1.7 limited AND query model; `metadata` only accepts whitelisted keys |
@@ -70,6 +75,9 @@ This page unifies the task, queue, scheduling and reliability terms that recur t
 
 - Overall structure and data flow: [Architecture overview](../concepts/architecture.md)
 - State transitions and events: [Task lifecycle](../concepts/task-lifecycle.md)
+- Parent dependencies and chains: [Task dependencies and chains](../concepts/task-dependencies.md)
+- Retry backoff: [RetryPolicy](../concepts/retry-policy.md)
+- Blocking and retry explanation: [Task explanation](./task-explanation.md)
 - Waiting and signals: [Human in the loop](../concepts/human-in-the-loop.md)
 - Event replay and cursors: [Reliable durable events](../reliability/event-store.md)
 - Metric fields: [Monitoring and health checks](../reliability/monitoring.md)
@@ -77,6 +85,6 @@ This page unifies the task, queue, scheduling and reliability terms that recur t
 
 :::note
 
-**Doc version:** this page covers NeoTask 1.7.1 (2026-12-11). Terms follow the public 1.x API; planned concepts are marked as such in the [roadmap](../roadmap.md).
+**Doc version:** this page covers NeoTask 1.11.0 (2026-12-17). Terms follow the public 1.x API; planned concepts are marked as such in the [roadmap](../roadmap.md).
 
 :::

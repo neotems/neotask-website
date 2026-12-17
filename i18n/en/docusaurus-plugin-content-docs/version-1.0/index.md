@@ -10,7 +10,7 @@ NeoTask is a lightweight, asyncio-native task runtime. This page is the entry po
 
 :::note
 
-Current docs baseline: **1.7.1** (2026-12-11) · Python **≥ 3.10** (validated on 3.10–3.13) · **Apache-2.0** license. See the [roadmap](./roadmap.md) for released, planned and deferred work.
+Current docs baseline: **1.11.0** (2026-12-17) · Python **≥ 3.10** (validated on 3.10–3.13) · **Apache-2.0** license. See the [roadmap](./roadmap.md) for released, planned and deferred work.
 
 :::
 
@@ -22,6 +22,7 @@ Current docs baseline: **1.7.1** (2026-12-11) · Python **≥ 3.10** (validated 
 | Tune concurrency, retries, storage and monitoring | [Configuration](./start/configuration.md) |
 | Deploy to production | [Deployment](./start/deployment.md) |
 | Understand the layers and execution model | [Architecture](./concepts/architecture.md) |
+| Run a step after its parent succeeds | [Task dependencies and chains](./concepts/task-dependencies.md) |
 | Integrate with an existing app | [Integration](./start/integration.md) |
 
 ## Core concepts
@@ -29,6 +30,9 @@ Current docs baseline: **1.7.1** (2026-12-11) · Python **≥ 3.10** (validated 
 - [Task lifecycle](./concepts/task-lifecycle.md): states, events and terminal queries
 - [Priority and delayed tasks](./concepts/priority-queue.md): four priority levels, delays and scheduling
 - [Task context](./concepts/task-context.md): parent/child links, structured fields and the Blackboard
+- [Task dependencies and chains](./concepts/task-dependencies.md): single-parent dependencies, failure propagation and `submit_chain`
+- [RetryPolicy](./concepts/retry-policy.md): fixed / linear / exponential backoff and delay caps
+- [Custom executors](./concepts/custom-executor.md): 1.8 executor protocol, registration and `executor_options` pass-through
 - [Distributed execution](./concepts/distributed.md): shared queues, heartbeats and recovery
 - [Group limits and periodic dedup](./concepts/group-limits.md): concurrency quotas and periodic slots
 - [Human in the loop](./concepts/human-in-the-loop.md): waiting, signals and timeouts
@@ -47,6 +51,7 @@ Current docs baseline: **1.7.1** (2026-12-11) · Python **≥ 3.10** (validated 
 ## Reference
 
 - [API reference](./reference/api-reference.md): public APIs, parameters and return semantics
+- [Task explanation explain_task](./reference/task-explanation.md): queue, dependency, retry and suggestions
 - [Web console](./reference/web-console.md): inspect and drive tasks on a single node
 - [Benchmarks](./reference/benchmarks.md): throughput, latency and reproduction
 - [Glossary](./reference/glossary.md): shared terminology

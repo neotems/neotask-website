@@ -1,12 +1,12 @@
 ---
 title: "API 参考"
-description: "TaskPool 与 TaskScheduler 的公开方法、1.7 新增 API、参数默认值与返回语义。"
+description: "TaskPool 与 TaskScheduler 的公开方法、1.11 依赖/重试/解释 API、参数默认值与返回语义。"
 slug: /api-reference
 sidebar_label: "API 参考"
 sidebar_position: 1
 ---
 
-公开入口为 `TaskPool` 与 `TaskScheduler`。除特别标注外，每个同步方法都有一个同名的 `_async` 版本，参数与返回值一致。当前文档基线为 1.7.1；表格中的版本标注表示该能力从哪个版本开始提供。
+公开入口为 `TaskPool` 与 `TaskScheduler`。除特别标注外，每个同步方法都有一个同名的 `_async` 版本，参数与返回值一致。当前文档基线为 1.11.0；表格中的版本标注表示该能力从哪个版本开始提供。
 
 ```python
 from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig, TaskQuery
@@ -48,8 +48,22 @@ TaskPool(executor=None, config=None)
 | `retry_delay` | 覆盖全局 `retry_delay`；`None` 表示继承 |
 | `idempotency_key` | 业务幂等键（1–255 字符）；同键同参数返回原 `task_id`，同键不同参数抛 `IdempotencyConflictError` |
 | `idempotency_ttl` | 幂等记录保留秒数；缺省使用 `TaskPoolConfig.idempotency_ttl`（默认 86400） |
+| `executor_options` | 1.8 逐任务透传选项，不透明 JSON（≤ 64 KiB），随任务落库并交给自定义执行器 |
 
 超时仍使用逐任务 `ttl`，1.7 没有新增独立的超时字段。幂等记录与任务 TTL 解耦，过期后同一键可按新请求重新提交。
+
+### 依赖与执行策略（1.11）
+
+| 方法 / 参数 | 说明 |
+| --- | --- |
+| `submit(..., depends_on=parent_id)` | 父任务成功后执行子任务；等价于 `parent_task_id + parent_trigger="success"` |
+| `submit(..., parent_trigger="none" \| "success")` | 默认 `none` 仅关联；`success` 建立执行依赖 |
+| `submit(..., retry_policy=RetryPolicy(...))` | 任务级退避策略；与显式 `max_retries` / `retry_delay` 冲突时抛 `InvalidTaskFieldError` |
+| `submit_chain(steps, parent_task_id=None, inject_parent_result=False, idempotency_key=None)` | 顺序提交依赖链；可选注入 `data["__parent_result__"]`，幂等键只作用于首段 |
+| `explain_task(task_id)` / `explain_task_async(task_id)` | 只读解释 schema v1；任务不存在返回 `None` |
+| `update_priority(task_id, priority)` / `update_priority_async(...)` | 仅 `pending` 任务与用户优先级 `0–3`；非法值抛 `InvalidPriorityError` |
+
+`submit_chain` 的每一步支持 `data`、`priority`、`ttl`、`max_retries`、`retry_delay`、`retry_policy`、`tags`、`metadata` 与 `executor_options`。依赖、链与阻塞错误码见 [任务依赖与链式提交](../concepts/task-dependencies.md)；退避公式见 [重试策略](../concepts/retry-policy.md)；解释字段见 [任务解释](./task-explanation.md)。
 
 ### 等待与查询
 
@@ -95,6 +109,7 @@ print(result)  # {'matched': 120, 'deleted': 120, 'skipped_non_terminal': 0}
 | `retry(task_id, delay=0)` | 重置终态任务并重新入队 |
 | `delete(task_id)` | 删除任务记录 |
 | `cleanup_terminal_tasks()` / `cleanup_terminal_tasks_async()` | 立即清理已过保留期的终态任务，返回删除数量 |
+| `purge_completed(before=None, statuses=("success", "failed", "cancelled"))` | 1.10 按完成时间批量清理终态任务，返回删除数量；`before=None` 沿用保留策略，非终态不受影响 |
 | `cleanup_expired_waiting()` | 1.3 立即处理已超时的等待任务，返回转为 `failed` 的数量 |
 | `pause()` / `resume()` | 暂停 / 恢复出队，仍可继续入队 |
 | `clear_queue()` | 清空队列；不修改已创建的任务记录 |
@@ -150,6 +165,8 @@ print(result)  # {'matched': 120, 'deleted': 120, 'skipped_non_terminal': 0}
 | `on_metrics(handler, interval=60)` | 1.2 周期推送 `get_metrics()` 快照；返回取消订阅的函数 |
 | `get_worker_stats()` | 各 Worker 的忙碌状态与计数 |
 | `get_health_status()` | 存储、队列、系统健康检查；缓存 5 秒 |
+| `snapshot()` / `snapshot_async()` | 1.10 只读展示快照（`schema_version: 1`）：计数、按优先级队列深度、Worker 利用率与存储健康，不加载任务实体 |
+| `get_diagnostics(recent_error_limit=10)` / `get_diagnostics_async(...)` | 1.9 脱敏诊断包：版本、配置白名单、指标、健康与近期失败摘要，不含业务 `data` |
 | `get_queue_size()` | 优先队列与延时队列总数 |
 
 `get_metrics()` 只读取计数与聚合查询，适合探针与高频上报；需要完整任务明细时仍使用 `get_stats()` 或 `get_task()`。详见 [监控与健康检查](../reliability/monitoring.md)。
@@ -231,7 +248,9 @@ TaskScheduler(executor=None, config=None)
 
 | 方法 | 说明 |
 | --- | --- |
-| `submit(...)` / `submit_async(...)` | 同 TaskPool；1.7 的结构化字段、重试覆盖与幂等参数同样可用 |
+| `submit(...)` / `submit_async(...)` | 同 TaskPool；1.7 结构化字段与 1.11 依赖/重试参数同样可用 |
+| `submit_chain(...)` / `explain_task(...)` / `update_priority(...)` | 同 TaskPool（1.11） |
+| `snapshot(...)` / `purge_completed(...)` | 同 TaskPool（1.10） |
 | `submit_many(...)` | 同 TaskPool；批量入口不支持 1.7 的单任务字段与幂等键，需要时逐条 `submit()` |
 | `wait_for_result(...)` | 同 TaskPool |
 | `get_status` / `get_result` / `get_task` / `task_exists` / `list_tasks` | 同 TaskPool |
@@ -254,7 +273,12 @@ TaskScheduler(executor=None, config=None)
 
 | 方法 | 成功 | 失败 / 不存在 |
 | --- | --- | --- |
-| `submit*` | 任务 ID 字符串 | 队列满抛 `QueueFullError`；ID 重复抛 `TaskAlreadyExistsError`；幂等冲突抛 `IdempotencyConflictError` |
+| `submit*` | 任务 ID 字符串 | 队列满抛 `QueueFullError`；ID 重复抛 `TaskAlreadyExistsError`；幂等冲突抛 `IdempotencyConflictError`；依赖父不存在/非成功终态抛 `ParentTaskNotFoundError` / `ParentTaskNotSuccessError` |
+| `submit_chain` | 链上 task_id 列表 | 非法 step 抛 `InvalidTaskFieldError`；依赖父错误同上 |
+| `explain_task` | schema v1 字典 | 任务不存在返回 `None` |
+| `update_priority` | `True` | `False`（不存在或非 `pending`）；非法优先级抛 `InvalidPriorityError` |
+| `purge_completed` | 删除数量 | 参数非法抛 `InvalidTaskFieldError`；只处理终态任务 |
+| `snapshot` | 只读展示字典 | 字段语义见 [展示快照](./snapshot.md) |
 | `wait_for_result` | 执行器返回值 | 抛异常；超时抛 `TimeoutError` |
 | `wait_all` | 结果视图列表，顺序与输入一致 | 共享截止超时抛 `WaitAllTimeoutError`；缺失项为 `None` |
 | `query_tasks` | 任务字典列表 | `metadata` 未登记索引抛 `UnsupportedQueryError` |
@@ -288,6 +312,9 @@ TaskScheduler(executor=None, config=None)
 | `IdempotencyConflictError` | 1.7 同一 `idempotency_key` 使用了不同提交参数；携带 `idempotency_key` |
 | `UnsupportedQueryError` | 1.7 `metadata` 查询使用了未登记在 `metadata_index_keys` 的键 |
 | `UnsupportedFeatureError` | 当前存储后端不支持该能力，例如非 memory 后端调用 Blackboard，或未启用持久化事件 |
+| `ParentTaskNotFoundError` | 1.11 依赖父任务不存在 |
+| `ParentTaskNotSuccessError` | 1.11 依赖父任务已失败或取消 |
+| `InvalidPriorityError` | 1.11 `update_priority` 收到 `0–3` 以外的优先级 |
 | `UnknownGroupError` | 1.5 `strict_groups=True` 时提交了未声明的分组；继承自 `ValueError` |
 | `EventStoreFullError` | 事件总量、单任务或死信容量超限；`reason` 为 `total` / `task` / `dead_letter` |
 | `EventCursorExpiredError` | 事件游标早于清理水位；携带 `cursor`、`oldest_sequence`、`last_pruned_sequence` |
@@ -341,4 +368,4 @@ neotask events --storage redis --redis-url redis://127.0.0.1:6379/0 \
 
 1.1 新增的执行器内函数 `report_failure`、`report_cost`、`save_checkpoint`、`load_checkpoint` 与同步版本 `save_checkpoint_sync`、`load_checkpoint_sync` 也直接导出。
 
-1.3–1.7 新增的导出：`wait_for_signal` / `wait_for_signal_sync`、`GroupLimit`、`EventStoreConfig`、`EventRecord`、`TaskQuery`，以及异常 `UnknownGroupError`、`EventStoreFullError`、`EventCursorExpiredError`、`WaitAllTimeoutError`、`InvalidTaskFieldError`、`IdempotencyConflictError`、`UnsupportedQueryError`。操作台 `WebUIServer` 不在一级导出，需从 `neotask.web.server` 导入。完整列表见 `neotask.__all__`。
+1.3–1.7 新增的导出：`wait_for_signal` / `wait_for_signal_sync`、`GroupLimit`、`EventStoreConfig`、`EventRecord`、`TaskQuery`，以及异常 `UnknownGroupError`、`EventStoreFullError`、`EventCursorExpiredError`、`WaitAllTimeoutError`、`InvalidTaskFieldError`、`IdempotencyConflictError`、`UnsupportedQueryError`。1.8 新增执行器扩展接口 `neotask.executor.TaskExecutor`、`get_registry` 与 `ExecutorNotFoundError`（注册名通过 `config.executor_type` 引用）；1.11 新增 `RetryPolicy`、`ParentTaskNotFoundError`、`ParentTaskNotSuccessError` 与 `InvalidPriorityError`。操作台 `WebUIServer` 不在一级导出，需从 `neotask.web.server` 导入。完整列表见 `neotask.__all__`。

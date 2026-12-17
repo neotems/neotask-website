@@ -6,7 +6,7 @@ sidebar_label: "Priority queue"
 sidebar_position: 5
 ---
 
-NeoTask uses four priority levels. Lower numbers run first, so `CRITICAL` is dequeued first. Priority is fixed at submission time and never changes while the task executes.
+NeoTask uses four priority levels. Lower numbers run first, so `CRITICAL` is dequeued first. Priority is fixed at submission time; since 1.11 you can adjust it while the task is still `pending` with `update_priority()`, and it never changes during execution.
 
 ## Priority values
 
@@ -55,6 +55,40 @@ Priority decides dequeue order; it does not preempt running tasks. If all 10 wor
 :::warning
 
 **No priority aging:** the queue sorts by value only and never promotes a low-priority task because it has waited long. Sustained high-priority traffic can starve `LOW` tasks indefinitely; when you need fairness, rate-limit high-priority submissions in the business layer or move low-priority work to a separate queue.
+
+:::
+
+## System-internal priorities (1.9)
+
+Besides user priorities `0–3`, 1.9 adds a reserved band `-8..-1` used only by the core so internal resumes dequeue ahead of normal tasks:
+
+| Band | Value | Use |
+| --- | --- | --- |
+| `SIGNAL` | -3 | Resume after `signal()` wakeup |
+| `TIMEOUT` | -2 | Re-dispatch after an execution / wait timeout |
+| `RECOVERY` | -1 | Startup recovery, dead-node and orphan reclamation |
+
+- It only affects queue item ordering; `Task.priority` always keeps the user-declared `0–3`; statistics, events and retry policy are unchanged.
+- Public entry points still accept `0–3` only; passing `-1`, `4`, booleans and similar raises `InvalidPriorityError` instead of silently falling back.
+- Ordinary execution retries, manual retries, lock-loss retries and shutdown re-enqueue are not promoted to system bands.
+- Since 1.9 queue depth includes a `system` bucket, Prometheus exports `neotask_internal_requeues_total{source}`, and the console shows internal re-enqueue counts.
+
+## Update PENDING task priority (1.11)
+
+```python
+pool.update_priority(task_id, 0)              # sync
+await pool.update_priority_async(task_id, 0)  # async
+```
+
+- Accepts only `pending` tasks and user priorities `0–3`; invalid values raise `InvalidPriorityError`, and a missing or non-`pending` task returns `False`.
+- First updates the task field with CAS, then best-effort reorders the immediate or delayed queue; a queue reorder failure does not roll back the field.
+- Never preempts a `running` task and never sets an internal system priority.
+- Blocked or not-yet-enqueued `pending` tasks only update the field; the new value applies when they are later released or enqueued.
+- Delayed tasks update the priority in the delayed queue and enter the ready queue with the new value when due.
+
+:::note
+
+**Related pages:** [Task explanation explain_task](../reference/task-explanation.md) · [Task dependencies and chains](./task-dependencies.md)
 
 :::
 
