@@ -1,6 +1,6 @@
 ---
 title: "Benchmarks"
-description: "Measured v1.2.1 data for submission, completion, prefetch, batching and SQLite boundaries, 1.6 persistent event overhead, and the current version scope and reproduction steps."
+description: "Measured v1.2.1 data for submission, completion, prefetch, batching and SQLite boundaries, 1.6 persistent event overhead, 1.12–1.13 wait and write-path optimizations, and the current version scope and reproduction steps."
 slug: /benchmarks
 sidebar_label: "Benchmarks"
 sidebar_position: 2
@@ -12,7 +12,7 @@ The figures below were measured with the official NeoTask 1.2.1 benchmark script
 
 **Version scope:** the data in the main tables was collected on 1.2.1 (2026-11-22), running on Python 3.13. 1.2.1 fixed prefetch empty-queue backoff, in-memory queue batch write/remove, blocking metric sampling and Redis batch reads, so the throughput and latency figures are not directly comparable with 1.0.x. The [persistent event overhead](#persistent-events) was collected separately from the 1.6.0 acceptance run (2026-12-08) and uses a different task scale and A/B method.
 
-**Current version:** the latest stable release is 1.11.0. The main tables below still use the 1.2.1 baseline; 1.8 completion-path copy governance and 1.9 scheduler A/B figures are recorded in their release notes and are not merged into this table yet. After upgrading, re-measure in your target environment with `neotask --benchmark` or the repository benchmark scripts.
+**Current version:** the latest stable release is 1.13.0. The main tables below still use the 1.2.1 baseline; 1.8 completion-path copy governance, 1.9 scheduler A/B figures, 1.12 write-path and event-dispatch optimizations, and 1.13 waiting and streaming results are recorded in [incremental measurements for 1.12–1.13](#v112-v113) and their release notes. After upgrading, re-measure in your target environment with `neotask --benchmark` or the repository benchmark scripts.
 
 :::
 
@@ -202,6 +202,42 @@ SQLite shows the largest increase: each task adds on average 3 lifecycle events 
 :::
 
 For configuration fields and capacity limits see [Reliable persistent events](../reliability/event-store.md); when re-measuring, keep the same task scale, event toggle and consumer state.
+
+## Incremental measurements for 1.12–1.13 {#v112-v113}
+
+The numbers below come from acceptance and interleaved A/B runs for each release. They use a different methodology from the main tables and are only meant to show relative changes between versions.
+
+### 1.12 write path and event dispatch
+
+| Change | Effect |
+| --- | --- |
+| Batched event dispatch and inline sync callbacks | Single async subscriber throughput goes from about 16.5k to 224k events/s |
+| SQLite create and enqueue merged into one transaction | Sequential-submit throughput +25%–50%, p50 latency 12.7 → 8.5 ms |
+| Empty-queue prefetch without backoff, lazy deletion in the memory queue | Fewer spurious wakeups and no full heap rebuild on bulk cancellation |
+| Single `MGET` per state on Redis, psutil sampling moved off the event loop | Fewer round trips and less event-loop blocking from metric sampling |
+
+A SQLite write-path profile shows writes take about 50% of wall time; a B=16 merged-transaction model is projected to lift throughput by 39%–41%; 1.12 does not implement group commit. `production("sqlite")` does not lower concurrency automatically — lower `worker_concurrency` manually for high-concurrency writes or switch to Redis; `submit_many` reduces transactions (900→601) but raised p95 latency from 49ms to 2570ms in the profile, so use it cautiously in latency-sensitive scenarios; `durable_events=True` roughly halves SQLite throughput (100.9→48.9/s).
+
+### 1.13 waiting and streaming results
+
+Streaming wait benchmark (1,000 tasks, 8 workers, median of 3 rounds, memory):
+
+| Mode | Median throughput | Median elapsed |
+| --- | --- | --- |
+| `wait_all` | 4,449.61 tasks/s | 0.225 s |
+| `iter_results_async` | 4,445.00 tasks/s | 0.225 s |
+| `as_completed` | 4,359.59 tasks/s | 0.229 s |
+
+Streaming entry points are in the same tier as `wait_all` (within noise), with no extra polling overhead.
+
+Interleaved A/B against 1.12.0 (6 rounds, direction alternated per round, 2,000 noop tasks, 10 workers, memory):
+
+| Metric | 1.12.0 median | 1.13.0 median | Paired ratio median | Conclusion |
+| --- | --- | --- | --- | --- |
+| Completion throughput | 4,541.98 tasks/s | 4,790.36 tasks/s | 1.082× | No regression |
+| `wait_all` over 2,000 already-terminal tasks | 58.39 ms | 43.77 ms | 0.747× | Batch `get_many` works, about 25% faster |
+
+1.13.0 full regression: 1,922 unit / integration / benchmark / manual tests passed, 2 skipped (the 2 skipped Redis cases had no `REDIS_URL`; they pass once set).
 
 ## Choosing a configuration
 

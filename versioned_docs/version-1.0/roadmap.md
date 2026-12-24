@@ -25,7 +25,7 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 | 规划中 | 已明确范围，尚未开始实现 | 仅用于评估方向，不构成发布承诺 |
 | 后移 / 不在范围 | 延期或明确由上层服务负责 | 不要在当前 1.x 上期待这些能力 |
 
-**当前状态**：最新稳定版为 **1.11.0**（2026-12-17），许可证为 **Apache-2.0**，最低 Python 版本为 **3.10**（已验证 3.10–3.13）。1.8–1.11 均已交付；可选沙箱组件与 2.0 后移。
+**当前状态**：最新稳定版为 **1.13.0**（2026-12-20），许可证为 **Apache-2.0**，最低 Python 版本为 **3.10**（已验证 3.10–3.13）。1.8–1.13 均已交付；可选沙箱组件与 2.0 后移。
 
 ## 版本总览
 
@@ -44,6 +44,8 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 | 1.9.0 | 生产运维、调度增强与多进程部署 | 已交付（2026-12-14） |
 | 1.10.0 | 智能体嵌入、本地运维与验收 | 已交付（2026-12-16） |
 | 1.11.0 | 单父任务依赖与执行策略 | 已交付（2026-12-17） |
+| 1.12.0 | 生产预设、等待增强与扩展配方 | 已交付（2026-12-18） |
+| 1.13.0 | 流式回收、预算护栏、重试分类与智能体实践 | 已交付（2026-12-20） |
 | neotask-sandbox 1.0 / 1.1 | 可选伴随组件的沙箱资源核心与池化复用 | 规划中（按需启动） |
 | 2.0.0 | NeoFlow 执行面接入（DAG 契约消费） | 后移 |
 
@@ -51,9 +53,9 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 
 - `releases/release_1.x` 只维护**当前最新的 1.x minor**，补丁版按 `always-bump-patch` 发布。
 - 新 minor（如 1.8.0）发布后，维护线同步到该版本，上一 minor（如 1.7.x）停止补丁支持。
-- 从维护线发布的 hotfix 需要回流 `main` / `dev`。1.8–1.11 同属 1.x，不单独开维护分支。
+- 从维护线发布的 hotfix 需要回流 `main` / `dev`。1.8–1.13 同属 1.x，不单独开维护分支。
 
-## 1.x 能力边界（当前基线 1.11）
+## 1.x 能力边界（当前基线 1.13）
 
 | 能力 | 状态 | 说明 |
 | --- | --- | --- |
@@ -95,6 +97,12 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 | 重试策略（1.11） | 已交付 | `RetryPolicy`：fixed / linear / exponential + `max_delay` 封顶，无 jitter |
 | 任务解释（1.11） | 已交付 | `explain_task()` 只读 schema v1：队列、依赖阻塞、重试与建议 |
 | 优先级调整（1.11） | 已交付 | `update_priority()` 仅 `pending`、用户 `0–3`；先字段 CAS 再尽力重排队列 |
+| 生产预设（1.12） | 已交付 | `TaskPoolConfig.production()` / `SchedulerConfig.production()`：仅 sqlite / redis，Redis 自动 `lock_type="redis"`，可选 `durable_events` |
+| 等待增强（1.12） | 已交付 | `wait_any()` 与 `WaitAnyTimeoutError`；`wait_all()` 本地完成通知快路径，Redis 保留 0.05s 回查；`TaskScheduler` 转发 |
+| 扩展配方（1.12） | 已交付 | 执行器路由（`neotask.executors` + 逐任务 `executor_options`）与进程内轻量 fan-in 均为示例配方，不改核心 |
+| 流式结果回收（1.13） | 已交付 | `iter_results_async()` / `as_completed()` 按完成顺序产出结果视图；超时抛 `WaitStreamTimeoutError`；内部 `get_many` 批量回查 |
+| 预算护栏（1.13） | 已交付 | 任务级 `max_cost` / `max_tokens`（严格大于触发 `BUDGET_EXCEEDED`，不重试、不进死信）；`remaining_budget()` 与 `explain_task().budget` |
+| 重试分类（1.13） | 已交付 | `NonRetryableError` 零重试零死信；`report_failure(..., retryable=True)` 进入既有重试 / 死信链路 |
 | 命令行与轻量基准 | 已交付 | `neotask --benchmark`、`--version`、`--help` 与 `neotask events` |
 | DAG 工作流与条件分支 | 不在范围 | 由上层编排服务 NeoFlow 负责，NeoTask 只执行单个任务 |
 | 多租户与独立管理后台 | 不在范围 | 由上层平台或编排服务提供 |
@@ -108,8 +116,11 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 | 重复提交去重 | 提交时传 `idempotency_key`（1.7） | 幂等域仅限当前 NeoTask 存储；跨系统事务与业务投影仍需补偿 |
 | 串联多个任务 | 用 `depends_on` 或 `submit_chain()`（1.11）表达单父线性顺序 | 仅单父、同存储、非 DAG；多分支与条件编排仍交给 NeoFlow |
 | 条件分支 | 任务返回结构化结果，由业务层决定提交哪个后续任务 | 分支状态记录与失败补偿 |
-| 并行子任务 | `submit_batch()` 或逐条提交并设置 `parent_task_id`，再用 `wait_all()` 汇总 | 部分失败时的清理、重试与父子状态汇总 |
-| 业务判定不通过 | `report_failure()` 记录 `failure_reason` 并直接终结，跳过自动重试 | 原因码规范、补偿流程与人工复核 |
+| 并行子任务 | `submit_batch()` 或逐条提交并设置 `parent_task_id`，再用 `wait_all()` / `wait_any()` / 流式回收汇总 | 部分失败时的清理、重试与父子状态汇总 |
+| 逐条处理完成结果 | 1.13 用 `iter_results_async()`（异步）或 `as_completed()`（同步）按完成顺序消费 | 提前退出需关闭流释放监听器；Redis 跨进程仍有约 0.05s 回查窗口 |
+| 业务判定不通过 | `report_failure()` 记录 `failure_reason` 并直接终结，跳过自动重试；1.13 临时性业务失败可传 `retryable=True` 进入重试 | 原因码规范、补偿流程与人工复核 |
+| 不可重试的确定性失败 | 1.13 抛出 `NonRetryableError`，直接 `FAILED`、零重试零死信 | 输入校验、内容策略拒绝等场景的失败分类与提示 |
+| 控制单任务成本 / Token | 1.13 提交时设置 `max_cost` / `max_tokens`，越界以 `BUDGET_EXCEEDED` 终结 | 护栏是协作式，不中断在途调用；需要调用间主动检查 `remaining_budget()` |
 | 长任务续跑 | 用 `save_checkpoint()` 保存进度，重试时读取 `data["__checkpoint__"]` | 业务步骤仍需幂等；memory 模式下 checkpoint 随进程退出丢失 |
 | 人工审批 / 外部回调 | `wait_for_signal()` 挂起任务，外部 `signal()` 唤醒 | 唤醒后执行器重跑，前序步骤需幂等；等待超时需配置 |
 | 定时编排 | 用 `TaskScheduler` 分别定义周期任务 | 多实例重复触发；同一周期定义只应有一个调度者 |
@@ -288,6 +299,32 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 
 详见 [任务依赖与链式提交](./concepts/task-dependencies.md)、[重试策略 RetryPolicy](./concepts/retry-policy.md) 与 [任务解释 explain_task](./reference/task-explanation.md)。
 
+## 已交付：v1.12–v1.13
+
+### v1.12：生产预设、等待增强与扩展配方（已交付）
+
+1.12.0 于 2026-12-18 发布：
+
+- **生产预设**：`TaskPoolConfig.production()` / `SchedulerConfig.production()`，仅接受 `sqlite` / `redis`（拒绝 memory）；Redis 预设写 `lock_type="redis"`，`durable_events=True` 开启持久化事件并固定 `running_persist_delay=0`；其余字段保持既有默认，可用 `dataclasses.replace` 定制；
+- **等待增强**：新增 `wait_any()` 与 `WaitAnyTimeoutError`（`WAIT_ANY_TIMEOUT`），返回首个终态任务的结果视图，超时不取消任务；`wait_all()` 本地路径改为完成通知驱动（memory / sqlite 不再整批轮询，Redis 保留 0.05s 跨进程回查），契约与返回结构不变；`TaskScheduler` 转发 `wait_all` / `wait_any`；
+- **扩展配方（不改核心）**：执行器路由基于 `neotask.executors` 注册表与逐任务 `executor_options`（`examples/35_executor_routing.py`）；进程内轻量 fan-in 用 `wait_all` 后普通提交（`examples/36_local_fan_in.py`），无重启恢复，核心依赖仍为单父；
+- **性能与剖析**：事件批量派发与同步回调内联（单异步订阅约 16.5k → 224k events/s）、SQLite 创建与入队合并单事务（顺序提交吞吐 +25%–50%，p50 12.7 → 8.5 ms）、预取空队列免退避、内存队列惰性删除、Redis 按状态单次 `MGET`、psutil 采样移出事件循环；SQLite 写路径剖析报告显示写路径约占墙钟 50%，本版不实现 group commit，另立计划评审。
+
+详见 [配置参考](./start/configuration.md#production-preset)、[多任务等待与流式回收](./concepts/result-waiting.md) 与 [性能基准](./reference/benchmarks.md)。
+
+### v1.13：流式回收、预算护栏、重试分类与智能体实践（已交付）
+
+1.13.0 于 2026-12-20 发布：
+
+- **流式结果回收**：`iter_results_async()`（异步生成器）与 `as_completed()`（同步迭代）按完成顺序逐条产出结果视图；输入去重保序、缺失 ID 忽略、失败 / 取消同样产出；共享截止超时抛 `WaitStreamTimeoutError`（`WAIT_STREAM_TIMEOUT`）且不取消任务；提前退出关闭流释放监听器；
+- **批量读取原语**：仓储新增内部 `get_many()`（memory 直查、SQLite 分块 `IN`、Redis 分块 `MGET`，每批 500；非公开 API），供 `wait_all` / `wait_any` / 流式回查复用，自定义仓储自动回退逐条读取；
+- **预算护栏（可选）**：任务级 `max_cost` / `max_tokens`（提交校验并持久化，SQLite 老库自动补列）；在 `apply_cost` 单点按**严格大于**判定，越界以 `FAILED` + `BUDGET_EXCEEDED`（`retryable=false`、`failure_reason="budget_exceeded"`）终结，保留已累计成本、不重试、不进死信；`remaining_budget()` 返回执行体内只读快照；`explain_task()` 配置预算时附加可选 `budget` 段；
+- **重试分类**：新增 `NonRetryableError`（`NON_RETRYABLE_ERROR`）直接失败、零重试零死信、`retry_count` 不变；`report_failure(..., retryable=True)` 保留 `BUSINESS_FAILURE` 并进入既有重试 / 退避与死信链路，重试成功清除 `failure_reason`；默认 `retryable=False` 行为不变；
+- **智能体实践**：智能体嵌入指南补充流式消费、预算护栏、重试分类、产物引用、取消边界与追踪透传六类实践；新增示例 `examples/37_streaming_results.py`、`38_budget_guard.py`、`39_retry_classification.py`；
+- **边界**：跨进程共享速率限制、SQLite 写批处理 C4b、多父 fan-in / DAG、强制中断、产物存储与 LLM 网关不在本版。
+
+详见 [多任务等待与流式回收](./concepts/result-waiting.md)、[预算护栏](./concepts/budget-guard.md)、[重试策略 RetryPolicy](./concepts/retry-policy.md) 与 [智能体嵌入](./start/agent-embedding.md)。
+
 ## 规划中
 
 以下版本尚未开始实现，范围仅用于评估方向，不构成发布承诺。按要求启动时才会补充设计文档与验收标准。
@@ -319,6 +356,8 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 - 1.8 老库启动时自动补齐 `executor_options` 列；1.9 起单条提交非法优先级抛 `InvalidPriorityError`（此前会静默回退为 NORMAL），升级前检查调用方传入值。
 - 1.10 统一 `ttl` 为结果保留期，执行超时使用 `task_timeout`；旧库自动补 `progress_step` / `progress_total_steps` 列与终态索引。
 - 1.11 子任务在父成功前保持 `pending` 但不占队列；延迟 / 周期 / 批量入口不接受依赖参数，`submit_chain()` 首段幂等键只作用于第一段。
+- 1.12 生产预设只接受 sqlite / redis，拒绝 memory；`durable_events=True` 在 SQLite 下写入成本明显增加，按需开启；等待 API 语义不变，无需迁移。
+- 1.13 新增任务字段 `max_cost` / `max_tokens`，SQLite 老库启动时自动补列；`report_failure()` 默认行为不变（`retryable=False`）；流式与预算均为增量 API，无破坏性变更。
 - 最低支持 Python 3.10（已验证 3.10–3.13，3.8 / 3.9 已 EOL），升级前确认运行环境。
 - 1.6 的持久化事件默认关闭，关闭时行为与 1.5.x 一致；开启后只支持 `running_persist_delay=0`。
 - 1.7 的 `wait_all()` 返回列表而非字典；升级前搜索并迁移依赖旧返回结构的调用。
@@ -339,6 +378,6 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 
 :::note
 
-**版本策略**：1.0–1.11 统归于 `/docs/v1.0/` 版本线，当前 `latest` 指向它；2.0 发布后 `/docs/v2.0/` 与 `/docs/latest/` 同步指向 2.0，`/docs/v1.0/` 继续保留 1.x 快照。
+**版本策略**：1.0–1.13 统归于 `/docs/v1.0/` 版本线，当前 `latest` 指向它；2.0 发布后 `/docs/v2.0/` 与 `/docs/latest/` 同步指向 2.0，`/docs/v1.0/` 继续保留 1.x 快照。
 
 :::

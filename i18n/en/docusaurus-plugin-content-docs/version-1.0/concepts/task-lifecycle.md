@@ -54,7 +54,9 @@ stateDiagram-v2
 | `get_task(task_id)` | The full record, including data, priority, progress, node, retry count and timestamps |
 | `get_result(task_id)` | `task_id`, `status`, `result`, `error`, `error_info`, `failure_reason`, `task_type`, `batch_id`, `tags`, `metadata`, `parent_task_id`, `estimated_cost`, `cost_tracking`, `queue_wait_ms`, `duration_ms`, plus creation and completion times |
 | `wait_for_result(task_id, timeout=300)` | Returns the result on success; raises on failure, cancellation or timeout |
-| `wait_all(task_ids, timeout=None)` | Since 1.7 returns a list of result views in input order; positions that are missing or not yet finished are `None`, a single failure does not raise, and exceeding the shared deadline raises `WaitAllTimeoutError` |
+| `wait_all(task_ids, timeout=None)` | Since 1.7 returns a list of result views in input order; positions that are missing or not yet finished are `None`, a single failure does not raise, and exceeding the shared deadline raises `WaitAllTimeoutError`; since 1.12 woken locally by completion notifications |
+| `wait_any(task_ids, timeout=None)` | 1.12 returns the result view of the first terminal task; empty or all-missing input returns `None`, and exceeding the shared deadline raises `WaitAnyTimeoutError` without cancelling tasks |
+| `iter_results_async` / `as_completed` | 1.13 yields result views one by one in completion order; exceeding the shared deadline raises `WaitStreamTimeoutError` without cancelling tasks |
 
 :::note
 
@@ -178,7 +180,9 @@ The process executor runs in a separate process and cannot share the progress co
 
 :::note
 
-**Automatic retry:** after an execution failure, if `retry_count < max_retries`, the task returns to `pending` and is re-enqueued. Since 1.11 the delay is computed by `RetryPolicy` (linear `retry_delay × n` by default) with fixed / exponential modes and a delay cap available; see [RetryPolicy](./retry-policy.md). Both automatic and manual retries inject the latest checkpoint into `data["__checkpoint__"]`; once retries are exhausted the task is written as `failed`, and in Redis mode an entry is also published to the dead-letter queue.
+**Automatic retry:** after an execution failure, if `retry_count < max_retries`, the task returns to `pending` and is re-enqueued. Since 1.11 the delay is computed by `RetryPolicy` (linear `retry_delay × n` by default) with fixed / exponential modes and a delay cap available; since 1.13 retries depend on the failure class: ordinary exceptions and `report_failure(..., retryable=True)` retry, while `NonRetryableError` and default `report_failure()` get zero retries. See [RetryPolicy](./retry-policy.md). Both automatic and manual retries inject the latest checkpoint into `data["__checkpoint__"]`; once retries are exhausted the task is written as `failed`, and in Redis mode an entry is also published to the dead-letter queue.
+
+**Budget guard:** since 1.13 tasks with `max_cost` / `max_tokens` are evaluated after cost is persisted; strictly exceeding a cap ends as `failed` + `BUDGET_EXCEEDED`, keeps accumulated cost, and does not retry or enter dead letters. See [Budget guard](./budget-guard.md).
 
 :::
 

@@ -1,6 +1,6 @@
 ---
 title: "成本与耗时"
-description: "上报 token、API 调用与预估费用，读取排队/执行耗时，并聚合跨任务成本。"
+description: "上报 token、API 调用与预估费用，读取排队/执行耗时，聚合跨任务成本，并用 1.13 预算护栏限制单任务消耗。"
 slug: /cost-tracking
 sidebar_label: "成本与耗时"
 sidebar_position: 4
@@ -14,6 +14,7 @@ sidebar_position: 4
 - 按任务或父子批次聚合消耗：用 `get_cost_summary(task_ids)` 在存储层直接完成聚合，无需逐个读入任务记录。
 - 排查排队与执行耗时：读取任务记录中的 `queue_wait_ms` 与 `duration_ms`。
 - 订阅 `task.cost_reported` 事件，把用量推送到监控或计费系统。
+- 1.13 为单任务设置 `max_cost` / `max_tokens` 预算上限，超限时自动以 `BUDGET_EXCEEDED` 终结。
 
 ## 自动耗时字段
 
@@ -54,6 +55,27 @@ async def llm_task(data):
 - 币种以首次上报为准；同一任务内出现不同币种时标记为 `MIXED`，避免把不同币种金额静默相加。
 - 终态任务仍接受追加成本，适合父进程在子任务结束后才拿到用量数据的场景。
 - 执行器内上报返回 `bool`；不在任务上下文中（如进程执行器）返回 `False`。
+
+## 预算护栏（1.13）
+
+提交任务时可设置 `max_cost`（非负有限金额）与 `max_tokens`（非负整数，累计 `tokens_in + tokens_out`）：
+
+```python
+task_id = pool.submit(
+    {"prompt": "..."},
+    max_cost=0.5,
+    max_tokens=10_000,
+)
+```
+
+- 在 `apply_cost()` 落库成本后单点判定，**严格大于**上限才触发（等于上限不触发）。
+- 越界任务以 `FAILED` 终结，`error_info.code = "BUDGET_EXCEEDED"`、`retryable = false`、`failure_reason = "budget_exceeded"`，保留已累计成本，不自动重试、不进死信（沿用 `task.failed` 事件，`reason="budget_exceeded"`）。
+- 终态任务追加成本只累加，不改写状态与错误。
+- 执行体内可用 `remaining_budget()` 读取只读预算快照（`remaining_cost` / `remaining_tokens` / `exceeded` 等），在调用间主动止损；无预算上限、上下文外或进程执行器返回 `None`。
+- 预算是协作式的，不中断在途模型调用；进程执行器改用 `pool.report_cost(task_id, ...)` 上报，同样触发判定。
+- `explain_task()` 在配置预算时附带可选 `budget` 段；SQLite 老库自动补 `max_cost` / `max_tokens` 列。
+
+完整语义与示例见 [预算护栏](../concepts/budget-guard.md)。
 
 ## 聚合查询
 
@@ -113,3 +135,5 @@ pool.event_bus.subscribe("task.cost_reported", on_cost)
 - 币种以首次上报为准，同一任务内出现不同币种时标记为 `MIXED`，避免把不同币种金额静默相加。
 - `task.cost_reported` 的负载是本次上报的明细而非累计值，且可能因有界队列丢弃而缺失；成本汇总以 `get_cost_summary()` 的存储结果为准。
 - 终态清理删除任务时会一并删除成本明细，需要长期成本报表时应定期聚合后外部归档。
+- 预算护栏（1.13）是协作式的：不中断在途调用，只在成本上报或任务收尾落库时判定；严格大于上限才触发 `BUDGET_EXCEEDED`，超限任务不重试、不进死信但保留已累计成本。
+- 执行体内用 `remaining_budget()` 判空后读取预算快照；进程执行器返回 `None`，改用 `pool.report_cost(task_id, ...)` 上报，同样会触发预算判定。

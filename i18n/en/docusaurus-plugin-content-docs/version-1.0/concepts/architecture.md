@@ -1,6 +1,6 @@
 ---
 title: "Architecture overview"
-description: "How TaskPool, TaskScheduler, queues, workers, and storage layers fit together."
+description: "How TaskPool, TaskScheduler, queues, workers, and storage layers fit together, including 1.12–1.13 waiting, streaming results, budget guard and failure classes."
 slug: /architecture
 sidebar_label: "Architecture overview"
 sidebar_position: 1
@@ -95,6 +95,19 @@ On top of the execution pipeline, 1.10 adds agent-facing read-only views and exe
 
 Dependency release and propagation work through shared storage and therefore work naturally across processes sharing Redis on one host; cross-host dependencies are not provided.
 
+## v1.12–v1.13 waiting, budget and failure classes
+
+| Capability | Description |
+| --- | --- |
+| Production preset (1.12) | `TaskPoolConfig.production()` / `SchedulerConfig.production()` accept only sqlite / redis, write `lock_type="redis"` for Redis, and optionally enable `durable_events` |
+| Waiting core (1.12) | `core/wait.py` shares `wait_all` / `wait_any`; locally woken by `FutureManager` completion notifications, with a 0.05s cross-process poll fallback on Redis |
+| Streaming results (1.13) | `iter_results_async()` / `as_completed()` yield result views in completion order, reusing the same waiting core and completion listeners |
+| Batch reads (1.13) | Internal repository `get_many()`: memory direct lookup, SQLite chunked `IN`, Redis chunked `MGET` (500 per batch), reused by wait polling |
+| Budget guard (1.13) | Per-task `max_cost` / `max_tokens` evaluated in the single `TaskLifecycleManager.apply_cost()` point; exceeding ends as non-retryable `BUDGET_EXCEEDED` |
+| Failure classes (1.13) | `NonRetryableError` skips retries and dead letters; `report_failure(..., retryable=True)` follows the existing retry / dead-letter path |
+
+Waiting and streaming only observe terminal states without changing them; the budget guard is cooperative and only acts on cost reporting or terminal persistence, never interrupting in-flight execution.
+
 ## Task execution path
 
 1. Call `submit()` or `submit_async()`; `TaskDispatcher` creates a `PENDING` task and writes it to storage.
@@ -106,7 +119,7 @@ Dependency release and propagation work through shared storage and therefore wor
 
 :::note
 
-**Execution context:** checkpoint, cost and business-failure reporting are all bound to a single execution through contextvars. Async and thread executors can call the module-level functions directly; the process executor runs in a separate process and cannot see these contexts, so the parent process must call `pool.save_checkpoint()`, `pool.report_cost()` or `pool.report_failure()`.
+**Execution context:** checkpoint, cost, budget snapshots and business-failure reporting are all bound to a single execution through contextvars. Async and thread executors can call the module-level functions directly; the process executor runs in a separate process and cannot see these contexts, so the parent process must call `pool.save_checkpoint()`, `pool.report_cost()` or `pool.report_failure()` (the 1.13 budget guard is also evaluated when cost is reported; waiting and streaming only observe terminal states and never cancel tasks on timeout).
 
 :::
 
@@ -169,7 +182,8 @@ In Redis mode every node consumes the same queue; there is no primary node, lead
 ## Notes and best practices
 
 - All nodes are peers with no master or election: do not base scheduling decisions on `TaskPool.is_leader()`, and remember that ordering only covers dequeue order, not cross-node completion order.
-- Execution context is bound to a single run via contextvars; the process executor cannot see checkpoint, cost or business-failure context, so the parent process must report on its behalf.
+- Execution context is bound to a single run via contextvars; the process executor cannot see checkpoint, cost, budget-snapshot or business-failure context, so the parent process must report on its behalf.
+- The 1.13 budget guard is cooperative and only evaluates on cost reporting or terminal persistence without interrupting in-flight calls; waiting and streaming only observe terminal states and timeouts never cancel tasks.
 - For full event auditing keep `event_queue_max_size=None` and avoid blocking inside subscriber callbacks; a bounded queue drops new events.
 - Durable events are node-local: when multiple processes share SQLite / Redis, give each process a distinct consumer name; events are not forwarded across nodes.
 - Dependency release and propagation rely on shared storage and work only within the same store; there is no cross-host dependency.

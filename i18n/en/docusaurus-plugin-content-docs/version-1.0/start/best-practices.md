@@ -16,7 +16,9 @@ The guidance below comes from the actual behavioral constraints of the 1.x serie
 
 ## Production configuration template
 
-This is a starting point for a multi-node Redis deployment, not a universal answer for every scenario. Each instance must use a unique `node_id`. The `TaskPoolConfig.redis()` factory sets `lock_type` to `redis` automatically; this example constructs the config directly, so it must be set explicitly.
+Since 1.12 you can start from `TaskPoolConfig.production("sqlite" | "redis", ...)` / `SchedulerConfig.production(...)`: only sqlite / redis are accepted, Redis sets `lock_type="redis"` automatically, `durable_events=True` is optional, and the other fields keep their defaults and can be customized with `dataclasses.replace`. See [Production config preset](./configuration.md#production-preset).
+
+The manual template below is for multi-node Redis deployments that need explicit concurrency, timeout and prefetch settings, not a universal answer for every scenario. Each instance must use a unique `node_id`. The `TaskPoolConfig.redis()` / `production("redis", ...)` factory sets `lock_type` to `redis` automatically; this example constructs the config directly, so it must be set explicitly.
 
 ```python
 from neotask import TaskPool, TaskPoolConfig
@@ -47,7 +49,8 @@ Long-running tasks also need a larger task-level `ttl`, otherwise the reclaimer 
 - **Use a thread executor for blocking synchronous code.** A plain sync function still runs on the event loop thread and blocks other tasks.
 - **Use a process executor for CPU-bound work.** The function must be picklable; progress reporting is not available in a process executor.
 - **Save checkpoints for long tasks.** Both automatic and manual retries inject the latest state; work between checkpoints is still repeated, so business steps must be idempotent. With a process executor, the parent process calls `pool.save_checkpoint()`.
-- **Reject work with `report_failure()`.** Deterministic outcomes such as failed data validation or a rejected review end the task immediately; do not use exceptions to trigger pointless retries.
+- **Reject work with `report_failure()`.** Deterministic outcomes such as failed data validation or a rejected review end the task immediately; do not use exceptions to trigger pointless retries. Since 1.13 these deterministic failures can also raise `NonRetryableError` (zero retries, zero dead letters, `NON_RETRYABLE_ERROR`).
+- **Use `report_failure(..., retryable=True)` for transient business failures.** Business failures such as upstream 429 / 5xx retry per `RetryPolicy` and enter dead letters when exhausted; do not mix them with deterministic business rejections.
 
 ## Concurrency and timeouts
 
@@ -59,9 +62,25 @@ Long-running tasks also need a larger task-level `ttl`, otherwise the reclaimer 
 
 - Automatic retries are suitable for transient failures only. Deterministic outcomes such as invalid parameters or failed validation should be ended with `report_failure()` rather than left to retries.
 - Use `report_failure()` when a business rule rejects a task: the task goes straight to `failed`, records a `failure_reason`, consumes no retry budget and writes nothing to the dead-letter queue.
+- Since 1.13 choose among three tiers by failure class: ordinary exceptions retry automatically; deterministic failures raise `NonRetryableError` (zero retries, zero dead letters); transient 429 / 5xx business failures use `report_failure(..., retryable=True)` to enter the existing retry / dead-letter path. `pool.report_failure[_async]` exposes no `retryable` parameter.
 - Retries read the latest checkpoint; if a task must start from scratch, do not save checkpoints, or delete the task record and recreate it.
 - The delay of the n-th retry is `retry_delay × n`, not exponential backoff.
 - Manual `retry()` accepts terminal tasks only; `retry_count` is preserved and the automatic retry budget is not reset.
+
+## Waiting and result collection
+
+- After batch submission: use `wait_all()` for all results in input order, `wait_any()` for the first terminal task, and 1.13 `iter_results_async()` (async) or `as_completed()` (sync) to handle each completion immediately.
+- Always close streams on early `break` (sync `with` / `close()`, async `await stream.aclose()`), otherwise completion listeners linger until the tasks finish.
+- Sync `as_completed()` must not be called on the `TaskPool` event loop thread (inside a handler); use `iter_results_async()` there.
+- All three wait APIs never cancel tasks on shared-deadline timeout; call `cancel()` after catching the timeout if you need to stop them. Redis cross-process waits have about a 0.05s poll window, and thousands of tasks should be waited in groups.
+- See [Multi-task waiting and streaming](../concepts/result-waiting.md).
+
+## Cost and budgets
+
+- Set `max_cost` / `max_tokens` at submit for agent or usage-based tasks (1.13): strictly exceeding a cap ends with `FAILED` + `BUDGET_EXCEEDED`, keeping accumulated cost and skipping retries and dead letters.
+- The guard is cooperative and does not interrupt in-flight model calls; in high-cost scenarios call `report_cost()` between model calls and check `remaining_budget()`, wrapping up early when `exceeded` is true.
+- `remaining_budget()` returns `None` without a cap, outside context or in the process executor, so null-check it; the process executor reports with `pool.report_cost(task_id, ...)`.
+- See [Budget guard](../concepts/budget-guard.md) and [Cost and duration](../reliability/cost-tracking.md).
 
 ## Storage selection
 
@@ -112,7 +131,8 @@ Long-running tasks also need a larger task-level `ttl`, otherwise the reclaimer 
 | Storage | Redis reconnects; each instance has a unique `node_id` in multi-node mode; SQLite is used only for low-frequency single-node writes, with serialized writes accepted under multiple workers |
 | Idempotency | Re-running the same task produces no duplicate charges, duplicate notifications or other side effects |
 | Timeouts | Both `task_timeout` and the task `ttl` are set, and `ttl` exceeds the upper bound of normal execution time |
-| Retries | Retries are enabled for transient errors only; business rejections use `report_failure()`; the application tolerates the linear `retry_delay × n` delay |
+| Retries | Retries are enabled for transient errors only; deterministic business rejections use `report_failure()` or `NonRetryableError`; transient business failures use `report_failure(..., retryable=True)`; the application tolerates the configured `RetryPolicy` delay |
+| Budget | Usage-based or agent tasks set `max_cost` / `max_tokens`; handlers check `remaining_budget()` between calls; the team accepts that the guard is cooperative rather than a forced interruption |
 | Checkpoint resume | Long tasks save checkpoints, work between checkpoints can be repeated safely, checkpoint size is controlled, and process executors use the parent-process API |
 | Cost | Tokens, API call counts and estimated cost are reported; currency is consistent within a task; data is archived if long-term reports are needed |
 | Concurrency | `worker_concurrency` matches the executor type; CPU-bound tasks do not oversubscribe cores |
@@ -133,7 +153,9 @@ Use this table to confirm each item before go-live. For parameter meanings and d
 
 - The production template is only a starting point for multi-node Redis: every instance must use a unique `node_id`, and a directly constructed config must set `lock_type="redis"` explicitly.
 - Besides `task_timeout`, raise the task-level `ttl` for long tasks, otherwise the reclaimer treats them as overrunning at the default 3600 seconds.
-- Tasks may run again due to retries, timeout reclamation or node crashes, so business logic must be idempotent; finalize deterministic outcomes such as validation failures with `report_failure()` instead of relying on retries.
-- Automatic retry delay is linear (`retry_delay × n`) rather than exponential; since 1.11 `RetryPolicy` supports fixed / exponential backoff and a delay cap.
+- Tasks may run again due to retries, timeout reclamation or node crashes, so business logic must be idempotent; finalize deterministic outcomes such as validation failures with `report_failure()` or 1.13 `NonRetryableError` instead of relying on retries.
+- 1.13 distinguishes failure classes: ordinary exceptions retry automatically, `NonRetryableError` gets zero retries and zero dead letters, and `report_failure(..., retryable=True)` enters the existing retry / dead-letter path; the retry delay is decided by `RetryPolicy` (linear `retry_delay × n` by default).
+- Since 1.12 `TaskPoolConfig.production(...)` / `SchedulerConfig.production(...)` is a production starting point; it does not lower concurrency or tune retries / TTL, so lower `worker_concurrency` manually or switch to Redis for high-concurrency writes, and enable `durable_events=True` on demand.
+- Set `max_cost` / `max_tokens` for agent or usage-based tasks; the guard is cooperative, so check `remaining_budget()` between model calls to stop early, and use `pool.report_cost(task_id, ...)` in the process executor.
 - Use `get_metrics()` / `on_metrics()` for high-frequency monitoring and `get_health_status()` (cached for 5 seconds) for probes; do not put `get_stats()` on a high-frequency polling or probe path.
 - Shut down with `shutdown(graceful=True, timeout=...)`; periodic tasks survive restarts only on SQLite / Redis with `enable_persistence=True`.

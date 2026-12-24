@@ -1,6 +1,6 @@
 ---
 title: "自定义执行器"
-description: "1.8 执行扩展点：TaskExecutor 协议、entry-point 注册、executor_options 构造期与逐任务透传。"
+description: "1.8 执行扩展点：TaskExecutor 协议、entry-point 注册、executor_options 构造期与逐任务透传；1.12 执行器路由配方。"
 slug: /custom-executor
 sidebar_label: "自定义执行器"
 sidebar_position: 11
@@ -79,9 +79,20 @@ with TaskPool(uppercase_handler, config=config) as pool:
 
 相关：[架构概览](./architecture.md) · [配置参考](../start/configuration.md)
 
+## 执行器路由配方（1.12） {#executor-routing}
+
+1.12 以示例配方演示“逐任务选择执行策略”，核心不新增字段也不解释 `executor_options`：
+
+- 在 `neotask.executors` 注册一个路由工厂（如 `example.routing`），内部按 `executor_options["route"]` 把任务分发到不同内部执行器，例如 `inline`（当前事件循环直接调用）与 `thread`（内部 `ThreadExecutor` 线程池，复制 contextvars，`current_task()` 仍可见）；
+- 内部执行器按需缓存并在 `shutdown()` 统一关闭，路由键与稳定性由宿主注册的工厂决定；
+- CPU 密集任务无需路由配方，直接把 `config.executor_type = "process"` 使用内置 `ProcessExecutor`（不传 ContextVar，handler 与数据需可序列化）。
+
+完整示例见仓库 `examples/35_executor_routing.py`。
+
 ## 注意事项与建议
 
 - `executor_options` 会随任务落库并透传三后端与 Worker，不要写密钥或不可序列化对象。
 - 注册名必须先注册再使用；未注册的名字在工厂构造阶段抛 `ExecutorNotFoundError`。
 - 核心不解释也不校验选项内容；跨进程隔离、沙箱与资源配额由宿主或伴随组件负责。
 - `submit_chain` 的每一步都支持 `executor_options`，若各段不同需逐段传入。
+- 1.12 执行器路由只是宿主机加工厂配方，核心不解释 `executor_options`；路由键与稳定性由工厂自行保证，CPU 密集任务直接用内置 `ProcessExecutor` 更简单。

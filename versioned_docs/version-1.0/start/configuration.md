@@ -192,6 +192,50 @@ config.event_store = EventStoreConfig(
 
 :::
 
+## 生产配置预设（1.12） {#production-preset}
+
+1.12 为 `TaskPoolConfig` 与 `SchedulerConfig` 增加 `production()` 工厂，作为生产环境的显式起点：
+
+```python
+from neotask import SchedulerConfig, TaskPool, TaskPoolConfig
+
+config = TaskPoolConfig.production("sqlite", sqlite_path="/var/lib/neotask.db")
+redis_config = TaskPoolConfig.production(
+    "redis", redis_url="redis://127.0.0.1:6379/0"
+)  # 自动 lock_type="redis"
+durable = TaskPoolConfig.production(
+    "sqlite", sqlite_path="/var/lib/neotask.db", durable_events=True
+)
+scheduler_config = SchedulerConfig.production(
+    "sqlite", sqlite_path="/var/lib/neotask.db"
+)
+
+pool = TaskPool(executor=handle, config=config)
+```
+
+```python
+TaskPoolConfig.production(
+    storage, *, sqlite_path="/data/neotask.db", redis_url=None,
+    node_id=None, durable_events=False,
+)
+SchedulerConfig.production(
+    storage, *, sqlite_path="/data/neotask.db", redis_url=None,
+    durable_events=False,
+)
+```
+
+| 参数 | 说明 |
+| --- | --- |
+| `storage` | 仅接受 `"sqlite"` / `"redis"`（或对应 `StorageType`）；传 memory 或其他值抛 `ValueError` |
+| `sqlite_path` | SQLite 路径，默认 `"/data/neotask.db"`；空字符串抛 `ValueError` |
+| `redis_url` | Redis 连接串；`storage="redis"` 时必填 |
+| `durable_events` | 默认 `False`；`True` 时开启 `EventStoreConfig(enabled=True)` 并固定 `running_persist_delay=0` |
+| `node_id` | 仅 `TaskPoolConfig.production` 支持；未传沿用 `hostname-pid` 自动派生 |
+
+- Redis 预设由 `TaskPoolConfig.production` 同步写入 `lock_type="redis"`；`SchedulerConfig.production` 的 Redis 锁由 `TaskScheduler` 组装内部配置时自动处理。
+- 预设只覆盖存储、Redis 锁、持久化事件开关与 `running_persist_delay`；`worker_concurrency`、`max_retries`、`retry_delay`、`idempotency_ttl` 等保持既有默认，不会自动降并发或调优重试。定制请用 `dataclasses.replace(config, ...)` 或赋值。
+- `durable_events=True` 有明显写入开销（SQLite 下吞吐约减半），按需开启；生产预设不改变既有 `memory()` / `sqlite()` / `redis()` 工厂行为。
+
 ## 常用档位
 
 | 场景 | 配置 |
@@ -199,7 +243,8 @@ config.event_store = EventStoreConfig(
 | 本地开发 | `TaskPoolConfig.memory()` |
 | 单机持久化 | `TaskPoolConfig.sqlite("/var/lib/neotask.db")`；写入已串行化，仍建议单写入者 |
 | 多节点共享队列 | `TaskPoolConfig.redis("redis://host:6379/0", node_id="worker-1")` |
-| 定时任务 | `SchedulerConfig.redis("redis://host:6379/0")` 或 `SchedulerConfig.sqlite(path)` |
+| 生产起点（1.12） | `TaskPoolConfig.production("sqlite", sqlite_path=...)` 或 `production("redis", redis_url=...)`；按需 `durable_events=True` |
+| 定时任务 | `SchedulerConfig.redis("redis://host:6379/0")` 或 `SchedulerConfig.sqlite(path)`；生产可用 `SchedulerConfig.production(...)` |
 | 低延迟延时任务 | `SchedulerConfig.high_performance()`（启用时间轮） |
 
 ## 环境变量 {#env-vars}
@@ -209,7 +254,9 @@ config.event_store = EventStoreConfig(
 ## 注意事项与建议
 
 - 该版本不读取环境变量，所有配置均通过代码传入；容器化部署时需在启动脚本中显式构造配置对象，不要依赖外部环境注入。
-- 手工构造 `TaskPoolConfig(storage_type="redis", ...)` 时 `lock_type` 默认仍是 `"memory"`；跨节点部署须显式设为 `"redis"` 或使用 `TaskPoolConfig.redis()`。
+- 手工构造 `TaskPoolConfig(storage_type="redis", ...)` 时 `lock_type` 默认仍是 `"memory"`；跨节点部署须显式设为 `"redis"`，或直接使用 `TaskPoolConfig.redis()` / `TaskPoolConfig.production("redis", ...)`。
+- 生产预设 `production()` 仅接受 sqlite / redis 且只覆盖存储、Redis 锁、持久化事件开关与 `running_persist_delay`；它是起点配置，不会自动降低并发或调整重试 / TTL，其余字段需用 `dataclasses.replace` 或赋值定制。
+- `durable_events=True` 开启持久化事件并固定 `running_persist_delay=0`，在 SQLite 下写入开销明显（吞吐约减半），按需开启。
 - 启用事件存储时 `running_persist_delay` 必须为 `0`，否则构造配置时抛 `ValueError`。
 - `priority_levels` 当前实现固定为四级；`queue_max_size` 满时提交抛出 `QueueFullError`。
 - `prefetch_size` 同时决定本地队列容量（5 倍），其余预取参数由它推导而无法单独设置。

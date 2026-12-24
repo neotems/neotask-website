@@ -151,6 +151,7 @@ neotask worker status --state-file logs/neotask-state.json
 
 生产建议：
 
+- 1.12 起可直接用 `TaskPoolConfig.production("sqlite" | "redis", ...)` / `SchedulerConfig.production(...)` 作为生产起点配置：仅接受持久化存储，Redis 自动 `lock_type="redis"`，可选 `durable_events=True`（SQLite 下写入开销明显，按需开启）；其余并发与重试参数保持默认，详见 [生产配置预设](./configuration.md#production-preset)。
 - 与 Web 服务分离部署：Web 进程只提交任务，Worker 进程执行，避免长任务占用请求线程。
 - 设置 `task_timeout` 与足够的 `ttl`；长任务同时调大两者。
 - K8s 中把 `terminationGracePeriodSeconds` 设为大于 `shutdown(timeout)`，确保优雅退出。
@@ -184,7 +185,7 @@ NeoTask 不直接读取环境变量，但应用侧通常按以下变量装配配
 - SQLite 文件放在本地持久盘，不要放在 NFS / SMB 等网络挂载上。
 - Redis 建议开启 AOF 或定期 RDB；任务与事件需要可接受的丢失窗口。
 - 终态记录按 `ttl` 或 `terminal_retention_seconds` 清理；需要长期审计时开启 1.6 持久化事件并导出。
-- 较新版本启动时会自动补齐 1.0.x 老库的缺失列与表（包括结构化任务字段、`lock_fence`、`executor_options` 与进度列）；开启 `event_store` 后事件表也会自动创建。写操作需 `--apply` 的跨存储迁移与备份流程见 [存储维护](../reference/storage-maintenance.md)。
+- 较新版本启动时会自动补齐 1.0.x 老库的缺失列与表（包括结构化任务字段、`lock_fence`、`executor_options`、进度列与 1.13 的 `max_cost` / `max_tokens` 预算列）；开启 `event_store` 后事件表也会自动创建。写操作需 `--apply` 的跨存储迁移与备份流程见 [存储维护](../reference/storage-maintenance.md)。
 
 ## 网络配置 {#network}
 

@@ -1,6 +1,6 @@
 ---
 title: "Custom executors"
-description: "1.8 execution extension points: TaskExecutor protocol, entry-point registration, constructor and per-task executor_options pass-through."
+description: "1.8 execution extension points: TaskExecutor protocol, entry-point registration, constructor and per-task executor_options pass-through; 1.12 executor routing recipe."
 slug: /custom-executor
 sidebar_label: "Custom executors"
 sidebar_position: 11
@@ -79,9 +79,20 @@ The core never interprets the options or validates sandbox or host protocols. Ev
 
 Related: [Architecture overview](./architecture.md) · [Configuration reference](../start/configuration.md)
 
+## Executor routing recipe (1.12) {#executor-routing}
+
+1.12 demonstrates per-task execution strategy selection as an example recipe; the core adds no fields and never interprets `executor_options`:
+
+- Register a routing factory in the `neotask.executors` entry-point group (for example `example.routing`) that dispatches tasks by `executor_options["route"]` to different internal executors, such as `inline` (direct call on the current event loop) and `thread` (an internal `ThreadExecutor` pool that copies contextvars, so `current_task()` remains visible);
+- Internal executors are cached as needed and shut down together in `shutdown()`; route keys and stability are decided by the host-registered factory;
+- For CPU-bound tasks no routing recipe is needed: set `config.executor_type = "process"` to use the built-in `ProcessExecutor` (no ContextVar propagation; handler and data must be serializable).
+
+See `examples/35_executor_routing.py` in the repository.
+
 ## Notes and best practices
 
 - `executor_options` is persisted with the task and passed through all three backends and workers; keep secrets and non-serializable objects out of it.
 - Register the name before using it; an unregistered name raises `ExecutorNotFoundError` during factory construction.
 - The core never interprets or validates the options; cross-process isolation, sandboxes and resource quotas belong to the host or a companion component.
 - Every `submit_chain` step accepts `executor_options`; pass them per step when later steps need different options.
+- The 1.12 executor routing recipe is a host-registered factory; the core never interprets `executor_options`, and route keys and stability are the factory's responsibility. Use the built-in `ProcessExecutor` directly for CPU-bound tasks.

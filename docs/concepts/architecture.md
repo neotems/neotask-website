@@ -1,6 +1,6 @@
 ---
 title: "架构概览"
-description: "TaskPool、TaskScheduler 与队列、Worker、存储层的组件关系。"
+description: "TaskPool、TaskScheduler 与队列、Worker、存储层的组件关系，含 1.12–1.13 等待、流式回收、预算护栏与重试分类。"
 slug: /architecture
 sidebar_label: "架构概览"
 sidebar_position: 1
@@ -95,6 +95,19 @@ flowchart LR
 
 依赖释放与传播通过共享存储完成，单机多进程 Redis 下自然生效；不提供跨主机依赖。
 
+## v1.12–v1.13 等待、预算与失败分类
+
+| 能力 | 说明 |
+| --- | --- |
+| 生产预设（1.12） | `TaskPoolConfig.production()` / `SchedulerConfig.production()` 仅接受 sqlite / redis，Redis 写 `lock_type="redis"`，可选 `durable_events` |
+| 等待核心（1.12） | `core/wait.py` 共享 `wait_all` / `wait_any`；本地由 `FutureManager` 完成通知唤醒，Redis 保留 0.05s 跨进程回查 |
+| 流式回收（1.13） | `iter_results_async()` / `as_completed()` 按完成顺序产出结果视图，复用同一等待核心与完成监听器 |
+| 批量读取（1.13） | 仓储内部 `get_many()`：memory 直查、SQLite 分块 `IN`、Redis 分块 `MGET`（每批 500），供等待回查复用 |
+| 预算护栏（1.13） | 任务级 `max_cost` / `max_tokens` 在 `TaskLifecycleManager.apply_cost()` 单点判定，越界以 `BUDGET_EXCEEDED` 非重试终结 |
+| 重试分类（1.13） | `NonRetryableError` 零重试零死信；`report_failure(..., retryable=True)` 走既有重试 / 死信链路 |
+
+等待与流式回收只观察终态，不改变任务状态；预算护栏是协作式的，只在成本上报或任务收尾落库时生效，不中断在途执行。
+
 ## 任务执行路径
 
 1. 调用 `submit()` 或 `submit_async()`，`TaskDispatcher` 创建 `PENDING` 任务并写入存储。
@@ -169,7 +182,8 @@ Redis 模式下所有节点消费同一个队列，没有主节点、选主或�
 ## 注意事项与建议
 
 - 所有节点对等，没有主节点或选主：不要依赖 `TaskPool.is_leader()` 做调度决策，排序只保证出队顺序，不保证跨节点完成顺序。
-- 执行上下文通过 contextvars 绑定到单次执行；进程执行器拿不到 checkpoint、成本与业务失败上下文，需由父进程代为上报。
+- 执行上下文通过 contextvars 绑定到单次执行；进程执行器拿不到 checkpoint、成本、预算快照与业务失败上下文，需由父进程代为上报（`pool.report_cost` / `pool.report_failure`）。
+- 1.13 预算护栏是协作式的，只在成本上报或任务收尾落库时判定，不中断在途调用；等待与流式回收只观察终态，超时不会取消任务。
 - 需要完整事件审计时保持 `event_queue_max_size=None`，并避免在订阅者回调中阻塞；有界队列会丢弃新事件。
 - 持久化事件是节点本地的：多进程共享 SQLite / Redis 时各进程使用不同消费者名，不做跨节点转发。
 - 依赖释放与传播依赖共享存储，只在同存储内生效，不提供跨主机依赖。

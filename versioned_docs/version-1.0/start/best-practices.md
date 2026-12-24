@@ -16,7 +16,9 @@ sidebar_position: 3
 
 ## 生产配置模板
 
-下面是一份 Redis 多节点部署的起点配置，不是所有场景的通用答案。每个实例必须使用唯一 `node_id`。使用 `TaskPoolConfig.redis()` 工厂时 `lock_type` 会自动设为 `redis`；这里直接构造配置，因此需要显式指定。
+1.12 起可直接用 `TaskPoolConfig.production("sqlite" | "redis", ...)` / `SchedulerConfig.production(...)` 作为生产起点：只接受 sqlite / redis，Redis 自动 `lock_type="redis"`，可选 `durable_events=True`，其余字段保持既有默认，用 `dataclasses.replace` 定制。详见 [生产配置预设](./configuration.md#production-preset)。
+
+下面是一份 Redis 多节点部署的手工配置模板，用于需要显式调整并发、超时与预取参数的场景，不是所有场景的通用答案。每个实例必须使用唯一 `node_id`。使用 `TaskPoolConfig.redis()` / `production("redis", ...)` 时 `lock_type` 会自动设为 `redis`；这里直接构造配置，因此需要显式指定。
 
 ```python
 from neotask import TaskPool, TaskPoolConfig
@@ -47,7 +49,8 @@ pool = TaskPool(executor=handle, config=config)
 - **同步阻塞代码使用线程执行器**。直接传同步函数时它仍运行在事件循环线程，会阻塞其他任务。
 - **CPU 密集任务使用进程执行器**。注意函数需可 pickle；进度上报在进程执行器中不可用。
 - **长任务保存 checkpoint**。自动重试与手动重试都会注入最近一次状态；保存点之间的工作仍会重复执行，业务步骤需幂等。进程执行器由父进程调用 `pool.save_checkpoint()`。
-- **业务拒绝用 `report_failure()`**。数据校验失败、审核不通过等确定性结果直接终结任务，不要用异常触发无意义的重试。
+- **业务拒绝用 `report_failure()`**。数据校验失败、审核不通过等确定性结果直接终结任务，不要用异常触发无意义的重试；1.13 起这类确定性失败也可抛 `NonRetryableError`（零重试、零死信、`NON_RETRYABLE_ERROR`）。
+- **临时性业务失败用 `report_failure(..., retryable=True)`**。上游 429 / 5xx 等重试可能成功的业务失败会按 `RetryPolicy` 重试并在耗尽后进入死信，不要与确定性业务拒绝混用。
 
 ## 并发与超时
 
@@ -59,9 +62,25 @@ pool = TaskPool(executor=handle, config=config)
 
 - 自动重试只适合瞬时故障。参数错误、数据校验失败等确定性结果应使用 `report_failure()` 终结，而不是依赖重试。
 - 业务判定不通过用 `report_failure()`：任务直接进入 `failed`，记录 `failure_reason`，不消耗重试预算，也不写死信队列。
+- 1.13 起按失败类别选择三档语义：普通异常自动重试；确定性失败抛 `NonRetryableError`（零重试、零死信）；上游 429 / 5xx 等临时性业务失败用 `report_failure(..., retryable=True)` 进入既有重试 / 死信链路。`pool.report_failure[_async]` 不提供 `retryable` 参数。
 - 重试会读取最近 checkpoint；需要从头执行时不要保存 checkpoint，或删除任务记录后重建。
 - 第 n 次重试延迟为 `retry_delay × n`，不是指数退避。
 - 手动 `retry()` 只接受终态任务；`retry_count` 会保留，不会重置自动重试预算。
+
+## 等待与结果回收
+
+- 批量提交后需要全部结果且关心输入顺序：用 `wait_all()`；只需首个终态任务用 `wait_any()`；需要“每完成一条即处理”用 1.13 的 `iter_results_async()`（异步）或 `as_completed()`（同步）。
+- 流式迭代提前 `break` 时必须关闭流（同步 `with` / `close()`，异步 `await stream.aclose()`），否则完成监听器会滞留到任务结束。
+- 同步 `as_completed()` 不能在 `TaskPool` 事件循环线程（handler 内）调用，事件循环内改用 `iter_results_async()`。
+- 三个等待 API 的共享截止超时都不取消任务，需要止损时捕获超时后自行 `cancel()`；Redis 跨进程存在约 0.05s 回查窗口，数千任务批量等待建议分组。
+- 详见 [多任务等待与流式回收](../concepts/result-waiting.md)。
+
+## 成本与预算
+
+- 智能体或按量计费任务在提交时设置 `max_cost` / `max_tokens`（1.13）：严格超过上限会以 `FAILED` + `BUDGET_EXCEEDED` 终结，保留已累计成本、不重试、不进死信。
+- 预算是协作式的，不中断在途模型调用；高费用场景应在每次模型调用之间 `report_cost()` 并检查 `remaining_budget()`，发现 `exceeded` 时提前收尾。
+- `remaining_budget()` 在无预算上限、上下文外或进程执行器返回 `None`，调用前必须判空；进程执行器改用 `pool.report_cost(task_id, ...)` 上报。
+- 详见 [预算护栏](../concepts/budget-guard.md) 与 [成本与耗时](../reliability/cost-tracking.md)。
 
 ## 存储选型
 
@@ -112,7 +131,8 @@ pool = TaskPool(executor=handle, config=config)
 | 存储 | Redis 可重连；多节点模式下每个实例的 `node_id` 唯一；SQLite 仅用于单机低频写入，并接受多 Worker 下的串行化开销 |
 | 幂等 | 同一任务重复执行不会产生重复扣款、重复通知等副作用 |
 | 超时 | `task_timeout` 与任务 `ttl` 都已设置，且 `ttl` 大于正常执行时长的上界 |
-| 重试 | 只对瞬时错误启用重试；业务拒绝使用 `report_failure()`；业务能接受 `retry_delay × n` 的线性延迟 |
+| 重试 | 只对瞬时错误启用重试；确定性业务拒绝使用 `report_failure()` 或 `NonRetryableError`；临时性业务失败用 `report_failure(..., retryable=True)`；业务能接受所选 `RetryPolicy` 的延迟 |
+| 预算 | 按量计费或智能体任务已设置 `max_cost` / `max_tokens`；执行器在调用之间检查 `remaining_budget()`；已确认护栏是协作式而非强制中断 |
 | 断点续跑 | 长任务已保存 checkpoint，保存点之间可安全重复执行；checkpoint 体积可控；进程执行器使用父进程 API |
 | 成本 | 已上报 token、API 次数与预估费用；同一任务币种一致；需要长期报表时已归档 |
 | 并发 | `worker_concurrency` 与执行器类型匹配；CPU 密集任务没有超配核心数 |
@@ -133,7 +153,9 @@ pool = TaskPool(executor=handle, config=config)
 
 - 生产配置模板只是 Redis 多节点部署的起点：每个实例必须使用唯一 `node_id`，直接构造配置时需显式设置 `lock_type="redis"`。
 - 长任务除 `task_timeout` 外还要同时调大任务级 `ttl`，否则回收器会按默认 3600 秒判定运行超时。
-- 任务可能因重试、超时回收或节点宕机被再次执行，业务必须幂等；参数错误、数据校验失败等确定性结果用 `report_failure()` 终结而不是依赖重试。
-- 自动重试延迟是 `retry_delay × n` 的线性延迟而非指数退避；1.11 起可用 `RetryPolicy` 配置 fixed / exponential 与延迟上限。
+- 任务可能因重试、超时回收或节点宕机被再次执行，业务必须幂等；参数错误、数据校验失败等确定性结果用 `report_failure()` 或 1.13 `NonRetryableError` 终结而不是依赖重试。
+- 1.13 区分失败类别：普通异常自动重试、`NonRetryableError` 零重试零死信、`report_failure(..., retryable=True)` 走既有重试 / 死信链路；自动重试延迟由 `RetryPolicy` 决定（默认线性 `retry_delay × n`）。
+- 1.12 生产起点可用 `TaskPoolConfig.production(...)` / `SchedulerConfig.production(...)`；它不会自动降低并发或调整重试 / TTL，高并发写需自行调低 `worker_concurrency` 或切换 Redis，`durable_events=True` 按需开启。
+- 智能体或按量计费任务设置 `max_cost` / `max_tokens`；预算是协作式的，需在模型调用之间检查 `remaining_budget()` 提前止损，进程执行器改用 `pool.report_cost(task_id, ...)`。
 - 高频监控用 `get_metrics()` / `on_metrics()`，探针用 `get_health_status()`（结果缓存 5 秒），不要用 `get_stats()` 承担高频轮询或探针。
 - 停机使用 `shutdown(graceful=True, timeout=...)`；周期任务只有在 SQLite / Redis 且 `enable_persistence=True` 时才能跨重启恢复。

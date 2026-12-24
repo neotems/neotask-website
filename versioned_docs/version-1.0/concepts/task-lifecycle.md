@@ -54,7 +54,9 @@ stateDiagram-v2
 | `get_task(task_id)` | 完整记录，包含数据、优先级、进度、节点、重试次数、时间戳 |
 | `get_result(task_id)` | `task_id`、`status`、`result`、`error`、`error_info`、`failure_reason`、`task_type`、`batch_id`、`tags`、`metadata`、`parent_task_id`、`estimated_cost`、`cost_tracking`、`queue_wait_ms`、`duration_ms`、创建与完成时间 |
 | `wait_for_result(task_id, timeout=300)` | 成功返回结果；失败、取消或超时抛出异常 |
-| `wait_all(task_ids, timeout=None)` | 1.7 起返回与输入顺序一致的结果视图列表；不存在或未结束为 `None`，单项失败不抛异常，超过共享截止抛 `WaitAllTimeoutError` |
+| `wait_all(task_ids, timeout=None)` | 1.7 起返回与输入顺序一致的结果视图列表；不存在或未结束为 `None`，单项失败不抛异常，超过共享截止抛 `WaitAllTimeoutError`；1.12 起本地由完成通知唤醒 |
+| `wait_any(task_ids, timeout=None)` | 1.12 返回首个终态任务的结果视图；空输入或全部缺失返回 `None`，超过共享截止抛 `WaitAnyTimeoutError` 且不取消任务 |
+| `iter_results_async` / `as_completed` | 1.13 按完成顺序逐条产出结果视图；共享截止超时抛 `WaitStreamTimeoutError` 且不取消任务 |
 
 :::note
 
@@ -178,7 +180,9 @@ def thread_task(data):
 
 :::note
 
-**自动重试**：执行失败后，若 `retry_count < max_retries`，任务回到 `pending` 并重新入队。1.11 起延迟由 `RetryPolicy` 计算（默认线性 `retry_delay × n`），可配置 fixed / exponential 与延迟上限，见 [重试策略](./retry-policy.md)。自动重试与手动重试都会把最近一次 checkpoint 注入 `data["__checkpoint__"]`；重试耗尽后写入 `failed`，Redis 模式下同时投递死信队列。
+**自动重试**：执行失败后，若 `retry_count < max_retries`，任务回到 `pending` 并重新入队。1.11 起延迟由 `RetryPolicy` 计算（默认线性 `retry_delay × n`），可配置 fixed / exponential 与延迟上限；1.13 起按失败类别决定是否重试：普通异常与 `report_failure(..., retryable=True)` 进入重试，`NonRetryableError` 与默认 `report_failure()` 零重试。见 [重试策略](./retry-policy.md)。自动重试与手动重试都会把最近一次 checkpoint 注入 `data["__checkpoint__"]`；重试耗尽后写入 `failed`，Redis 模式下同时投递死信队列。
+
+**预算守卫**：1.13 起配置了 `max_cost` / `max_tokens` 的任务在成本落库后判定，严格超过上限时以 `failed` + `BUDGET_EXCEEDED` 终结，保留已累计成本，不重试、不进死信，见 [预算护栏](./budget-guard.md)。
 
 :::
 

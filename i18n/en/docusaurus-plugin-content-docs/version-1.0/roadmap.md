@@ -25,7 +25,7 @@ Every version and capability on this site is labeled with one of the four states
 | Planned | Scope is defined but implementation has not started | Use it to evaluate direction only; it is not a release commitment |
 | Deferred or out of scope | Postponed, or explicitly owned by the upper service | Do not expect these capabilities on 1.x today |
 
-**Current status:** the latest stable release is **1.11.0** (2026-12-17), the license is **Apache-2.0**, and the minimum Python version is **3.10** (validated on 3.10–3.13). 1.8–1.11 are all released; the optional sandbox component and 2.0 are deferred.
+**Current status:** the latest stable release is **1.13.0** (2026-12-20), the license is **Apache-2.0**, and the minimum Python version is **3.10** (validated on 3.10–3.13). 1.8–1.13 are all released; the optional sandbox component and 2.0 are deferred.
 
 ## Version overview
 
@@ -44,6 +44,8 @@ Every version and capability on this site is labeled with one of the four states
 | 1.9.0 | Production operations, scheduling enhancements and multi-process deployment | Released (2026-12-14) |
 | 1.10.0 | Agent embedding, local operations and validation | Released (2026-12-16) |
 | 1.11.0 | Single-parent task dependency and execution policy | Released (2026-12-17) |
+| 1.12.0 | Production preset, wait enhancements and extension recipes | Released (2026-12-18) |
+| 1.13.0 | Streaming results, budget guard, failure classes and agent practices | Released (2026-12-20) |
 | neotask-sandbox 1.0 / 1.1 | Sandbox resource core and pooled reuse as an optional companion component | Planned (started on demand) |
 | 2.0.0 | NeoFlow execution-plane integration (DAG contract consumption) | Deferred |
 
@@ -51,9 +53,9 @@ Every version and capability on this site is labeled with one of the four states
 
 - `releases/release_1.x` maintains only the **latest 1.x minor**; patch releases follow `always-bump-patch`.
 - When a new minor (such as 1.8.0) ships, the maintenance line moves to it and the previous minor (such as 1.7.x) stops receiving patches.
-- Hotfixes released from the maintenance line must be merged back into `main` / `dev`. 1.8–1.11 are all 1.x releases and do not get separate maintenance branches.
+- Hotfixes released from the maintenance line must be merged back into `main` / `dev`. 1.8–1.13 are all 1.x releases and do not get separate maintenance branches.
 
-## 1.x capability boundaries (current baseline 1.11)
+## 1.x capability boundaries (current baseline 1.13)
 
 | Capability | Status | Notes |
 | --- | --- | --- |
@@ -95,6 +97,12 @@ Every version and capability on this site is labeled with one of the four states
 | Retry policy (1.11) | Released | `RetryPolicy`: fixed / linear / exponential with `max_delay` cap, no jitter |
 | Task explanation (1.11) | Released | `explain_task()` read-only schema v1: queue, dependency blocking, retry and suggestions |
 | Priority update (1.11) | Released | `update_priority()` pending tasks only, user priorities `0–3`; field CAS first, then best-effort reorder |
+| Production preset (1.12) | Released | `TaskPoolConfig.production()` / `SchedulerConfig.production()`: sqlite / redis only, Redis sets `lock_type="redis"`, optional `durable_events` |
+| Wait enhancements (1.12) | Released | `wait_any()` and `WaitAnyTimeoutError`; `wait_all()` uses local completion notifications with a 0.05s Redis cross-process poll fallback; `TaskScheduler` forwards both |
+| Extension recipes (1.12) | Released | Executor routing (`neotask.executors` + per-task `executor_options`) and in-process lightweight fan-in are recipes, not core changes |
+| Streaming results (1.13) | Released | `iter_results_async()` / `as_completed()` yield result views in completion order; timeout raises `WaitStreamTimeoutError`; internal `get_many` batch reads |
+| Budget guard (1.13) | Released | Per-task `max_cost` / `max_tokens` (strictly exceeding triggers `BUDGET_EXCEEDED`, no retry, no dead letter); `remaining_budget()` and `explain_task().budget` |
+| Failure classes (1.13) | Released | `NonRetryableError` skips retries and dead letters; `report_failure(..., retryable=True)` re-enters the existing retry / dead-letter path |
 | CLI and lightweight benchmarks | Released | `neotask --benchmark`, `--version`, `--help` and `neotask events` |
 | DAG workflows and conditional branches | Out of scope | Handled by the NeoFlow orchestration service; NeoTask executes individual tasks only |
 | Multi-tenancy and a dedicated admin console | Out of scope | Provided by the platform or orchestration service above |
@@ -108,8 +116,11 @@ Capabilities outside the library can usually be composed from the existing primi
 | Deduplicating repeated submissions | Pass `idempotency_key` at submit time (1.7) | The idempotency scope is the current NeoTask storage only; cross-system transactions and business projections still need compensation |
 | Chaining multiple tasks | Express single-parent linear order with `depends_on` or `submit_chain()` (1.11) | Single parent, same store, not a DAG; multi-branch and conditional orchestration still belong to NeoFlow |
 | Conditional branches | Have tasks return structured results, and let the business layer decide which task to submit next | Branch state tracking and failure compensation |
-| Parallel subtasks | Use `submit_batch()`, or submit individually with `parent_task_id`, then aggregate with `wait_all()` | Cleanup on partial failure, retries and parent/child status rollup |
-| Business rule rejection | `report_failure()` records `failure_reason` and ends the task directly, skipping automatic retry | Reason-code conventions, compensation flows and manual review |
+| Parallel subtasks | Use `submit_batch()`, or submit individually with `parent_task_id`, then aggregate with `wait_all()` / `wait_any()` / streaming results | Cleanup on partial failure, retries and parent/child status rollup |
+| Handling results as they finish | 1.13 `iter_results_async()` (async) or `as_completed()` (sync) consume in completion order | Close the stream on early exit to release listeners; Redis cross-process still polls about every 0.05s |
+| Business rule rejection | `report_failure()` records `failure_reason` and ends the task directly, skipping automatic retry; 1.13 transient business failures can pass `retryable=True` to retry | Reason-code conventions, compensation flows and manual review |
+| Deterministic non-retryable failures | 1.13 raise `NonRetryableError` to fail directly with zero retries and no dead letter | Failure classification and messaging for input validation, policy rejection and similar cases |
+| Limiting per-task cost / tokens | 1.13 set `max_cost` / `max_tokens` at submit; exceeding ends with `BUDGET_EXCEEDED` | The guard is cooperative and does not interrupt in-flight calls; check `remaining_budget()` between calls |
 | Long task resume | Save progress with `save_checkpoint()` and read `data["__checkpoint__"]` on retry | Business steps must still be idempotent; in memory mode checkpoints are lost when the process exits |
 | Human approval / external callback | Suspend the task with `wait_for_signal()` and wake it from outside with `signal()` | After a wake the executor reruns the task, so earlier steps must be idempotent; the wait timeout must be configured |
 | Scheduled orchestration | Define periodic tasks separately with `TaskScheduler` | Duplicate triggering across instances; each periodic definition should have exactly one scheduler |
@@ -288,6 +299,32 @@ See [Agent embedding](./start/agent-embedding.md), [Progress substeps](./concept
 
 See [Task dependencies and chains](./concepts/task-dependencies.md), [RetryPolicy](./concepts/retry-policy.md) and [Task explanation explain_task](./reference/task-explanation.md).
 
+## Released: v1.12–v1.13
+
+### v1.12: production preset, wait enhancements and extension recipes (released)
+
+1.12.0 was released on 2026-12-18:
+
+- **Production preset**: `TaskPoolConfig.production()` / `SchedulerConfig.production()` accept only `sqlite` / `redis` (memory is rejected); the Redis preset writes `lock_type="redis"`; `durable_events=True` enables persistent events and pins `running_persist_delay=0`; other fields keep their defaults and can be customized with `dataclasses.replace`.
+- **Wait enhancements**: new `wait_any()` and `WaitAnyTimeoutError` (`WAIT_ANY_TIMEOUT`) return the result view of the first terminal task without cancelling tasks on timeout; `wait_all()` switches to completion-notification wakeups on the local path (memory / sqlite stop batch polling; Redis keeps a 0.05s cross-process poll fallback) with an unchanged contract; `TaskScheduler` forwards `wait_all` / `wait_any`.
+- **Extension recipes (no core change)**: executor routing based on the `neotask.executors` registry and per-task `executor_options` (`examples/35_executor_routing.py`); in-process lightweight fan-in via `wait_all` then a normal submit (`examples/36_local_fan_in.py`), with no restart recovery and single-parent core dependencies.
+- **Performance and profiling**: batched event dispatch and inline sync callbacks (a single async subscriber goes from ~16.5k to 224k events/s), SQLite create and enqueue merged into one transaction (sequential-submit throughput +25%–50%, p50 12.7 → 8.5 ms), empty-queue prefetch without backoff, lazy deletion in the memory queue, single `MGET` per state on Redis, and psutil sampling moved off the event loop. A SQLite write-path profile shows writes take about 50% of wall time; group commit is not implemented in 1.12 and gets its own plan review.
+
+See [Configuration reference](./start/configuration.md#production-preset), [Multi-task waiting and streaming](./concepts/result-waiting.md) and [Benchmarks](./reference/benchmarks.md).
+
+### v1.13: streaming results, budget guard, failure classes and agent practices (released)
+
+1.13.0 was released on 2026-12-20:
+
+- **Streaming result views**: `iter_results_async()` (async generator) and `as_completed()` (sync iterator) yield result views in completion order; inputs are deduplicated preserving order, missing IDs are ignored, failures / cancellations are yielded too; exceeding the shared deadline raises `WaitStreamTimeoutError` (`WAIT_STREAM_TIMEOUT`) without cancelling tasks; close the stream on early exit to release listeners.
+- **Batch read primitive**: repositories gain an internal `get_many()` (memory direct lookup, SQLite chunked `IN`, Redis chunked `MGET`, 500 per batch; not public API), reused by wait polling; custom repositories fall back to per-ID reads.
+- **Budget guard (opt-in)**: per-task `max_cost` / `max_tokens` (validated at submit and persisted; legacy SQLite DBs gain columns automatically); evaluated in the single `apply_cost` point using **strictly greater than**, exceeding ends with `FAILED` + `BUDGET_EXCEEDED` (`retryable=false`, `failure_reason="budget_exceeded"`), keeps accumulated cost, and does not retry or enter dead letters; `remaining_budget()` returns a read-only snapshot inside handlers; `explain_task()` adds an optional `budget` section when a budget is configured.
+- **Failure classes**: new `NonRetryableError` (`NON_RETRYABLE_ERROR`) fails directly with zero retries and zero dead letters, leaving `retry_count` unchanged; `report_failure(..., retryable=True)` keeps `BUSINESS_FAILURE` and enters the existing retry / backoff and dead-letter path, clearing `failure_reason` on success; the default `retryable=False` behavior is unchanged.
+- **Agent practices**: the agent embedding guide adds six practices covering streaming consumption, budget guard, failure classes, artifact references, cancellation boundaries and trace pass-through; new examples `examples/37_streaming_results.py`, `38_budget_guard.py` and `39_retry_classification.py`.
+- **Boundaries**: cross-process shared rate limiting, SQLite write batching C4b, multi-parent fan-in / DAG, forced interruption, artifact storage and an LLM gateway are out of scope for this version.
+
+See [Multi-task waiting and streaming](./concepts/result-waiting.md), [Budget guard](./concepts/budget-guard.md), [RetryPolicy](./concepts/retry-policy.md) and [Agent embedding](./start/agent-embedding.md).
+
 ## Planned
 
 The versions below have not started implementation; their scope only serves to evaluate direction and is not a release commitment. Design documents and acceptance criteria are added when work is kicked off.
@@ -319,6 +356,8 @@ The following are handled by the NeoFlow orchestration layer and will not be imp
 - 1.8 automatically adds the `executor_options` column to legacy databases; since 1.9 an invalid priority on single submission raises `InvalidPriorityError` (it used to fall back to NORMAL silently), so check caller values before upgrading.
 - 1.10 unifies `ttl` as result retention; execution timeout uses `task_timeout`; legacy databases gain `progress_step` / `progress_total_steps` columns and terminal indexes automatically.
 - 1.11 keeps children `pending` without a queue slot until the parent succeeds; delayed / periodic / batch entry points reject dependency parameters, and the `submit_chain()` idempotency key applies to the first step only.
+- 1.12 production presets accept only sqlite / redis and reject memory; `durable_events=True` adds noticeable write cost on SQLite, so enable it on demand; wait API semantics are unchanged and need no migration.
+- 1.13 adds task fields `max_cost` / `max_tokens`, and legacy SQLite DBs gain the columns at startup; `report_failure()` defaults are unchanged (`retryable=False`); streaming and budget features are additive APIs with no breaking change.
 - The minimum supported Python version is 3.10 (validated on 3.10–3.13; 3.8 / 3.9 are EOL); confirm the runtime environment before upgrading.
 - Persistent events in 1.6 are off by default and behavior matches 1.5.x when off; when enabled, only `running_persist_delay=0` is supported.
 - 1.7's `wait_all()` returns a list instead of a dictionary; search for and migrate callers that depend on the old shape before upgrading.
@@ -339,6 +378,6 @@ Whichever 1.x release you run, use `/docs/latest/` for the newest docs or `/docs
 
 :::note
 
-**Versioning policy:** 1.0–1.11 share the `/docs/v1.0/` line, and `latest` currently points to it; once 2.0 ships, `/docs/v2.0/` and `/docs/latest/` both point to 2.0 while `/docs/v1.0/` keeps the 1.x snapshot.
+**Versioning policy:** 1.0–1.13 share the `/docs/v1.0/` line, and `latest` currently points to it; once 2.0 ships, `/docs/v2.0/` and `/docs/latest/` both point to 2.0 while `/docs/v1.0/` keeps the 1.x snapshot.
 
 :::

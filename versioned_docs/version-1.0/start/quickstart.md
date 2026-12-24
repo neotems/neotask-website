@@ -1,6 +1,6 @@
 ---
 title: "快速开始"
-description: "安装 NeoTask 1.11.0，提交第一个任务，并选择同步、异步或上下文管理器用法。"
+description: "安装 NeoTask 1.13.0，提交第一个任务，并选择同步、异步或上下文管理器用法。"
 slug: /quickstart
 sidebar_label: "快速开始"
 sidebar_position: 1
@@ -12,7 +12,7 @@ NeoTask 1.x 提供两个入口：`TaskPool` 负责即时任务，`TaskScheduler`
 
 - 首次安装 NeoTask 并提交第一个任务，确认环境可用。
 - 选择同步、异步或上下文管理器调用方式，以及只提交不等待、批量提交时参考示例。
-- 试用 1.6 持久化事件、1.7 幂等提交与结构化字段、1.11 父成功后执行等可选能力。
+- 试用 1.6 持久化事件、1.7 幂等提交与结构化字段、1.11 父成功后执行、1.12 生产预设与等待增强、1.13 流式回收 / 预算护栏 / 重试分类等可选能力。
 - 遇到安装或运行常见错误时快速对照处理。
 
 ## 环境要求
@@ -34,15 +34,15 @@ pip install neotask
 
 ```bash
 python -c "import neotask; print(neotask.__version__)"
-# 1.11.0
+# 1.13.0
 
 neotask --version
-# neotask 1.11.0
+# neotask 1.13.0
 ```
 
 如果导入失败，先确认当前 Python 环境与安装位置一致。Redis 后端和系统指标是可选依赖，未安装时不影响内存模式运行。1.0.8 起安装包提供 `neotask` 命令行入口，支持版本查询与轻量基准；完整基准与 API 说明见 [性能基准](../reference/benchmarks.md)。
 
-1.3 起支持人工介入（等待与信号），1.4 提供 Web 操作台，1.5 增加分组限流与周期 slot 去重，1.6 引入可靠持久化事件，1.7 增加幂等提交与结构化任务字段，1.8 提供自定义执行器与 `executor_options` 透传，1.9 增加系统内部优先级、运维工具与单机多进程，1.10 补齐智能体嵌入与本地运维，1.11 新增单父任务依赖、重试策略、任务解释与优先级调整。需要这些能力时，从 [自定义执行器](../concepts/custom-executor.md)、[任务依赖](../concepts/task-dependencies.md)、[重试策略](../concepts/retry-policy.md) 或 [API 参考](../reference/api-reference.md) 开始。
+1.3 起支持人工介入（等待与信号），1.4 提供 Web 操作台，1.5 增加分组限流与周期 slot 去重，1.6 引入可靠持久化事件，1.7 增加幂等提交与结构化任务字段，1.8 提供自定义执行器与 `executor_options` 透传，1.9 增加系统内部优先级、运维工具与单机多进程，1.10 补齐智能体嵌入与本地运维，1.11 新增单父任务依赖、重试策略、任务解释与优先级调整，1.12 增加生产预设、`wait_any` 与等待快路径，1.13 新增流式结果回收、预算护栏与重试分类。需要这些能力时，从 [自定义执行器](../concepts/custom-executor.md)、[任务依赖](../concepts/task-dependencies.md)、[重试策略](../concepts/retry-policy.md)、[多任务等待与流式回收](../concepts/result-waiting.md)、[预算护栏](../concepts/budget-guard.md) 或 [API 参考](../reference/api-reference.md) 开始。
 
 ## 轻量性能自测
 

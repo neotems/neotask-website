@@ -1,6 +1,6 @@
 ---
 title: "任务依赖与链式提交"
-description: "v1.11 单父依赖：depends_on、父成功释放、失败传播与 submit_chain 示例。"
+description: "v1.11 单父依赖：depends_on、父成功释放、失败传播与 submit_chain 示例；1.12 进程内轻量 fan-in 配方。"
 slug: /task-dependencies
 sidebar_label: "任务依赖与链式提交"
 sidebar_position: 7
@@ -82,6 +82,20 @@ print(info["queue"])       # queued / delayed
 
 完整字段见 [任务解释](../reference/task-explanation.md)。
 
+## 进程内轻量 fan-in 配方（1.12） {#local-fan-in}
+
+核心依赖仍是单父，不做多父 fan-in；需要“多个上游全部成功后提交下游”时，可在宿主进程内用 `wait_all()` / `wait_any()` 与普通 `submit()` 组合：
+
+```python
+views = pool.wait_all(parent_ids, timeout=10)
+if all(v is not None and v["status"] == "success" for v in views):
+    child_id = pool.submit({"sources": parent_ids})
+```
+
+- 仅进程内有效，无重启恢复、无多进程 / 多实例一致性；强一致的单父串联请用 `submit_chain()`，真正的 DAG / 多父扇入交给 2.0 或上层编排。
+- 需要逐条处理上游完成结果时用 1.13 的流式 `iter_results_async()` / `as_completed()`，处理逻辑见 [多任务等待与流式回收](./result-waiting.md)。
+- 完整示例见仓库 `examples/36_local_fan_in.py`。
+
 ## 边界
 
 - 单父、线性、同存储：单机多进程共享 Redis 可用，不保证跨主机；Memory 仅进程内，SQLite 单写入者。
@@ -97,3 +111,4 @@ print(info["queue"])       # queued / delayed
 - `inject_parent_result=True` 会占用 `data["__parent_result__"]`，业务数据不要使用 `__parent_result__` 与 `__inject_parent_result__` 这两个键。
 - 延迟、周期与批量入口不接受依赖，周期任务实例不能作为依赖父；链式提交每段有独立的优先级与重试设置，某段失败只影响后继。
 - 幂等键只作用于首段，重复提交返回原链的 task_id 列表；单个父任务的阻塞子任务建议控制在合理量级。
+- 多父汇合只能以进程内配方实现（`wait_all` 后普通提交），无重启恢复与多进程一致性；需要可靠串联请串联 `submit_chain()` 或用上层编排。

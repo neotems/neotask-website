@@ -75,6 +75,8 @@ When integrating in Python code, first decide whether a running event loop is al
 | --- | --- | --- |
 | Scripts, sync functions | `submit()` / `wait_for_result()` | Drives the background loop safely |
 | Async services, coroutines | `submit_async()` / `wait_for_result_async()` | Avoids nested event loops |
+| Waiting on a batch | `wait_all()` / `wait_any()` | Shared deadline; `wait_all` returns in input order, `wait_any` returns the first terminal task |
+| Handling one completion at a time | `iter_results_async()` (coroutine) / `as_completed()` (external thread) | 1.13 streaming result views; the sync version must not run on the event loop thread |
 | Framework lifecycle | `with` / `async with` | Guarantees shutdown and resource release |
 | Application startup hook | `pool.start()` | Warms up workers and storage connections |
 
@@ -134,7 +136,9 @@ for sub in subtasks:
 ```
 
 - **Priority**: interactive conversations use `CRITICAL`; batch analysis uses `LOW`.
-- **Cost**: accumulate tokens and spend with `report_cost()`, then aggregate with `get_cost_summary()`.
+- **Cost and budgets**: accumulate tokens and spend with `report_cost()`, then aggregate with `get_cost_summary()`; 1.13 lets you set `max_cost` / `max_tokens` at submit and check `remaining_budget()` between calls — see [Budget guard](../concepts/budget-guard.md).
+- **Streaming consumption**: handle subtasks one by one with `iter_results_async()` / `as_completed()`, or take the first terminal task with `wait_any()` — see [Multi-task waiting and streaming](../concepts/result-waiting.md).
+- **Failure classes**: raise `NonRetryableError` for validation / policy rejections, and use `report_failure(..., retryable=True)` for upstream 429 / 5xx — see [RetryPolicy](../concepts/retry-policy.md#failure-classification).
 - **Recovery**: call `save_checkpoint()` after each step of a multi-step agent so it does not rerun everything.
 - **Parent/child links**: build the call tree with `parent_task_id`; aggregating status and cost is the caller's job.
 

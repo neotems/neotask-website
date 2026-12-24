@@ -1,6 +1,6 @@
 ---
 title: "Failure recovery"
-description: "Timeouts, orphaned tasks, stale locks, dead letters, and business failure semantics."
+description: "Timeouts, orphaned tasks, stale locks, dead letters, business failure and 1.13 failure-class semantics."
 slug: /failure-recovery
 sidebar_label: "Failure recovery"
 sidebar_position: 1
@@ -130,6 +130,35 @@ pool.report_failure(task_id, "qa_failed", "score=42")
 - Read the verdict through `failure_reason` in `get_result()` / `get_task()`, which distinguishes it from exhausted retries.
 - A business failure is not resumed automatically; call `retry(task_id)` explicitly to continue from a checkpoint.
 
+## Failure classes (1.13)
+
+1.13 adds three tiers between "retry everything" and "never retry business failures":
+
+| Failure class | Trigger | Automatic retry | Dead letter (Redis) | `failure_reason` | `error_info` |
+| --- | --- | --- | --- | --- | --- |
+| Ordinary exception | Raises an `Exception` other than `NonRetryableError` | Per `max_retries` / backoff | Written after retries are exhausted | `None` | `HANDLER_ERROR`, `retryable=true` |
+| Non-retryable exception | `raise NonRetryableError(...)` | No retry, `retry_count` unchanged | Not written | `None` | `NON_RETRYABLE_ERROR`, `retryable=false` |
+| Retryable business failure | `report_failure(reason, detail, retryable=True)` | Follows existing retry / backoff | Written after retries are exhausted | `reason` (cleared on retry success) | `BUSINESS_FAILURE`, `retryable=true` |
+| Default business rejection | `report_failure(reason, detail)` (default `retryable=False`) | No retry, `retry_count` unchanged | Not written | `reason` | `BUSINESS_FAILURE`, `retryable=false` |
+
+```python
+from neotask import NonRetryableError, report_failure
+
+async def call_model(data):
+    if not data.get("prompt"):
+        raise NonRetryableError("invalid prompt")               # zero retries, zero dead letters
+    if data.get("upstream_busy"):
+        report_failure("upstream_busy", "429", retryable=True)  # enters retry / dead-letter path
+        return {"retried": True}
+    return {"ok": True}
+```
+
+- `NonRetryableError` is exported from the top-level `neotask` package and fits deterministic failures such as input validation or content policy rejection; the task ends as `FAILED` without retries, dead letters or consuming `retry_count`.
+- `report_failure(..., retryable=True)` keeps `error_info.code="BUSINESS_FAILURE"`, `retryable=true` and `failure_reason`, fitting transient business failures such as upstream 429 / 5xx; on retry success `failure_reason` is cleared, and when exhausted the existing dead-letter flow runs.
+- The default `report_failure(reason, detail)` / `retryable=False` behavior matches 1.12.
+- Both depend on execution context: async / thread executors can use them in handlers; the process executor does not propagate ContextVar, so the parent still uses `pool.report_failure(task_id, reason)` to fail directly. `TaskPool.report_failure[_async]` / `TaskScheduler.report_failure[_async]` expose no `retryable` parameter.
+- `explain_task()` gives a deterministic suggestion for `NON_RETRYABLE_ERROR` (fix the input or cause and resubmit); retryable business failures exhausted keep the existing suggestion.
+
 ## Boundaries and preconditions
 
 - Automatic reclamation is created only when `storage_type="redis"` and `redis_url` are configured. Since 1.0.8, `enable_reclaimer` and `enable_heartbeat` genuinely control component creation; disabling heartbeats removes the node liveness view and orphan reclamation is skipped.
@@ -150,5 +179,7 @@ pool.report_failure(task_id, "qa_failed", "score=42")
 - `task_timeout` limits a single execution, while the task `ttl` is the reclaimer's threshold for an overrunning `running` task; they are different — set both explicitly and raise `ttl` for long tasks.
 - Reclamation does not terminate business code in the original process, so a recovered old node may run the task again; locks reduce the probability but never replace business-level idempotency.
 - A business failure is finalized as `failed` directly, triggers no automatic retry, writes no dead letter and keeps `retry_count` unchanged; call `retry(task_id)` explicitly to continue from a checkpoint.
+- 1.13 failure classes: deterministic failures raise `NonRetryableError` (zero retries, zero dead letters, `NON_RETRYABLE_ERROR`); transient business failures use `report_failure(..., retryable=True)` to enter the existing retry / dead-letter path; default `retryable=False` matches the old behavior.
+- `NonRetryableError` and `report_failure(retryable=True)` only work inside execution; the process executor relies on the parent calling `pool.report_failure(task_id, reason)` to fail directly, and public methods expose no `retryable` parameter.
 - Disabling heartbeats removes the node liveness view and skips orphan reclamation; the reclaimer handles at most 100 tasks per cycle, so a large backlog needs several nodes reclaiming together.
 - Task dead letters and event dead letters are two separate mechanisms: task dead letters have no public query or replay API yet, while event dead letters support `list_dead_letters()` / `replay_dead_letter()` and consumers must still be idempotent by `event_id`.

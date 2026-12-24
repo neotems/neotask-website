@@ -151,6 +151,7 @@ neotask worker status --state-file logs/neotask-state.json
 
 Production checklist:
 
+- Since 1.12 use `TaskPoolConfig.production("sqlite" | "redis", ...)` / `SchedulerConfig.production(...)` as a production starting point: persistent storage only, Redis sets `lock_type="redis"` automatically, and `durable_events=True` is optional (noticeable write overhead on SQLite; enable on demand); other concurrency and retry fields keep defaults — see [Production config preset](./configuration.md#production-preset).
 - Deploy separately from the web service: the web process only submits, workers execute, so long tasks never occupy request threads.
 - Set `task_timeout` and a generous `ttl`; raise both together for long tasks.
 - In Kubernetes set `terminationGracePeriodSeconds` above `shutdown(timeout)` so graceful exit can finish.
@@ -227,7 +228,7 @@ SQLite upgrades only auto-add columns with defaults. Back up before any major-ve
 ## Notes and best practices
 
 - NeoTask is an embedded library rather than a standalone service, so the image packages "your application + the neotask dependency"; containerization belongs to the host and no official Docker/Compose/Helm distribution is published.
-- SQLite upgrades only support the "add columns + defaults" automatic backfill; back up first for cross-major-version or cross-backend migrations and validate scripts in staging, never trial-run them on production.
+- SQLite upgrades only support the "add columns + defaults" automatic backfill (including the 1.13 `max_cost` / `max_tokens` budget columns); back up first for cross-major-version or cross-backend migrations and validate scripts in staging, never trial-run them on production.
 - Redis must be password-protected and port 6379 must not be exposed to the public internet; run containers as a non-root user with a read-only root filesystem and only data volumes writable.
 - Task `data`, `result` and checkpoints are persisted, so avoid plaintext credentials; executors are registered in code — never dynamically import modules or execute arbitrary code from external input.
 - Expose an HTTP probe from your application that calls `get_health_status()` internally, never the Redis port directly; cross-AZ Redis adds submission and heartbeat latency.

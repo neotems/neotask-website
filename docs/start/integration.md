@@ -75,6 +75,8 @@ def get_task(task_id: str):
 | --- | --- | --- |
 | 脚本、同步函数 | `submit()` / `wait_for_result()` | 内部安全驱动后台循环 |
 | 异步服务、协程 | `submit_async()` / `wait_for_result_async()` | 避免嵌套事件循环 |
+| 批量等待全部结果 | `wait_all()` / `wait_any()` | 共享截止时间；`wait_all` 按输入顺序返回，`wait_any` 取首个终态任务 |
+| 完成一条处理一条 | `iter_results_async()`（协程）/ `as_completed()`（外部线程） | 1.13 流式结果视图片；同步版本不可在事件循环线程内调用 |
 | 框架生命周期 | `with` / `async with` | 确保关闭与资源释放 |
 | 应用启动钩子 | `pool.start()` | 预热 Worker 与存储连接 |
 
@@ -134,7 +136,9 @@ for sub in subtasks:
 ```
 
 - **优先级**：交互式对话用 `CRITICAL`，批处理分析用 `LOW`。
-- **成本**：用 `report_cost()` 累加 token 与费用，再用 `get_cost_summary()` 聚合。
+- **成本与预算**：用 `report_cost()` 累加 token 与费用，再用 `get_cost_summary()` 聚合；1.13 可在提交时设置 `max_cost` / `max_tokens` 并在调用之间检查 `remaining_budget()`，详见 [预算护栏](../concepts/budget-guard.md)。
+- **流式消费**：子任务完成一条处理一条用 `iter_results_async()` / `as_completed()`；只取首个终态用 `wait_any()`，详见 [多任务等待与流式回收](../concepts/result-waiting.md)。
+- **失败分类**：确定性校验 / 策略拒绝抛 `NonRetryableError`，上游 429 / 5xx 用 `report_failure(..., retryable=True)`，详见 [重试策略](../concepts/retry-policy.md#failure-classification)。
 - **恢复**：多步 Agent 在每步后 `save_checkpoint()`，避免重跑全部步骤。
 - **父子关联**：用 `parent_task_id` 建立调用树；汇总完成状态与成本由调用方负责。
 

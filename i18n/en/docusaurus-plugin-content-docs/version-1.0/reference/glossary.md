@@ -1,6 +1,6 @@
 ---
 title: "Glossary"
-description: "Unified definitions of core terms such as task, queue, worker, scheduling, retry, reclaim, dead letter, waiting, structured tasks and durable events."
+description: "Unified definitions of core terms such as task, queue, worker, scheduling, retry, reclaim, dead letter, waiting, streaming results, budget guard, structured tasks and durable events."
 slug: /glossary
 sidebar_label: "Glossary"
 sidebar_position: 4
@@ -37,10 +37,17 @@ This page unifies the task, queue, scheduling and reliability terms that recur t
 | Retry policy | `RetryPolicy` | 1.11 fixed / linear / exponential backoff with `max_delay` cap, no jitter |
 | Task explanation | `explain_task` | 1.11 read-only schema v1: queue, dependency blocking, retry and suggestions |
 | Priority update | `update_priority` | 1.11 `pending` tasks only, user priorities 0–3; update the field first, then best-effort reorder the queue |
+| Production preset | `production` | 1.12 `TaskPoolConfig.production()` / `SchedulerConfig.production()`: sqlite / redis only, Redis sets `lock_type="redis"` automatically, optional `durable_events` |
+| Wait-any | `wait_any` | 1.12 returns the result view of the first terminal task; timeout raises `WaitAnyTimeoutError` without cancelling tasks |
+| Streaming results | `iter_results_async` / `as_completed` | 1.13 yields result views one by one in completion order; timeout raises `WaitStreamTimeoutError` without cancelling tasks |
+| Result view | Result view | Read-only result dictionary shared by 1.7 `wait_all()`, 1.12 `wait_any()` and 1.13 streaming waits, carrying status, result, error and durations |
+| Budget guard | Budget guard | 1.13 per-task `max_cost` / `max_tokens`; strictly exceeding a cap ends with non-retryable `BUDGET_EXCEEDED` |
+| Budget snapshot | `remaining_budget` | 1.13 read-only budget snapshot inside execution; returns `None` without a cap, outside context or in the process executor |
+| Non-retryable exception | `NonRetryableError` | 1.13 raised in handlers to fail directly (`NON_RETRYABLE_ERROR`) with zero retries and zero dead letters |
+| Retryable business failure | `report_failure(..., retryable=True)` | 1.13 keeps `BUSINESS_FAILURE` and enters the existing retry / dead-letter path; default `retryable=False` fails directly |
 | Idempotency key | `idempotency_key` | 1.7 business deduplication key decoupled from `task_id`; the same key with the same parameters returns the original task, a different payload raises `IdempotencyConflictError` |
 | Structured task fields | `task_type` / `batch_id` / `tags` / `metadata` | 1.7 optional business dimensions used for querying, counting and bulk purging |
 | Structured query | `TaskQuery` | 1.7 limited AND query model; `metadata` only accepts whitelisted keys |
-| Result view | Result view | Read-only result dictionary returned by `wait_all()` in 1.7, carrying status, result, error and durations |
 | Structured error | `error_info` | 1.7 error code, exception type, retryable flag and truncated traceback of a failed task |
 | Lock fence | `lock_fence` | 1.7.1 monotonic token of the Redis lock, used to reject terminal writes from an old executor |
 | Blackboard | Memory context store | In-process shared context available on the Memory backend only |
@@ -59,7 +66,9 @@ This page unifies the task, queue, scheduling and reliability terms that recur t
 | --- | --- |
 | `ttl` vs `task_timeout` | `ttl` is the task lifetime and reclaim threshold; `task_timeout` forcibly interrupts a single execution. Setting only one leaves a blind spot. |
 | `cancel()` vs `delete()` | Cancel removes the queue entry and marks the task `cancelled` but does not undo side effects; delete only removes the record and does not interrupt a running task. |
-| `report_failure()` vs raising | Use `report_failure()` when business logic rejects the result: the task is terminated without retry. Execution errors go through automatic retry. |
+| `report_failure()` vs raising | Use `report_failure()` for default business rejections: the task ends without retry; 1.13 transient business failures use `report_failure(..., retryable=True)` to retry, and deterministic failures raise `NonRetryableError` for zero retries. |
+| `wait_all()` vs `wait_any()` vs streaming | `wait_all()` returns the full result list aligned with input order; `wait_any()` returns only the first terminal task; `iter_results_async()` / `as_completed()` yield one result view per completion. |
+| Budget cap vs forced cancellation | The 1.13 budget guard is cooperative and only evaluates on cost reporting or terminal persistence without interrupting in-flight calls; cancellation terminates tasks but also does not refund reported cost. |
 | `task_id` vs `idempotency_key` | `task_id` prevents the same ID from being created twice; `idempotency_key` prevents the same business request from being submitted twice. Both scopes are limited to the current storage. |
 
 ## Advanced concept contrasts
@@ -76,7 +85,9 @@ This page unifies the task, queue, scheduling and reliability terms that recur t
 - Overall structure and data flow: [Architecture overview](../concepts/architecture.md)
 - State transitions and events: [Task lifecycle](../concepts/task-lifecycle.md)
 - Parent dependencies and chains: [Task dependencies and chains](../concepts/task-dependencies.md)
-- Retry backoff: [RetryPolicy](../concepts/retry-policy.md)
+- Retry backoff and failure classes: [RetryPolicy](../concepts/retry-policy.md)
+- Multi-task waiting and streaming: [Multi-task waiting and streaming](../concepts/result-waiting.md)
+- Budget guard: [Budget guard](../concepts/budget-guard.md)
 - Blocking and retry explanation: [Task explanation](./task-explanation.md)
 - Waiting and signals: [Human in the loop](../concepts/human-in-the-loop.md)
 - Event replay and cursors: [Reliable durable events](../reliability/event-store.md)
@@ -85,6 +96,6 @@ This page unifies the task, queue, scheduling and reliability terms that recur t
 
 :::note
 
-**Doc version:** this page covers NeoTask 1.11.0 (2026-12-17). Terms follow the public 1.x API; planned concepts are marked as such in the [roadmap](../roadmap.md).
+**Doc version:** this page covers NeoTask 1.13.0 (2026-12-20). Terms follow the public 1.x API; planned concepts are marked as such in the [roadmap](../roadmap.md).
 
 :::

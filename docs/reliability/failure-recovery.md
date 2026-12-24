@@ -1,6 +1,6 @@
 ---
 title: "故障恢复"
-description: "超时、孤儿任务、僵尸锁的回收规则，死信队列与业务失败的终结语义。"
+description: "超时、孤儿任务、僵尸锁的回收规则，死信队列，业务失败与 1.13 重试分类的终结语义。"
 slug: /failure-recovery
 sidebar_label: "故障恢复"
 sidebar_position: 1
@@ -130,6 +130,35 @@ pool.report_failure(task_id, "qa_failed", "score=42")
 - 判定结果通过 `get_result()` / `get_task()` 的 `failure_reason` 读取，可与重试耗尽区分。
 - 业务失败不会自动续跑；需要利用 checkpoint 继续执行时，显式调用 `retry(task_id)`。
 
+## 重试分类（1.13）
+
+1.13 在“全部重试”与“业务失败全不重试”之间增加按类别选择的三档语义：
+
+| 失败类别 | 触发方式 | 自动重试 | 死信（Redis） | `failure_reason` | `error_info` |
+| --- | --- | --- | --- | --- | --- |
+| 普通异常 | 抛出非 `NonRetryableError` 的异常 | 按 `max_retries` / 退避 | 重试耗尽后写入 | `None` | `HANDLER_ERROR`，`retryable=true` |
+| 不可重试异常 | `raise NonRetryableError(...)` | 不重试，`retry_count` 不变 | 不写入 | `None` | `NON_RETRYABLE_ERROR`，`retryable=false` |
+| 可重试业务失败 | `report_failure(reason, detail, retryable=True)` | 走既有重试 / 退避 | 重试耗尽后写入 | `reason`（重试成功清除） | `BUSINESS_FAILURE`，`retryable=true` |
+| 默认业务拒绝 | `report_failure(reason, detail)`（默认 `retryable=False`） | 不重试，`retry_count` 不变 | 不写入 | `reason` | `BUSINESS_FAILURE`，`retryable=false` |
+
+```python
+from neotask import NonRetryableError, report_failure
+
+async def call_model(data):
+    if not data.get("prompt"):
+        raise NonRetryableError("invalid prompt")               # 零重试、零死信
+    if data.get("upstream_busy"):
+        report_failure("upstream_busy", "429", retryable=True)  # 进入重试 / 死信链路
+        return {"retried": True}
+    return {"ok": True}
+```
+
+- `NonRetryableError` 从 `neotask` 顶层导出，适用于输入校验失败、内容策略拒绝等重试无意义的场景；任务直接 `FAILED`，不进入重试、不写死信、不消耗 `retry_count`。
+- `report_failure(..., retryable=True)` 保留 `error_info.code="BUSINESS_FAILURE"`、`retryable=true` 与 `failure_reason`，适合上游 429 / 5xx 等临时性业务失败；重试成功时清除 `failure_reason`，耗尽后进入既有死信流程。
+- 默认 `report_failure(reason, detail)` / `retryable=False` 行为与 1.12 一致。
+- 两者都依赖执行上下文：async / thread 执行器可在 handler 内使用；process 执行器不透传 ContextVar，父进程仍用 `pool.report_failure(task_id, reason)` 直接终结。`TaskPool.report_failure[_async]` / `TaskScheduler.report_failure[_async]` 不提供 `retryable` 参数。
+- `explain_task()` 对 `NON_RETRYABLE_ERROR` 给出修复输入或原因后重新提交的确定性建议；可重试业务失败耗尽沿用既有重试耗尽建议。
+
 ## 边界与前提
 
 - 自动回收只在 `storage_type="redis"` 且配置 `redis_url` 时创建。`enable_reclaimer` 与 `enable_heartbeat` 在 1.0.8 起会真正控制组件创建；关闭心跳会失去节点存活视图，孤儿回收将被跳过。
@@ -150,5 +179,7 @@ pool.report_failure(task_id, "qa_failed", "score=42")
 - `task_timeout` 限制单次执行，任务 `ttl` 是回收器判断运行中超时的阈值，两者不是一回事；建议都显式设置，并为长任务调大 `ttl`。
 - 回收不终止原进程中的业务代码，旧节点恢复后可能重复执行；锁只能降低概率，不能替代业务幂等。
 - 业务失败直接定稿为 `failed`，不进入自动重试、不写入死信队列，`retry_count` 保持不变；需要利用 checkpoint 续跑时显式调用 `retry(task_id)`。
+- 1.13 重试分类：确定性失败抛 `NonRetryableError`（零重试、零死信、`NON_RETRYABLE_ERROR`）；临时性业务失败用 `report_failure(..., retryable=True)` 进入既有重试 / 死信链路；默认 `retryable=False` 与旧行为一致。
+- `NonRetryableError` 与 `report_failure(retryable=True)` 仅在执行体内有效；进程执行器由父进程调用 `pool.report_failure(task_id, reason)` 直接终结，公开方法不提供 `retryable` 参数。
 - 关闭心跳会失去节点存活视图，孤儿回收将被跳过；回收器每周期最多处理 100 个任务，大量堆积时需多个节点共同回收。
 - 任务死信与事件死信是两套独立机制：任务死信当前没有公开查询或重放 API，事件死信可用 `list_dead_letters()` / `replay_dead_letter()`，且消费者仍需按 `event_id` 幂等。

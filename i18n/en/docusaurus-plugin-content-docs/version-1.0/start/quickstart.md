@@ -1,6 +1,6 @@
 ---
 title: "Quickstart"
-description: "Install NeoTask 1.11.0, submit your first task, and choose sync, async, or context manager usage."
+description: "Install NeoTask 1.13.0, submit your first task, and choose sync, async, or context manager usage."
 slug: /quickstart
 sidebar_label: "Quickstart"
 sidebar_position: 1
@@ -12,7 +12,7 @@ NeoTask 1.x provides two entry points: `TaskPool` handles immediate tasks, and `
 
 - Install NeoTask for the first time and submit your first task to confirm the environment works.
 - Choose between sync, async or context manager usage, and follow the examples for fire-and-forget and batch submission.
-- Try optional capabilities such as 1.6 durable events, 1.7 idempotent submission and structured fields, and 1.11 run-after-parent-success.
+- Try optional capabilities such as 1.6 durable events, 1.7 idempotent submission and structured fields, 1.11 run-after-parent-success, 1.12 production presets and wait enhancements, and 1.13 streaming results / budget guard / failure classes.
 - Quickly match common installation or runtime errors to fixes.
 
 ## Requirements
@@ -34,15 +34,15 @@ pip install neotask
 
 ```bash
 python -c "import neotask; print(neotask.__version__)"
-# 1.11.0
+# 1.13.0
 
 neotask --version
-# neotask 1.11.0
+# neotask 1.13.0
 ```
 
 If the import fails, first confirm that the current Python environment matches the install location. The Redis backend and system metrics are optional dependencies; when they are missing, the memory mode still runs. Since 1.0.8 the package ships a `neotask` CLI entry point for version queries and lightweight benchmarks; see [Benchmarks](../reference/benchmarks.md) for the full benchmarks and the API details.
 
-Since 1.3 NeoTask supports human-in-the-loop work (waiting and signals); 1.4 provides the Web console; 1.5 adds group limits and periodic slot deduplication; 1.6 introduces reliable durable events; 1.7 adds idempotent submission and structured task fields with queries; 1.8 adds custom executors and `executor_options` pass-through; 1.9 adds system-internal priorities, operations tools and single-host multiprocessing; 1.10 completes agent embedding and local operations; 1.11 adds single-parent task dependencies, retry policies, task explanation and priority updates. When you need these capabilities, start with [Custom executors](../concepts/custom-executor.md), [Task dependencies](../concepts/task-dependencies.md), [RetryPolicy](../concepts/retry-policy.md) or the [API reference](../reference/api-reference.md).
+Since 1.3 NeoTask supports human-in-the-loop work (waiting and signals); 1.4 provides the Web console; 1.5 adds group limits and periodic slot deduplication; 1.6 introduces reliable durable events; 1.7 adds idempotent submission and structured task fields with queries; 1.8 adds custom executors and `executor_options` pass-through; 1.9 adds system-internal priorities, operations tools and single-host multiprocessing; 1.10 completes agent embedding and local operations; 1.11 adds single-parent task dependencies, retry policies, task explanation and priority updates; 1.12 adds production presets, `wait_any` and the completion-notification fast path; 1.13 adds streaming result views, budget guard and failure classes. When you need these capabilities, start with [Custom executors](../concepts/custom-executor.md), [Task dependencies](../concepts/task-dependencies.md), [RetryPolicy](../concepts/retry-policy.md), [Multi-task waiting and streaming](../concepts/result-waiting.md), [Budget guard](../concepts/budget-guard.md) or the [API reference](../reference/api-reference.md).
 
 ## Lightweight benchmark
 

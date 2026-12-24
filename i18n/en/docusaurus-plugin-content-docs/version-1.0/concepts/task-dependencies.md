@@ -1,6 +1,6 @@
 ---
 title: "Task dependencies and chains"
-description: "v1.11 single-parent dependencies: depends_on, release on parent success, failure propagation and submit_chain examples."
+description: "v1.11 single-parent dependencies: depends_on, release on parent success, failure propagation and submit_chain examples; 1.12 in-process lightweight fan-in recipe."
 slug: /task-dependencies
 sidebar_label: "Task dependencies and chains"
 sidebar_position: 7
@@ -82,6 +82,20 @@ print(info["queue"])       # queued / delayed
 
 For full fields see [Task explanation](../reference/task-explanation.md).
 
+## In-process lightweight fan-in recipe (1.12) {#local-fan-in}
+
+Core dependencies remain single-parent with no multi-parent fan-in; when several upstreams must all succeed before submitting a downstream task, combine `wait_all()` / `wait_any()` with a normal `submit()` inside the host process:
+
+```python
+views = pool.wait_all(parent_ids, timeout=10)
+if all(v is not None and v["status"] == "success" for v in views):
+    child_id = pool.submit({"sources": parent_ids})
+```
+
+- In-process only: no restart recovery and no multi-process / multi-instance consistency; use `submit_chain()` for durable single-parent chains, and leave true DAG / multi-parent fan-in to 2.0 or upper-layer orchestration.
+- To handle upstream completions one by one, use the 1.13 streaming `iter_results_async()` / `as_completed()`; see [Multi-task waiting and streaming](./result-waiting.md).
+- See `examples/36_local_fan_in.py` in the repository.
+
 ## Boundaries
 
 - Single parent, linear, same store: works across processes sharing Redis on one host, not across hosts; Memory is process-local and SQLite has a single writer.
@@ -97,3 +111,4 @@ For full fields see [Task explanation](../reference/task-explanation.md).
 - `inject_parent_result=True` writes `data["__parent_result__"]`; keep business data away from `__parent_result__` and `__inject_parent_result__`.
 - Delayed, periodic and batch entry points reject dependencies and periodic instances cannot be parents; each chain step has its own priority and retry settings, and a failure only affects subsequent steps.
 - The idempotency key applies only to the first step; a duplicate submission returns the original task_id list. Keep the number of blocked children per parent reasonable.
+- Multi-parent joins only exist as an in-process recipe (`wait_all` then a normal `submit`), with no restart recovery or multi-process consistency; use chained `submit_chain()` or upper-layer orchestration when durability matters.

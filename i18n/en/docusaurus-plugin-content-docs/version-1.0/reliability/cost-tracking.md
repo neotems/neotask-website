@@ -1,6 +1,6 @@
 ---
 title: "Cost and timing"
-description: "Report tokens, API calls, and estimated cost; read queue/execution timing and aggregate costs."
+description: "Report tokens, API calls, and estimated cost; read queue/execution timing, aggregate costs, and cap per-task spending with the 1.13 budget guard."
 slug: /cost-tracking
 sidebar_label: "Cost and timing"
 sidebar_position: 4
@@ -14,6 +14,7 @@ Since 1.1, task records keep execution duration and business cost. NeoTask compu
 - Aggregate consumption per task or per parent/child batch: `get_cost_summary(task_ids)` does the aggregation in storage without loading each task record.
 - Investigate queue and execution timing via `queue_wait_ms` and `duration_ms` on the task record.
 - Subscribe to `task.cost_reported` to push usage into monitoring or billing systems.
+- Set `max_cost` / `max_tokens` budget caps per task in 1.13 so over-limit tasks end with `BUDGET_EXCEEDED`.
 
 ## Automatic duration fields
 
@@ -54,6 +55,27 @@ async def llm_task(data):
 - The currency is fixed by the first report; if a task reports different currencies it is marked `MIXED`, so amounts in different currencies are never silently summed.
 - Terminal tasks still accept additional cost, which suits the case where the parent process only receives usage data after a child task finishes.
 - Reporting inside an executor returns `bool`; outside a task context (such as a process executor) it returns `False`.
+
+## Budget guard (1.13)
+
+Set `max_cost` (non-negative finite amount) and `max_tokens` (non-negative integer, accumulating `tokens_in + tokens_out`) at submit time:
+
+```python
+task_id = pool.submit(
+    {"prompt": "..."},
+    max_cost=0.5,
+    max_tokens=10_000,
+)
+```
+
+- Evaluated in one place after cost is persisted in `apply_cost()`, triggered only when **strictly greater than** the cap (equal to the cap does not trigger).
+- Over-limit tasks end as `FAILED` with `error_info.code="BUDGET_EXCEEDED"`, `retryable=false`, `failure_reason="budget_exceeded"`, keep accumulated cost, and do not retry or enter dead letters (reusing the `task.failed` event with `reason="budget_exceeded"`).
+- Appending cost to a terminal task only accumulates it and does not rewrite state or error.
+- Inside handlers, `remaining_budget()` returns a read-only snapshot (`remaining_cost`, `remaining_tokens`, `exceeded` and so on) for stopping early between calls; it returns `None` without a cap, outside context or in the process executor.
+- The guard is cooperative and does not interrupt in-flight model calls; the process executor reports via `pool.report_cost(task_id, ...)`, which triggers the same evaluation.
+- `explain_task()` adds an optional `budget` section when a cap is configured; legacy SQLite DBs gain `max_cost` / `max_tokens` columns at startup.
+
+For full semantics and examples see [Budget guard](../concepts/budget-guard.md).
 
 ## Aggregate queries
 
@@ -113,3 +135,5 @@ The `task.cost_reported` payload is the breakdown of **this report**, not a cumu
 - Currency is taken from the first report; a task that reports different currencies is marked `MIXED` so amounts in different currencies are never silently added.
 - `task.cost_reported` carries the detail of the current report, not a running total, and may be dropped by a bounded queue; treat `get_cost_summary()` storage results as authoritative for totals.
 - Terminal cleanup deletes cost details together with the task; for long-term cost reporting, aggregate periodically and archive externally.
+- The 1.13 budget guard is cooperative: it does not interrupt in-flight calls and only evaluates on cost reporting or terminal persistence; it triggers `BUDGET_EXCEEDED` only when strictly greater than the cap, and over-limit tasks are not retried or sent to dead letters but keep accumulated cost.
+- Null-check `remaining_budget()` inside handlers before reading the snapshot; the process executor returns `None`, so report with `pool.report_cost(task_id, ...)` instead, which also triggers budget evaluation.

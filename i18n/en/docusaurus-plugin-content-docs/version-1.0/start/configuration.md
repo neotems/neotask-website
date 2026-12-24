@@ -192,6 +192,50 @@ When the event store is enabled, `running_persist_delay` must be `0` (which is t
 
 :::
 
+## Production config preset (1.12) {#production-preset}
+
+1.12 adds a `production()` factory to `TaskPoolConfig` and `SchedulerConfig` as an explicit production starting point:
+
+```python
+from neotask import SchedulerConfig, TaskPool, TaskPoolConfig
+
+config = TaskPoolConfig.production("sqlite", sqlite_path="/var/lib/neotask.db")
+redis_config = TaskPoolConfig.production(
+    "redis", redis_url="redis://127.0.0.1:6379/0"
+)  # sets lock_type="redis" automatically
+durable = TaskPoolConfig.production(
+    "sqlite", sqlite_path="/var/lib/neotask.db", durable_events=True
+)
+scheduler_config = SchedulerConfig.production(
+    "sqlite", sqlite_path="/var/lib/neotask.db"
+)
+
+pool = TaskPool(executor=handle, config=config)
+```
+
+```python
+TaskPoolConfig.production(
+    storage, *, sqlite_path="/data/neotask.db", redis_url=None,
+    node_id=None, durable_events=False,
+)
+SchedulerConfig.production(
+    storage, *, sqlite_path="/data/neotask.db", redis_url=None,
+    durable_events=False,
+)
+```
+
+| Parameter | Notes |
+| --- | --- |
+| `storage` | Accepts only `"sqlite"` / `"redis"` (or the matching `StorageType`); passing memory or anything else raises `ValueError` |
+| `sqlite_path` | SQLite path, default `"/data/neotask.db"`; an empty string raises `ValueError` |
+| `redis_url` | Redis connection string; required when `storage="redis"` |
+| `durable_events` | Defaults to `False`; `True` enables `EventStoreConfig(enabled=True)` and pins `running_persist_delay=0` |
+| `node_id` | Only supported by `TaskPoolConfig.production`; when omitted, the `hostname-pid` auto-derivation is kept |
+
+- The Redis preset in `TaskPoolConfig.production` also writes `lock_type="redis"`; `SchedulerConfig.production` handles the Redis lock when `TaskScheduler` assembles its internal config.
+- The preset only covers storage, the Redis lock, the durable events switch and `running_persist_delay`; `worker_concurrency`, `max_retries`, `retry_delay`, `idempotency_ttl` and the rest keep their existing defaults and are not auto-tuned. Customize with `dataclasses.replace(config, ...)` or assignment.
+- `durable_events=True` has noticeable write overhead (roughly halves SQLite throughput); enable it on demand. The preset does not change the existing `memory()` / `sqlite()` / `redis()` factories.
+
 ## Common presets
 
 | Scenario | Configuration |
@@ -199,7 +243,8 @@ When the event store is enabled, `running_persist_delay` must be `0` (which is t
 | Local development | `TaskPoolConfig.memory()` |
 | Single-machine persistence | `TaskPoolConfig.sqlite("/var/lib/neotask.db")`; writes are already serialized, but a single writer is still recommended |
 | Shared queue across nodes | `TaskPoolConfig.redis("redis://host:6379/0", node_id="worker-1")` |
-| Scheduled tasks | `SchedulerConfig.redis("redis://host:6379/0")` or `SchedulerConfig.sqlite(path)` |
+| Production starting point (1.12) | `TaskPoolConfig.production("sqlite", sqlite_path=...)` or `production("redis", redis_url=...)`; optionally `durable_events=True` |
+| Scheduled tasks | `SchedulerConfig.redis("redis://host:6379/0")` or `SchedulerConfig.sqlite(path)`; production can use `SchedulerConfig.production(...)` |
 | Low-latency delayed tasks | `SchedulerConfig.high_performance()` (time wheel enabled) |
 
 ## Environment variables {#env-vars}
@@ -209,7 +254,9 @@ This version does not read environment variables; all configuration is passed in
 ## Notes and best practices
 
 - This version does not read environment variables — all configuration is passed in code; in containerized deployments construct the configuration object explicitly in the startup script instead of relying on injected environment variables.
-- When constructing `TaskPoolConfig(storage_type="redis", ...)` by hand, `lock_type` still defaults to `"memory"`; multi-node deployments must set `"redis"` explicitly or use `TaskPoolConfig.redis()`.
+- When constructing `TaskPoolConfig(storage_type="redis", ...)` by hand, `lock_type` still defaults to `"memory"`; multi-node deployments must set `"redis"` explicitly, or use `TaskPoolConfig.redis()` / `TaskPoolConfig.production("redis", ...)`.
+- `production()` accepts only sqlite / redis and only covers storage, the Redis lock, the durable events switch and `running_persist_delay`; it is a starting point and does not lower concurrency or tune retries / TTL — customize other fields with `dataclasses.replace` or assignment.
+- `durable_events=True` enables durable events and pins `running_persist_delay=0`, which has noticeable write overhead on SQLite (roughly halves throughput); enable it on demand.
 - With the event store enabled, `running_persist_delay` must be 0, otherwise constructing the config raises `ValueError`.
 - `priority_levels` is fixed at four levels in the current implementation; submissions raise `QueueFullError` when `queue_max_size` is full.
 - `prefetch_size` also determines the local queue capacity (5×), and the remaining prefetch parameters are derived from it and cannot be set separately.

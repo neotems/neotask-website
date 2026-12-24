@@ -1,12 +1,12 @@
 ---
 title: "API reference"
-description: "Public TaskPool and TaskScheduler methods, 1.11 dependency/retry/explain APIs, parameter defaults, and return semantics."
+description: "Public TaskPool and TaskScheduler methods, 1.12–1.13 wait/stream/budget/failure-class APIs, parameter defaults, and return semantics."
 slug: /api-reference
 sidebar_label: "API reference"
 sidebar_position: 1
 ---
 
-The public entry points are `TaskPool` and `TaskScheduler`. Unless noted otherwise, every synchronous method has an `_async` counterpart with the same parameters and return value. This documentation is based on 1.11.0; version markers in the tables indicate the release in which a capability became available.
+The public entry points are `TaskPool` and `TaskScheduler`. Unless noted otherwise, every synchronous method has an `_async` counterpart with the same parameters and return value. This documentation is based on 1.13.0; version markers in the tables indicate the release in which a capability became available.
 
 ```python
 from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig, TaskQuery
@@ -15,7 +15,7 @@ from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig, Ta
 ## Use cases
 
 - Look up public methods, default arguments and return semantics of `TaskPool` and `TaskScheduler`.
-- Use as a quick reference for the 1.11 dependency, retry policy, task explanation and priority update APIs.
+- Use as a quick reference for the 1.11 dependency, retry policy, task explanation and priority update APIs, plus the 1.12–1.13 wait, streaming, budget and failure-class APIs.
 - Match exceptions and error codes in the tables to diagnose failed calls.
 - Confirm exported symbols and import paths before writing host or operations scripts.
 
@@ -56,6 +56,8 @@ TaskPool(executor=None, config=None)
 | `idempotency_key` | Business idempotency key (1–255 characters); the same key with the same parameters returns the original `task_id`, a different payload raises `IdempotencyConflictError` |
 | `idempotency_ttl` | Seconds the idempotency record is kept; defaults to `TaskPoolConfig.idempotency_ttl` (86400) |
 | `executor_options` | 1.8 per-task pass-through options, opaque JSON (≤ 64 KiB), persisted with the task and passed to custom executors |
+| `max_cost` | 1.13 cost cap (non-negative finite amount); strictly exceeding ends as non-retryable `BUDGET_EXCEEDED` |
+| `max_tokens` | 1.13 token cap (non-negative integer, accumulating `tokens_in + tokens_out`); strictly exceeding ends as non-retryable `BUDGET_EXCEEDED` |
 
 Timeouts keep using the per-task `ttl`; 1.7 adds no separate timeout field. Idempotency records are decoupled from the task TTL, so after they expire the same key can be submitted again as a new request.
 
@@ -77,7 +79,10 @@ Every `submit_chain` step accepts `data`, `priority`, `ttl`, `max_retries`, `ret
 | Method | Description |
 | --- | --- |
 | `wait_for_result(task_id, timeout=300)` | Wait for and return the result; raises on failure, cancellation or timeout |
-| `wait_all(task_ids, timeout=None)` | Since 1.7 waits for every task and returns a list of result views in input order; missing or unfinished positions are `None`, a single failure does not raise, and exceeding the shared deadline raises `WaitAllTimeoutError` |
+| `wait_all(task_ids, timeout=None)` | Since 1.7 waits for every task and returns a list of result views in input order; missing or unfinished positions are `None`, a single failure does not raise, and exceeding the shared deadline raises `WaitAllTimeoutError`; since 1.12 the local path uses completion notifications while Redis keeps a 0.05s cross-process poll fallback |
+| `wait_any(task_ids, timeout=None)` / `wait_any_async(...)` | 1.12 waits for any task and returns the result view of the first terminal task; failures / cancellations also return a view, missing IDs are ignored, empty or all-missing input returns `None`; exceeding the shared deadline raises `WaitAnyTimeoutError` without cancelling tasks |
+| `iter_results_async(task_ids, timeout=None)` | 1.13 async generator yielding result views in completion order; already-terminal tasks are yielded first in input order, failures / cancellations are yielded too; exceeding the shared deadline raises `WaitStreamTimeoutError` without cancelling tasks; close the stream on early exit |
+| `as_completed(task_ids, timeout=None)` | 1.13 sync iterator with the same semantics as `iter_results_async()`; provided by `TaskPool` and `TaskScheduler`, raises `RuntimeError` when called on the `TaskPool` event loop thread; close or use `with` on early exit |
 | `get_status(task_id)` | Status string, or `None` |
 | `get_result(task_id)` | Result summary dictionary, or `None` |
 | `get_task(task_id)` | Full task dictionary, or `None` |
@@ -136,11 +141,22 @@ Inside executors use the module-level functions: `await save_checkpoint(state)` 
 | --- | --- |
 | `get_children(task_id)` | Return child task IDs for a `parent_task_id`, ascending by creation time |
 | `get_parent(task_id)` | Return the parent task ID, or `None` when there is none |
-| `report_failure(task_id, reason, detail="")` | Terminate a task from outside when a business rule fails; applies to `running` tasks only and does not enter automatic retry |
+| `report_failure(task_id, reason, detail="")` | Terminate a task from outside when a business rule fails; applies to `running` tasks only and does not enter automatic retry; since 1.13 no `retryable` parameter (the parent process cannot guarantee executor state or lock semantics) |
 | `report_cost(task_id, tokens_in=0, tokens_out=0, api_calls=0, estimated_cost=None, currency=None)` | Accumulate task cost; terminal tasks can also be updated |
 | `get_cost_summary(task_ids=None)` | Aggregate cost and return task count, tokens, API calls, amount and currency; `None` means all tasks |
 
-Inside executors use `report_failure(reason, detail)` and `report_cost(...)`; both are synchronous functions. See [Failure recovery](../reliability/failure-recovery.md) and [Cost and duration](../reliability/cost-tracking.md).
+Inside executors use `report_failure(reason, detail="", *, retryable=False)` and `report_cost(...)`; both are synchronous functions. See [Failure recovery](../reliability/failure-recovery.md) and [Cost and duration](../reliability/cost-tracking.md).
+
+### Budget guard and failure classes (1.13)
+
+| Method / function | Description |
+| --- | --- |
+| `submit(..., max_cost=..., max_tokens=...)` | Per-task cost / token caps; also supported by `submit_many` / `submit_batch` (batch defaults with entry overrides) / `submit_chain` (first step and each step) / `create_pending_task` and the matching `TaskScheduler` entry points; invalid values raise `InvalidTaskFieldError` |
+| `remaining_budget()` | Module-level function returning a read-only budget snapshot inside handlers (`max_cost` / `max_tokens` / `estimated_cost` / `tokens_in` / `tokens_out` / `tokens_used` / `remaining_cost` / `remaining_tokens` / `cost_exceeded` / `tokens_exceeded` / `exceeded`); returns `None` without a cap, outside context or in the process executor |
+| `NonRetryableError` | Raised inside handlers to fail directly as `FAILED` (`error_info.code="NON_RETRYABLE_ERROR"`, `retryable=false`) with zero retries and zero dead letters, leaving `retry_count` unchanged; exported from top-level `neotask` |
+| `report_failure(reason, detail="", *, retryable=False)` | Registers a business failure inside handlers; default `retryable=False` fails directly, while `retryable=True` keeps `BUSINESS_FAILURE` and enters the existing retry / backoff and dead-letter path, clearing `failure_reason` on retry success |
+
+Budget violations end as `FAILED` + `error_info.code="BUDGET_EXCEEDED"`, `failure_reason="budget_exceeded"`, `retryable=false`, keeping accumulated cost and skipping retries and dead letters; appending cost to a terminal task does not rewrite state or error. `explain_task()` adds an optional `budget` section only when a cap is configured (`schema_version` stays 1). For full semantics see [Budget guard](../concepts/budget-guard.md) and [RetryPolicy](../concepts/retry-policy.md).
 
 ### Human-in-the-loop (1.3)
 
@@ -255,11 +271,14 @@ It creates a `TaskPool` internally and adds delayed, periodic and Cron schedulin
 
 | Method | Description |
 | --- | --- |
-| `submit(...)` / `submit_async(...)` | Same as TaskPool; the 1.7 structured fields, retry overrides and idempotency parameters are available as well |
-| `submit_chain(...)` / `explain_task(...)` / `update_priority(...)` | Same as TaskPool (1.11) |
+| `submit(...)` / `submit_async(...)` | Same as TaskPool; 1.7 structured fields, 1.11 dependency / retry parameters and 1.13 `max_cost` / `max_tokens` are available as well |
+| `submit_chain(...)` / `explain_task(...)` / `update_priority(...)` | Same as TaskPool (1.11); `submit_chain` supports `max_cost` / `max_tokens` since 1.13 |
+| `submit_delayed(...)` / `submit_at(...)` | Since 1.13 support `max_cost` / `max_tokens` |
 | `snapshot(...)` / `purge_completed(...)` | Same as TaskPool (1.10) |
-| `submit_many(...)` | Same as TaskPool; the batch entry point does not accept the 1.7 per-task fields or idempotency key, so call `submit()` per task when needed |
+| `submit_many(...)` | Same as TaskPool; since 1.13 supports `max_cost` / `max_tokens`; the batch entry point does not accept the 1.7 per-task fields or idempotency key, so call `submit()` per task when needed |
 | `wait_for_result(...)` | Same as TaskPool |
+| `wait_all(...)` / `wait_any(...)` | Same as TaskPool (1.7 / 1.12); since 1.12 forwards the completion-notification fast path |
+| `iter_results_async(...)` / `as_completed(...)` | Same as TaskPool (1.13) |
 | `get_status` / `get_result` / `get_task` / `task_exists` / `list_tasks` | Same as TaskPool |
 | `cancel` / `delete` / `retry` | Tries the periodic task first, then operates on regular tasks |
 | `signal` / `cleanup_expired_waiting` | Same as TaskPool (1.3) |
@@ -288,6 +307,10 @@ Event dead letter management (`list_dead_letters` / `replay_dead_letter` / `purg
 | `snapshot` | Read-only display dictionary | Field semantics in [Display snapshot](./snapshot.md) |
 | `wait_for_result` | Executor return value | Raises an exception; `TimeoutError` on timeout |
 | `wait_all` | List of result views in input order | Raises `WaitAllTimeoutError` when the shared deadline passes; missing items are `None` |
+| `wait_any` | Result view of the first terminal task | Empty or all-missing input returns `None`; shared deadline raises `WaitAnyTimeoutError` |
+| `iter_results_async` / `as_completed` | Result view async generator / sync iterator | Shared deadline raises `WaitStreamTimeoutError`; the sync version raises `RuntimeError` on the event loop thread |
+| `remaining_budget` | Read-only budget snapshot dictionary | `None` without a cap, outside context or in the process executor |
+| `NonRetryableError` | — | Raised inside handlers to fail directly (`NON_RETRYABLE_ERROR`) with zero retries and zero dead letters |
 | `query_tasks` | List of task dictionaries | Raises `UnsupportedQueryError` when a `metadata` key has no registered index |
 | `count_tasks` | Number of matches | Raises `UnsupportedQueryError` when a `metadata` key has no registered index |
 | `purge_tasks` | `{matched, deleted, skipped_non_terminal}` | Only terminal tasks are deleted; non-terminal ones are counted as skipped |
@@ -315,6 +338,9 @@ Event dead letter management (`list_dead_letters` / `replay_dead_letter` / `purg
 | `BatchSubmitError` | A batch submission contains a failing item and was rolled back; read `index` and `cause` to locate it |
 | `TimeoutError` | `wait_for_result` timed out |
 | `WaitAllTimeoutError` | 1.7, `wait_all` exceeded the shared deadline; carries the partial `results` and `timed_out` |
+| `WaitAnyTimeoutError` | 1.12, `wait_any` exceeded the shared deadline; carries `timed_out` and `timeout` without cancelling tasks |
+| `WaitStreamTimeoutError` | 1.13, streaming result views exceeded the shared deadline; carries `completed`, `timed_out` and `timeout` without cancelling tasks |
+| `NonRetryableError` | 1.13 non-retryable exception raised inside handlers; fails directly (`NON_RETRYABLE_ERROR`) without retries or dead letters |
 | `InvalidTaskFieldError` | 1.7, a structured field or the idempotency key is invalid; inherits from `ValueError` |
 | `IdempotencyConflictError` | 1.7, the same `idempotency_key` was used with different submission parameters; carries `idempotency_key` |
 | `UnsupportedQueryError` | 1.7, a `metadata` query used a key that is not registered in `metadata_index_keys` |
@@ -375,13 +401,16 @@ neotask events --storage redis --redis-url redis://127.0.0.1:6379/0 \
 
 The executor-scoped functions added in 1.1, `report_failure`, `report_cost`, `save_checkpoint`, `load_checkpoint`, and the synchronous variants `save_checkpoint_sync` and `load_checkpoint_sync`, are exported directly as well.
 
-Exports added in 1.3–1.7: `wait_for_signal` / `wait_for_signal_sync`, `GroupLimit`, `EventStoreConfig`, `EventRecord`, `TaskQuery`, and the exceptions `UnknownGroupError`, `EventStoreFullError`, `EventCursorExpiredError`, `WaitAllTimeoutError`, `InvalidTaskFieldError`, `IdempotencyConflictError` and `UnsupportedQueryError`. 1.8 adds the executor extension interfaces `neotask.executor.TaskExecutor`, `get_registry` and `ExecutorNotFoundError` (a registered name is referenced through `config.executor_type`); 1.11 adds `RetryPolicy`, `ParentTaskNotFoundError`, `ParentTaskNotSuccessError` and `InvalidPriorityError`. The `WebUIServer` console is not a top-level export; import it from `neotask.web.server`. See `neotask.__all__` for the complete list.
+Exports added in 1.3–1.7: `wait_for_signal` / `wait_for_signal_sync`, `GroupLimit`, `EventStoreConfig`, `EventRecord`, `TaskQuery`, and the exceptions `UnknownGroupError`, `EventStoreFullError`, `EventCursorExpiredError`, `WaitAllTimeoutError`, `InvalidTaskFieldError`, `IdempotencyConflictError` and `UnsupportedQueryError`. 1.8 adds the executor extension interfaces `neotask.executor.TaskExecutor`, `get_registry` and `ExecutorNotFoundError` (a registered name is referenced through `config.executor_type`); 1.11 adds `RetryPolicy`, `ParentTaskNotFoundError`, `ParentTaskNotSuccessError` and `InvalidPriorityError`; 1.13 adds `remaining_budget`, `NonRetryableError`, `WaitAnyTimeoutError` and `WaitStreamTimeoutError`. The `WebUIServer` console is not a top-level export; import it from `neotask.web.server`. See `neotask.__all__` for the complete list.
 
 ## Notes and best practices
 
 - Unless noted otherwise, every synchronous method has an `_async` counterpart; call the `_async` version inside an event loop to avoid blocking.
 - Prefer `submit_many` / `submit_batch` over looping `submit()`: the former submits one by one and stops on first failure, while the latter rolls back the whole batch by default.
 - `resume_from_checkpoint` requires an explicit `task_id`; `metadata` queries only allow keys listed in `metadata_index_keys`, and unregistered keys raise `UnsupportedQueryError`.
-- `wait_all()` does not raise on an individual failure and returns `None` for missing tasks, raising `WaitAllTimeoutError` only past the shared deadline; `wait_for_result()` raises on failure, cancellation or timeout.
-- `wait_for_signal` / `wait_for_signal_sync` are module-level functions rather than `TaskPool` methods; the in-executor `report_failure(reason, detail)` differs in signature from `TaskPool.report_failure(task_id, ...)`.
+- `wait_all()` does not raise on an individual failure and returns `None` for missing tasks, raising `WaitAllTimeoutError` only past the shared deadline; `wait_for_result()` raises on failure, cancellation or timeout; `wait_any()` returns `None` for empty or all-missing input and raises `WaitAnyTimeoutError` on timeout without cancelling tasks.
+- Streaming `iter_results_async()` / `as_completed()` must be closed on early exit to release completion listeners; sync `as_completed()` must not be called on the `TaskPool` event loop thread (inside a handler) or it raises `RuntimeError`.
+- Budget evaluation is strictly greater than the cap (equal does not trigger); `remaining_budget()` returns `None` without a cap or in the process executor — use `pool.report_cost(task_id, ...)` there.
+- `report_failure(reason, detail)` and `TaskPool.report_failure(task_id, ...)` differ in signature: in-handler `report_failure` supports `retryable=True` since 1.13, while the public `pool.report_failure` exposes no `retryable` parameter; `NonRetryableError` fails directly with zero retries and zero dead letters.
+- `wait_for_signal` / `wait_for_signal_sync` are module-level functions rather than `TaskPool` methods.
 - `get_health_status()` is cached for 5 seconds; `get_metrics()` only reads counters and aggregate queries — use `get_stats()` or `get_task()` when you need task details.

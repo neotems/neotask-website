@@ -1,12 +1,12 @@
 ---
 title: "API 参考"
-description: "TaskPool 与 TaskScheduler 的公开方法、1.11 依赖/重试/解释 API、参数默认值与返回语义。"
+description: "TaskPool 与 TaskScheduler 的公开方法、1.12–1.13 等待/流式/预算/重试分类 API、参数默认值与返回语义。"
 slug: /api-reference
 sidebar_label: "API 参考"
 sidebar_position: 1
 ---
 
-公开入口为 `TaskPool` 与 `TaskScheduler`。除特别标注外，每个同步方法都有一个同名的 `_async` 版本，参数与返回值一致。当前文档基线为 1.11.0；表格中的版本标注表示该能力从哪个版本开始提供。
+公开入口为 `TaskPool` 与 `TaskScheduler`。除特别标注外，每个同步方法都有一个同名的 `_async` 版本，参数与返回值一致。当前文档基线为 1.13.0；表格中的版本标注表示该能力从哪个版本开始提供。
 
 ```python
 from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig, TaskQuery
@@ -15,7 +15,7 @@ from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig, Ta
 ## 使用场景
 
 - 查阅 `TaskPool` 与 `TaskScheduler` 的公开方法、参数默认值与返回语义。
-- 需要 1.11 的依赖、重试策略、任务解释与优先级调整 API 时作为速查。
+- 需要 1.11 的依赖、重试策略、任务解释与优先级调整，以及 1.12–1.13 的等待、流式、预算与重试分类 API 时作为速查。
 - 对照异常表与错误码定位调用失败原因。
 - 编写宿主或运维脚本前确认导出项与导入路径。
 
@@ -56,6 +56,8 @@ TaskPool(executor=None, config=None)
 | `idempotency_key` | 业务幂等键（1–255 字符）；同键同参数返回原 `task_id`，同键不同参数抛 `IdempotencyConflictError` |
 | `idempotency_ttl` | 幂等记录保留秒数；缺省使用 `TaskPoolConfig.idempotency_ttl`（默认 86400） |
 | `executor_options` | 1.8 逐任务透传选项，不透明 JSON（≤ 64 KiB），随任务落库并交给自定义执行器 |
+| `max_cost` | 1.13 成本上限（非负有限金额）；严格大于时以 `BUDGET_EXCEEDED` 非重试终结 |
+| `max_tokens` | 1.13 Token 上限（非负整数，累计 `tokens_in + tokens_out`）；严格大于时以 `BUDGET_EXCEEDED` 非重试终结 |
 
 超时仍使用逐任务 `ttl`，1.7 没有新增独立的超时字段。幂等记录与任务 TTL 解耦，过期后同一键可按新请求重新提交。
 
@@ -77,7 +79,10 @@ TaskPool(executor=None, config=None)
 | 方法 | 说明 |
 | --- | --- |
 | `wait_for_result(task_id, timeout=300)` | 等待并返回结果；失败、取消或超时抛异常 |
-| `wait_all(task_ids, timeout=None)` | 1.7 起等待全部任务，返回与输入顺序一致的结果视图列表；不存在或未结束为 `None`，单项失败不抛异常，超过共享截止抛 `WaitAllTimeoutError` |
+| `wait_all(task_ids, timeout=None)` | 1.7 起等待全部任务，返回与输入顺序一致的结果视图列表；不存在或未结束为 `None`，单项失败不抛异常，超过共享截止抛 `WaitAllTimeoutError`；1.12 起本地走完成通知快路径，Redis 保留 0.05s 跨进程回查 |
+| `wait_any(task_ids, timeout=None)` / `wait_any_async(...)` | 1.12 等待任一任务，返回首个终态任务的结果视图；失败 / 取消同样返回视图，缺失 ID 忽略，空输入或全部缺失返回 `None`；超过共享截止抛 `WaitAnyTimeoutError` 且不取消任务 |
+| `iter_results_async(task_ids, timeout=None)` | 1.13 异步生成器，按完成顺序逐条产出结果视图；已终态任务先按输入顺序产出，失败 / 取消同样产出；共享截止超时抛 `WaitStreamTimeoutError` 且不取消任务；提前退出请关闭生成器 |
+| `as_completed(task_ids, timeout=None)` | 1.13 同步迭代版本，语义同 `iter_results_async()`；`TaskPool` 与 `TaskScheduler` 提供，在 `TaskPool` 事件循环线程内调用抛 `RuntimeError`；提前退出请 `close()` 或使用 `with` |
 | `get_status(task_id)` | 状态字符串或 `None` |
 | `get_result(task_id)` | 结果摘要字典或 `None` |
 | `get_task(task_id)` | 完整任务字典或 `None` |
@@ -136,11 +141,22 @@ print(result)  # {'matched': 120, 'deleted': 120, 'skipped_non_terminal': 0}
 | --- | --- |
 | `get_children(task_id)` | 按 `parent_task_id` 返回子任务 ID 列表，创建时间升序 |
 | `get_parent(task_id)` | 返回父任务 ID，没有时返回 `None` |
-| `report_failure(task_id, reason, detail="")` | 外部终结业务失败任务；仅 `running` 状态生效，不进入自动重试 |
+| `report_failure(task_id, reason, detail="")` | 外部终结业务失败任务；仅 `running` 状态生效，不进入自动重试；1.13 起不提供 `retryable` 参数（父进程无法保证执行器状态与锁语义） |
 | `report_cost(task_id, tokens_in=0, tokens_out=0, api_calls=0, estimated_cost=None, currency=None)` | 累加任务成本；终态任务也可追加 |
 | `get_cost_summary(task_ids=None)` | 聚合成本，返回任务数、token、API 次数、金额与币种；`None` 表示全部任务 |
 
-执行器内部使用 `report_failure(reason, detail)` 与 `report_cost(...)`，两者都是同步函数。详见 [故障恢复](../reliability/failure-recovery.md) 与 [成本与耗时](../reliability/cost-tracking.md)。
+执行器内部使用 `report_failure(reason, detail="", *, retryable=False)` 与 `report_cost(...)`，两者都是同步函数。详见 [故障恢复](../reliability/failure-recovery.md) 与 [成本与耗时](../reliability/cost-tracking.md)。
+
+### 预算护栏与重试分类（1.13）
+
+| 方法 / 函数 | 说明 |
+| --- | --- |
+| `submit(..., max_cost=..., max_tokens=...)` | 任务级成本 / Token 上限；`submit_many` / `submit_batch`（批量默认与条目覆盖）/ `submit_chain`（首段与每段）/ `create_pending_task` 与 `TaskScheduler` 对应入口同样支持；非法值抛 `InvalidTaskFieldError` |
+| `remaining_budget()` | 模块级函数，执行体内返回只读预算快照（`max_cost` / `max_tokens` / `estimated_cost` / `tokens_in` / `tokens_out` / `tokens_used` / `remaining_cost` / `remaining_tokens` / `cost_exceeded` / `tokens_exceeded` / `exceeded`）；无预算上限、上下文外或进程执行器返回 `None` |
+| `NonRetryableError` | 执行体内抛出后直接 `FAILED`（`error_info.code="NON_RETRYABLE_ERROR"`、`retryable=false`），零重试、零死信、`retry_count` 不变；从 `neotask` 顶层导出 |
+| `report_failure(reason, detail="", *, retryable=False)` | 执行体内登记业务失败；默认 `retryable=False` 直接终结，`retryable=True` 保留 `BUSINESS_FAILURE` 并进入既有重试 / 退避与死信链路，重试成功清除 `failure_reason` |
+
+预算越界以 `FAILED` + `error_info.code="BUDGET_EXCEEDED"`、`failure_reason="budget_exceeded"`、`retryable=false` 终结，保留已累计成本，不自动重试、不进死信；终态任务追加成本不改写状态 / 错误。`explain_task()` 仅在配置预算上限时附加可选 `budget` 段（`schema_version` 仍为 1）。完整语义见 [预算护栏](../concepts/budget-guard.md) 与 [重试策略 RetryPolicy](../concepts/retry-policy.md)。
 
 ### 人工介入（1.3）
 
@@ -255,11 +271,14 @@ TaskScheduler(executor=None, config=None)
 
 | 方法 | 说明 |
 | --- | --- |
-| `submit(...)` / `submit_async(...)` | 同 TaskPool；1.7 结构化字段与 1.11 依赖/重试参数同样可用 |
-| `submit_chain(...)` / `explain_task(...)` / `update_priority(...)` | 同 TaskPool（1.11） |
+| `submit(...)` / `submit_async(...)` | 同 TaskPool；1.7 结构化字段、1.11 依赖/重试参数与 1.13 `max_cost` / `max_tokens` 同样可用 |
+| `submit_chain(...)` / `explain_task(...)` / `update_priority(...)` | 同 TaskPool（1.11）；`submit_chain` 1.13 支持 `max_cost` / `max_tokens` |
+| `submit_delayed(...)` / `submit_at(...)` | 1.13 支持 `max_cost` / `max_tokens` |
 | `snapshot(...)` / `purge_completed(...)` | 同 TaskPool（1.10） |
-| `submit_many(...)` | 同 TaskPool；批量入口不支持 1.7 的单任务字段与幂等键，需要时逐条 `submit()` |
+| `submit_many(...)` | 同 TaskPool；1.13 支持 `max_cost` / `max_tokens`；批量入口不支持 1.7 的单任务字段与幂等键，需要时逐条 `submit()` |
 | `wait_for_result(...)` | 同 TaskPool |
+| `wait_all(...)` / `wait_any(...)` | 同 TaskPool（1.7 / 1.12）；1.12 起转发完成通知快路径 |
+| `iter_results_async(...)` / `as_completed(...)` | 同 TaskPool（1.13） |
 | `get_status` / `get_result` / `get_task` / `task_exists` / `list_tasks` | 同 TaskPool |
 | `cancel` / `delete` / `retry` | 先尝试周期任务，再操作普通任务 |
 | `signal` / `cleanup_expired_waiting` | 同 TaskPool（1.3） |
@@ -288,6 +307,10 @@ TaskScheduler(executor=None, config=None)
 | `snapshot` | 只读展示字典 | 字段语义见 [展示快照](./snapshot.md) |
 | `wait_for_result` | 执行器返回值 | 抛异常；超时抛 `TimeoutError` |
 | `wait_all` | 结果视图列表，顺序与输入一致 | 共享截止超时抛 `WaitAllTimeoutError`；缺失项为 `None` |
+| `wait_any` | 首个终态任务的结果视图 | 空输入或全部缺失返回 `None`；共享截止超时抛 `WaitAnyTimeoutError` |
+| `iter_results_async` / `as_completed` | 结果视图异步生成器 / 同步迭代器 | 共享截止超时抛 `WaitStreamTimeoutError`；同步版本在事件循环线程内调用抛 `RuntimeError` |
+| `remaining_budget` | 只读预算快照字典 | 无预算上限、上下文外或进程执行器返回 `None` |
+| `NonRetryableError` | — | 执行体内抛出后直接 `FAILED`（`NON_RETRYABLE_ERROR`），零重试零死信 |
 | `query_tasks` | 任务字典列表 | `metadata` 未登记索引抛 `UnsupportedQueryError` |
 | `count_tasks` | 匹配数量 | `metadata` 未登记索引抛 `UnsupportedQueryError` |
 | `purge_tasks` | `{matched, deleted, skipped_non_terminal}` | 只删除终态任务，非终态计入跳过 |
@@ -315,6 +338,9 @@ TaskScheduler(executor=None, config=None)
 | `BatchSubmitError` | 批量提交中存在失败项且已回滚；读取 `index` 与 `cause` 定位失败项 |
 | `TimeoutError` | `wait_for_result` 超时 |
 | `WaitAllTimeoutError` | 1.7 `wait_all` 超过共享截止时间；携带部分 `results` 与 `timed_out` |
+| `WaitAnyTimeoutError` | 1.12 `wait_any` 超过共享截止时间；携带 `timed_out` 与 `timeout`，不取消任务 |
+| `WaitStreamTimeoutError` | 1.13 流式结果回收超过共享截止时间；携带 `completed`、`timed_out` 与 `timeout`，不取消任务 |
+| `NonRetryableError` | 1.13 执行体内抛出的不可重试异常；直接 `FAILED`（`NON_RETRYABLE_ERROR`），不进入重试与死信 |
 | `InvalidTaskFieldError` | 1.7 结构化字段或幂等键不合法；继承自 `ValueError` |
 | `IdempotencyConflictError` | 1.7 同一 `idempotency_key` 使用了不同提交参数；携带 `idempotency_key` |
 | `UnsupportedQueryError` | 1.7 `metadata` 查询使用了未登记在 `metadata_index_keys` 的键 |
@@ -375,13 +401,16 @@ neotask events --storage redis --redis-url redis://127.0.0.1:6379/0 \
 
 1.1 新增的执行器内函数 `report_failure`、`report_cost`、`save_checkpoint`、`load_checkpoint` 与同步版本 `save_checkpoint_sync`、`load_checkpoint_sync` 也直接导出。
 
-1.3–1.7 新增的导出：`wait_for_signal` / `wait_for_signal_sync`、`GroupLimit`、`EventStoreConfig`、`EventRecord`、`TaskQuery`，以及异常 `UnknownGroupError`、`EventStoreFullError`、`EventCursorExpiredError`、`WaitAllTimeoutError`、`InvalidTaskFieldError`、`IdempotencyConflictError`、`UnsupportedQueryError`。1.8 新增执行器扩展接口 `neotask.executor.TaskExecutor`、`get_registry` 与 `ExecutorNotFoundError`（注册名通过 `config.executor_type` 引用）；1.11 新增 `RetryPolicy`、`ParentTaskNotFoundError`、`ParentTaskNotSuccessError` 与 `InvalidPriorityError`。操作台 `WebUIServer` 不在一级导出，需从 `neotask.web.server` 导入。完整列表见 `neotask.__all__`。
+1.3–1.7 新增的导出：`wait_for_signal` / `wait_for_signal_sync`、`GroupLimit`、`EventStoreConfig`、`EventRecord`、`TaskQuery`，以及异常 `UnknownGroupError`、`EventStoreFullError`、`EventCursorExpiredError`、`WaitAllTimeoutError`、`InvalidTaskFieldError`、`IdempotencyConflictError`、`UnsupportedQueryError`。1.8 新增执行器扩展接口 `neotask.executor.TaskExecutor`、`get_registry` 与 `ExecutorNotFoundError`（注册名通过 `config.executor_type` 引用）；1.11 新增 `RetryPolicy`、`ParentTaskNotFoundError`、`ParentTaskNotSuccessError` 与 `InvalidPriorityError`；1.13 新增 `remaining_budget`、`NonRetryableError`、`WaitAnyTimeoutError` 与 `WaitStreamTimeoutError`。操作台 `WebUIServer` 不在一级导出，需从 `neotask.web.server` 导入。完整列表见 `neotask.__all__`。
 
 ## 注意事项与建议
 
 - 除特别标注外每个同步方法都有同名 `_async` 版本；在事件循环内应调用 `_async` 版本，避免阻塞。
 - 批量提交优先用 `submit_many` / `submit_batch` 替代循环 `submit()`：前者逐条提交、失败即中断，后者默认整批回滚。
 - `resume_from_checkpoint` 需配合显式 `task_id`；`metadata` 查询只允许 `metadata_index_keys` 中登记的键，未登记会抛 `UnsupportedQueryError`。
-- `wait_all()` 单项失败不抛异常、缺失项为 `None`，只有超过共享截止才抛 `WaitAllTimeoutError`；`wait_for_result()` 在失败、取消或超时都会抛异常。
-- `wait_for_signal` / `wait_for_signal_sync` 是模块级函数而非 `TaskPool` 方法；执行器内的 `report_failure(reason, detail)` 与 `TaskPool.report_failure(task_id, ...)` 参数不同，注意区分。
+- `wait_all()` 单项失败不抛异常、缺失项为 `None`，只有超过共享截止才抛 `WaitAllTimeoutError`；`wait_for_result()` 在失败、取消或超时都会抛异常；`wait_any()` 空输入或全部缺失返回 `None`，超时抛 `WaitAnyTimeoutError` 且不取消任务。
+- 流式 `iter_results_async()` / `as_completed()` 提前退出时务必关闭流释放完成监听器；同步 `as_completed()` 不能在 `TaskPool` 事件循环线程（handler 内）调用，否则抛 `RuntimeError`。
+- 预算判定是严格大于上限，等于上限不触发；`remaining_budget()` 在无预算或进程执行器中返回 `None`，进程执行器改用 `pool.report_cost(task_id, ...)`。
+- `report_failure(reason, detail)` 与 `TaskPool.report_failure(task_id, ...)` 参数不同：执行体内 1.13 支持 `retryable=True` 进入重试，公开 `pool.report_failure` 不提供 `retryable` 参数；`NonRetryableError` 直接失败、零重试零死信。
+- `wait_for_signal` / `wait_for_signal_sync` 是模块级函数而非 `TaskPool` 方法。
 - `get_health_status()` 缓存 5 秒；`get_metrics()` 只读取计数与聚合查询，需要任务明细时改用 `get_stats()` 或 `get_task()`。
