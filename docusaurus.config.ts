@@ -139,9 +139,13 @@ const config: Config = {
           items: [
             {label: 'HelpenX Hub', href: 'https://helpenx.com/'},
             {label: 'NeoFlow DAG', href: 'https://flow.helpenx.com/'},
+			{
+              label: 'Shared Contracts',
+              href: 'https://contracts.helpenx.com/',
+            },
             {label: '技术博客', href: BLOG},
             {label: '更新日志', href: `${GITHUB}/releases`},
-            {label: '社区', href: `${GITHUB}/discussions`},
+            {label: '社区交流', href: `${GITHUB}/discussions`},
             {label: 'PyPI', href: PYPI},
           ],
         },
