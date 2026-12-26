@@ -8,6 +8,20 @@ sidebar_position: 5
 
 Task locks keep the same task from running on several nodes at once. The default is an in-memory lock that works only within a process; cross-node mutual exclusion requires the Redis lock.
 
+## Overview
+
+Task locks are NeoTask's first line of defense against duplicate execution on top of at-least-once semantics. Every worker acquires a lock automatically before running a task and releases it at the end; a manual locking API is also available for business critical sections.
+
+| Capability | Description |
+| --- | --- |
+| Automatic task lock | The worker acquires `lock:task:{task_id}` before execution and releases it at the end; on acquisition failure the task stays `pending` and this attempt is skipped |
+| Watchdog renewal | Redis locks renew every `TTL × 0.3` (minimum 0.5 seconds), so long-running tasks do not lose the lock naturally |
+| Fencing token | The lock value is `{owner}:{fence}` where `fence` comes from a global incrementing counter; terminal writes CAS on `lock_fence` and reject stale executors |
+| Lease states | Renewal outcomes map to `HELD` / `LOST` / `LOST_UNCERTAIN` / `RELEASED`; only `HELD` may continue executing and writing terminal state |
+| Manual mutual exclusion | `acquire_lock(ttl)` / `release_lock()` share the namespace with automatic task locks |
+
+It guarantees "one holder at a time", not "executed exactly once": process pauses, network partitions and primary/replica failovers can still cause duplicate execution or lock loss, so business idempotency is mandatory.
+
 ## Use cases
 
 - Prevent the same task from running on several nodes when multiple nodes share Redis: workers acquire and release the task lock automatically.
@@ -34,6 +48,56 @@ pool = TaskPool(executor=handle, config=config)
 **Default-value trap:** `TaskPoolConfig.redis()` turns on both Redis storage and the Redis lock, but when you build `TaskPoolConfig(storage_type="redis", ...)` by hand, `lock_type` still defaults to `"memory"`. A multi-node deployment that does not use the factory method must set `lock_type="redis"` explicitly.
 
 :::
+
+## How it works
+
+The lifecycle of one locked execution from acquisition to terminal write:
+
+```mermaid
+sequenceDiagram
+    participant W as Worker
+    participant R as Redis
+    participant S as Task storage
+
+    W->>S: CAS to running (records lock_fence)
+    W->>R: Lua: INCR lock-fence + SET lock:task:id {owner}:{fence} NX EX 30
+    alt Acquired
+        loop Every TTL × 0.3 (about 9s for a 30s TTL)
+            W->>R: Lua: verify token then EXPIRE
+            R-->>W: Renewal result (ok / missing key / owner mismatch)
+        end
+        W->>W: Run handler
+        W->>R: Lua: verify token then DEL
+        W->>S: CAS success / failed guarded by lock_fence
+    else Not acquired
+        R-->>W: NX failed
+        W->>S: Skip this attempt, task stays pending
+    end
+```
+
+### Acquire and release
+
+1. The worker CASes the task to `running` and records `lock_fence`.
+2. Acquire is one atomic Lua script: `INCR neotask:lock-fence` generates a new fence, then `SET key {owner}:{fence} NX EX ttl`; the result distinguishes "acquired" from "already held".
+3. Release uses Lua to compare the lock value with the current token and only `DEL`s on match, so another holder's lock is never removed.
+4. Watchdog renewal also compares the token before `EXPIRE`; `owner` is a random UUID generated per lock instance at startup.
+
+### Watchdog and lease states
+
+Automatic Redis task locks use a fixed 30-second TTL, renewed by the watchdog roughly every 9 seconds. In-memory locks on the worker path are treated as held until release; they start no watchdog and do not expire by TTL.
+
+| Renewal outcome | State | Handling |
+| --- | --- | --- |
+| Success | `HELD` | Continue executing and renewing normally |
+| Transient error (network blip, timeout) | `HELD` | Retry with 0.5s / 1s / 2s backoff inside the remaining TTL budget; moving to `LOST_UNCERTAIN` once the budget is exhausted |
+| Missing key | `LOST` or regrab | A safe regrab with the original holder is allowed only after confirming nobody holds it; a failed regrab becomes `LOST` |
+| Owner mismatch | `LOST` | Another executor has taken over; never regrab, declare the lease lost immediately |
+
+### Lock loss and fencing
+
+Since 1.7.1 the watchdog passes a lease-lost signal to the worker; instead of running to normal completion, the worker aborts the current execution and records `failure_reason="lock_lost"` or `lock_lost_uncertain`.
+
+Why fencing matters: after losing the lock an old executor may still be running and eventually try to write a result. Each task records its current `lock_fence` in `start_task`, and `complete_task` / `fail_task` / `prepare_retry` CAS against the fence held by the executor. Writes from an old executor with a stale fence are discarded and counted as `stale_fence`, never overwriting the new executor's record. Fencing rejects stale writes but cannot roll back side effects already performed, so business code must still be idempotent.
 
 ## Automatic locking
 

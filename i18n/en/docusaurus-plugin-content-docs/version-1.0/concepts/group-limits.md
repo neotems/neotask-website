@@ -8,6 +8,17 @@ sidebar_position: 9
 
 1.5 adds business groups and admission control to tasks: a group can limit how many tasks run at the same time and how many start per unit of time; periodic tasks use a deterministic task_id for single-node slot deduplication, so a restart or a duplicate trigger does not produce a second task.
 
+## Overview
+
+Group limits add one **non-blocking admission check** right before a task actually starts, protecting downstream systems from being overwhelmed by one class of tasks (for example an `"llm"` group capping concurrent model calls or an `"email"` group capping send rate). Two dimensions are involved:
+
+| Dimension | Controls | Released / refilled when |
+| --- | --- | --- |
+| Concurrency `max_concurrency` | Tasks executing in the group simultaneously | Released when a task finishes, fails, is cancelled or suspends into `waiting` |
+| Rate `rate` / `per_seconds` / `burst` | Starts allowed per unit of time (token bucket) | Tokens refill at `rate / per_seconds`; each start costs 1 and finishing does not refund |
+
+For periodic tasks, each scheduled run is identified by a deterministic slot and slot deduplication guarantees at most one submission per slot on a single node. Both limiting and deduplication are **per node**; there is no global Redis quota or cross-instance slot claiming.
+
 ## Use cases
 
 - Protect downstream services by capping concurrency per group, such as `"llm"`.
@@ -49,6 +60,34 @@ pool.submit_many([data1, data2], group="llm")
 - The two dimensions can be configured alone or together; when both are set, a task is admitted only if both allow it.
 - Both dimensions `None` means no limiting, and the group takes part in no gating.
 - `rate` counts starts and is independent of execution duration; `max_concurrency` covers the period in which a task is executing.
+
+## How it works
+
+### Admission flow
+
+```mermaid
+flowchart TD
+    A["Worker is about to run a task"] --> B{"Task has group / rate_limit_key?"}
+    B -- No --> C["Run directly"]
+    B -- Yes --> D["Look up GroupLimit (default or unlimited for unregistered groups)"]
+    D --> E{"Concurrency full or tokens short?"}
+    E -- No --> F["Consume 1 token and occupy 1 concurrency slot"]
+    F --> G["Run handler"]
+    G --> H["Finish/fail/cancel/suspend: release concurrency slot"]
+    E -- Yes --> I["Record a deferral and re-enqueue with rate_limit_defer_interval delay"]
+    I --> J["Not counted in task_timeout, consumes no retry budget, retry_count unchanged"]
+```
+
+- **Concurrency check**: the group is eligible only if its currently executing count is below `max_concurrency`; `None` means unlimited.
+- **Token bucket check**: tokens refill over elapsed time as `tokens = min(burst, tokens + elapsed × rate / per_seconds)`; fewer than 1 token denies admission. `burst` defaults to `rate`, and the bucket starts full.
+- **Both dimensions configured**: both must allow admission; with one configured only that dimension is checked; both `None` means no limiting.
+- **Non-blocking deferral**: a denied task does not hold a Worker; it is re-enqueued after a short delay with `retry_count` unchanged, and time spent waiting for admission does not count toward `task_timeout`. Repeated short-delay re-enqueues under load are expected.
+- **Suspend releases**: calling `wait_for_signal()` and entering `waiting` releases the concurrency slot; after waking the task goes through admission again and cannot bypass limits.
+- **Dynamic group state**: runtime group state is LRU-bounded to 1024 idle groups; active groups with running tasks or waiters are never evicted, preventing unbounded memory growth from high-cardinality group names.
+
+### How periodic task slot deduplication works
+
+Once the next run time of a periodic task is known, the scheduler encodes "periodic task ID + scheduled instant (microsecond precision)" into a deterministic slot and builds the task_id (`PRD_{periodic_task_id}_{slot}`). On trigger it first tries to create the task under that task_id: the storage unique key lets only one instance succeed, and others adopt the stored state on conflict without recording a failure or submitting a duplicate. That is the basis of deduplication without leader election or extra Redis keys; it only guarantees at most one submission per slot per node, not exactly-once execution.
 
 ## Admission semantics
 

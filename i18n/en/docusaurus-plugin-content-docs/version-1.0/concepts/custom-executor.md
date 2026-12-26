@@ -8,6 +8,18 @@ sidebar_position: 11
 
 1.8 provides stable executor extension points: plug in a custom executor without modifying the core package and pass host or sandbox options through unchanged. Built-in async / thread / process executor behavior is unchanged.
 
+## Overview
+
+Executors decide "where and how task code runs". NeoTask ships built-in async, thread, process and class executors, and reserves a unified `TaskExecutor` protocol plus a `neotask.executors` registry so hosts can plug remote execution, WebAssembly, sandboxes or private schedulers into the same task pipeline.
+
+| Capability | Description |
+| --- | --- |
+| Unified protocol | Subclass `TaskExecutor` and implement `execute()` or override `execute_with_progress()` |
+| Registration and discovery | Lazy discovery via the `neotask.executors` entry-point group, or in-process `get_registry().register()` |
+| Two option levels | Configured `executor_options` go to the factory constructor; per-task `executor_options` reach each execution unchanged |
+| Core never interprets options | NeoTask only stores and passes them through; sandbox or host protocols are not validated |
+| Context availability depends on the executor | Async/thread support ContextVar (progress, checkpoint, cost, waiting and so on); the process executor does not propagate it |
+
 ## Use cases
 
 - Plug a host runtime or sandbox protocol (WebAssembly, remote execution, a private scheduler) into the same execution pipeline by implementing `execute_with_progress()`.
@@ -78,6 +90,50 @@ The core never interprets the options or validates sandbox or host protocols. Ev
 :::
 
 Related: [Architecture overview](./architecture.md) · [Configuration reference](../start/configuration.md)
+
+## How it works
+
+### How an executor is created
+
+1. When constructing `TaskPool` / `TaskEngine`, `ExecutorFactory` reads `config.executor_type`:
+   - Built-in enum/string: `auto`, `async`, `thread`, `process`, `class`;
+   - Unrecognized string: treated as a custom executor name in the `neotask.executors` registry; entry points are discovered once, then the matching factory is called.
+2. `auto` resolution order: coroutine function → `AsyncExecutor`; object with a callable `execute` method → `ClassExecutor`; any other plain function → `ThreadExecutor`.
+3. Custom factories are called as `factory(func, *, options=None, max_workers=None)`, where `options` comes from `config.executor_options`; the returned object must be a `TaskExecutor` instance or construction fails.
+4. An unknown registered name raises `ExecutorNotFoundError` during construction instead of surfacing at submit time.
+
+| Built-in executor | Runs on | ContextVar (`current_task` / progress / checkpoint / cost / waiting) | Fits |
+| --- | --- | --- | --- |
+| `async` | Current event loop | Available | Async IO, HTTP calls, LLM streaming |
+| `thread` | Thread pool (10 threads by default) | Available (contextvars copied) | Blocking SDKs, sync clients |
+| `process` | Subprocess pool | Unavailable; the parent process uses task-level APIs | CPU-bound work, isolation boundaries |
+| `class` | Object with an `execute()` method | Depends on the implementation | Reusing stateful service objects |
+| Custom | Decided by the host | Decided by the executor | Sandboxes, remote execution, private schedulers |
+
+### Call path of a single task
+
+```mermaid
+flowchart LR
+    A["Worker dequeues task"] --> B["Check executor and per-task executor_options"]
+    B --> C["Bind execution context (when supported)"]
+    C --> D["executor.execute_with_progress(data, progress_callback, executor_options)"]
+    D --> E{"Custom executor overrides execute_with_progress?"}
+    E -- Yes --> F["Executor handles options and callbacks itself"]
+    E -- No --> G["Default implementation falls back to execute(data)"]
+    F --> H["Return result or raise"]
+    G --> H
+    H --> I["Worker writes terminal state / retry / budget and retry policy"]
+```
+
+- Per-task `executor_options` are stored as task fields at submit time (JSON, ≤ 64 KiB) and passed unchanged to `execute_with_progress()` by the worker; built-in executors ignore the argument.
+- The default `execute_with_progress()` falls back to `execute()`, so a minimal implementation only overrides `execute()`; override the option-aware version when you need options or finer-grained progress reporting.
+- `shutdown()` is an optional cleanup hook called by the pool during graceful shutdown; custom executors should close internal thread pools, connections or sandbox sessions there.
+
+### Option and context boundaries
+
+- `config.executor_options` are constructor-time options handed to the factory only and are not stored with tasks; per-task `executor_options` are passed separately on each submit and persisted with the task, so keep secrets out of both.
+- Async and thread executors bind ContextVar for each execution, so handlers can use `current_task()`, `report_progress()`, `save_checkpoint()`, `report_cost()`, `wait_for_signal()` and so on;
+- The process executor runs in a separate process without task context; the parent process must report through task-level APIs such as `pool.save_checkpoint(task_id, ...)` and `pool.report_cost(task_id, ...)`.
 
 ## Executor routing recipe (1.12) {#executor-routing}
 

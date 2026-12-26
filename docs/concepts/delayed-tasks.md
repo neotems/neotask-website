@@ -8,6 +8,18 @@ sidebar_position: 6
 
 延时任务是“在某个时间点执行一次”，周期任务是“按间隔或 Cron 重复执行”。两者都由 `TaskScheduler` 提供，底层复用 `TaskPool` 的执行与存储。
 
+## 功能简介
+
+`TaskScheduler` 在 `TaskPool` 之上增加时间维度：延时触发、周期触发与错过补偿。它不把任务绑定到调度器进程的独占线程上——任务到点后最终仍由内部 `TaskPool` 的 Worker 执行，因此执行并发、重试、分组限流与事件等能力与即时任务一致。
+
+| 调度方式 | API | 触发规则 | 典型用途 |
+| --- | --- | --- | --- |
+| 延时一次 | `submit_delayed` / `submit_at` | 相对延迟或绝对时间点执行一次 | 预约提醒、超时关闭 |
+| 固定间隔 | `submit_interval` | 每 `interval_seconds` 执行一次，可立即首跑、可限制次数 | 心跳、轮询、定时同步 |
+| Cron | `submit_cron` | 按五段 Cron 表达式在匹配时刻执行 | 日报、账单、定时报表 |
+
+三者的主要区别在“下一次触发时间怎么算”和“错过的槽位怎么补”；执行期语义（超时、重试、优先级、分组）由内部任务池统一处理。
+
 ## 使用场景
 
 - 预约提醒或一次性定时触发：用 `submit_delayed` / `submit_at` 在指定时刻执行一次。
@@ -106,6 +118,48 @@ Cron 表达式由 `croniter` 解析，支持标准五段格式。首次执行时
 | `cancel_periodic(task_id)` | 删除周期任务 |
 
 `cancel(task_id)` 会先尝试按周期任务取消，找不到时再按普通任务取消。
+
+## 工作原理
+
+### 调度器内部结构
+
+`TaskScheduler` 内部持有一个 `TaskPool` 和三类调度结构：
+
+| 结构 | 保存什么 | 是否持久化 | 到点后的动作 |
+| --- | --- | --- | --- |
+| 普通延时队列 | 相对延迟与指定时间的一次性任务（最小堆） | 否（任务记录本身落库，但等待队列不落库） | 到期后推入内部任务池的优先队列 |
+| 时间轮（可选） | 较短延迟的任务槽位，按 `slots × tick` 推进 | 否 | 到期后推入优先队列，量程外退回普通延时队列 |
+| 周期任务管理器 | 周期定义（间隔 / Cron / 下次执行时间 / 已执行次数） | 取决于 `enable_persistence` 与存储后端 | 到达计划时刻后按 `missed_policy` 处理漏跑，再提交本次执行任务 |
+
+### 从注册到执行
+
+```mermaid
+sequenceDiagram
+    participant App as 业务代码
+    participant S as TaskScheduler
+    participant Store as 任务/周期存储
+    participant P as 内部 TaskPool
+    participant W as Worker
+
+    App->>S: submit_delayed / submit_interval / submit_cron
+    S->>Store: 保存任务记录或周期定义（延时任务状态 pending）
+    S->>S: 放入延时堆 / 时间轮 / 周期管理器
+    Note over S: 到达计划时刻
+    S->>S: 计算错过的槽位（周期任务按 missed_policy）
+    S->>Store: 创建本次执行任务（周期任务使用确定性 slot task_id）
+    S->>P: 提交到内部任务池（携带优先级、分组等）
+    P->>W: 出队执行 Handler
+```
+
+### 时间轮的推进
+
+- 时间轮按 tick 推进槽位，适合秒级到分钟级的延时；本页默认量程为 `slots × tick × max_rounds` ≈ 100 分钟。
+- 超过量程的延迟不进入时间轮，而是留在普通延时堆中等待，不会丢失。
+- 时间轮与延时堆都只在内存中，所以重启后等待中的一次性延时任务会停留在 `pending`，不会自动入队；周期定义在启用持久化时可跨重启恢复并重新计算下一次触发时间。
+
+### 周期任务的错过去重
+
+周期任务每次应执行的时间点构成一个 slot。到了检查时刻，调度器先按 `missed_policy` 决定漏掉的 slot 是跳过、补一次还是多轮补跑（`catch_up` 单轮最多 5 次），再用确定性 task_id（`PRD_{周期任务ID}_{slot}`）提交，实现单节点 slot 去重。这个机制保证“同一 slot 最多有一条执行任务”，但不会阻止上一 slot 尚未结束时下一 slot 仍然入队，也不提供跨实例认领。
 
 ## 持久化
 

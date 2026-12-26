@@ -8,6 +8,19 @@ sidebar_position: 7
 
 1.11 提供单父、同存储的任务依赖：父任务成功前，子任务只落库不入队；父成功后再释放执行。它是轻量执行原语，不是 DAG。
 
+## 功能简介
+
+任务依赖让“前一步成功后再执行下一步”成为存储层的确定性行为，而不是业务代码里的轮询和回调。子任务在提交时就以 `pending` 落库，但**不占用队列**；只有父任务进入 `success`，子任务才被原子释放并重新入队。
+
+| 能力 | 说明 |
+| --- | --- |
+| 单父依赖 | `depends_on=parent_id` + `parent_trigger="success"`，只支持一个父任务 |
+| 不入队阻塞 | 子任务保持 `pending`、`restore_pending=false`，不计入队列但计入 `pending` 统计 |
+| 成功释放 | 父成功时幂等释放子任务：先标记可恢复，再入队，崩溃窗口由启动补偿 |
+| 失败传播 | 父失败/取消/缺失时子任务以稳定错误码直接终结，不执行 |
+| 链式提交 | `submit_chain()` 把多段步骤串成单父链，可选注入父结果 |
+| 状态诊断 | `explain_task()` 的 `dependency.blocked` 与 `queue` 区分“阻塞中”与“排队中” |
+
 ## 使用场景
 
 - 把「抓取 → 转换 → 发布」这类线性步骤串成流水线，前一步成功后再执行下一步。
@@ -39,6 +52,48 @@ with TaskPool(handle) as pool:
 - 父未终态时，子任务保持 `pending`、`restore_pending=false`，且不在队列中；不新增 `blocked` 状态。
 - 父 `success` 后幂等释放子任务：先标记可恢复，再入队；崩溃窗口由启动 `reconcile()` 补偿。
 - 阻塞子任务仍计入 `pending` 统计，用 `explain_task()` 的 `dependency.blocked` 判断。
+
+## 工作原理
+
+### 提交时：子任务落库但不入队
+
+1. 校验 `depends_on` / `parent_task_id` 对应父任务存在且当前状态允许依赖；父不存在抛 `ParentTaskNotFoundError`，父已失败或取消抛 `ParentTaskNotSuccessError`。
+2. 子任务以 `pending` 状态写入存储，记录 `parent_task_id`、`parent_trigger` 与内部恢复标记，但**不推入优先队列**，Worker 不会取到它。
+3. 队列统计只统计真正可出队的任务；阻塞子任务仍计入 `pending` 总数，因此大量子任务会体现在 `pending` 指标中，需要用 `explain_task()` 区分。
+
+### 父终态到子任务释放
+
+```mermaid
+sequenceDiagram
+    participant P as 父任务 Worker
+    participant S as 任务存储
+    participant D as 依赖释放逻辑
+    participant Q as 优先队列
+    participant C as 子任务 Worker
+
+    P->>S: 父任务写入 success + 发布终态事件
+    D->>S: 按父索引查询阻塞子任务
+    D->>S: 先标记 restore_pending（可恢复）并可选注入父结果
+    D->>S: 子任务入队（按 task_id 幂等）
+    D->>Q: notify_tasks_available 唤醒预取/Worker
+    S->>Q: 子任务进入优先队列
+    C->>S: 出队执行子任务
+```
+
+释放顺序固定为**先存储标记、后入队**：
+
+- 如果进程在两步之间崩溃，启动恢复的 `reconcile()` 会发现 `restore_pending` 为真或父已终态但子仍阻塞的残留，并把它们重新释放或终结；
+- 反向顺序（先入队后标记）会导致崩溃时任务已出队但存储仍认为阻塞，因此实现不会这样做；
+- 重复释放由入队原语的 `task_id` 幂等与释放前的状态回查（重新读取子任务，确认仍是 `pending` 且未恢复）兜底。
+- 如果同一父任务有大量阻塞子任务，释放按父索引逐条处理；业务侧应控制单个父的子任务数量。
+
+### 父结果注入
+
+`submit_chain(..., inject_parent_result=True)` 在子任务数据中写入内部开关 `__inject_parent_result__`；父成功释放时把父任务结果写入 `data["__parent_result__"]` 并移除开关。如果父结果不可 JSON 序列化，子任务以 `PARENT_RESULT_INVALID` 直接失败，而不是带着坏数据执行。这两个键为保留键，业务数据不要占用。
+
+### 失败传播与启动补偿
+
+父进入 `failed` 或 `cancelled` 时，依赖它的阻塞子任务会被递归终结为对应状态，并写入不可重试的错误码；父记录在清理后缺失时，残留子任务以 `PARENT_MISSING` 失败。启动或清理阶段的 `reconcile()` 还会处理“父已终态或缺失、但子仍阻塞”的历史残留，保证升级或异常重启后不会遗留永远无法执行的子任务。
 
 ## 失败传播
 

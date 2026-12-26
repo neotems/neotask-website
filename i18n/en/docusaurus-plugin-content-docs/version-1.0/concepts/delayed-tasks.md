@@ -8,6 +8,18 @@ sidebar_position: 6
 
 Delayed tasks run once at a specific point in time; periodic tasks repeat on an interval or a Cron schedule. Both are provided by `TaskScheduler` and reuse `TaskPool` underneath for execution and storage.
 
+## Overview
+
+`TaskScheduler` adds a time dimension on top of `TaskPool`: delayed triggers, periodic triggers and missed-run compensation. Tasks are not tied to a scheduler thread for execution — once due they are still executed by the internal `TaskPool` workers, so concurrency, retries, group limits and events behave exactly as for immediate tasks.
+
+| Scheduling mode | API | Trigger rule | Typical use |
+| --- | --- | --- | --- |
+| One-off delay | `submit_delayed` / `submit_at` | Runs once after a relative delay or at an absolute time | Reminders, timeout closures |
+| Fixed interval | `submit_interval` | Runs every `interval_seconds`, optionally immediately and up to a run limit | Heartbeats, polling, periodic sync |
+| Cron | `submit_cron` | Runs at matching times of a five-field Cron expression | Daily reports, billing, scheduled reports |
+
+They differ mainly in how the next run time is computed and how missed slots are compensated; execution semantics (timeout, retries, priority, grouping) are handled uniformly by the internal task pool.
+
 ## Use cases
 
 - Scheduled reminders or one-off triggers with `submit_delayed` / `submit_at`.
@@ -106,6 +118,48 @@ Cron expressions are parsed by `croniter` and support the standard five-field fo
 | `cancel_periodic(task_id)` | Delete the periodic task |
 
 `cancel(task_id)` first tries to cancel a periodic task and falls back to cancelling a regular task when none is found.
+
+## How it works
+
+### Internal structure
+
+`TaskScheduler` owns a `TaskPool` and three scheduling structures:
+
+| Structure | What it holds | Persisted | Action at expiry |
+| --- | --- | --- | --- |
+| Regular delayed queue | One-off tasks with relative delays or absolute times (min-heap) | No (task records are persisted, wait queues are not) | Pushed into the internal pool's priority queue |
+| Time wheel (optional) | Short-delay slots advanced by `slots × tick` | No | Pushed into the priority queue; delays out of range fall back to the delayed queue |
+| Periodic manager | Periodic definitions (interval / Cron / next run / run count) | Depends on `enable_persistence` and backend | Applies `missed_policy` for missed slots, then submits the run task |
+
+### From registration to execution
+
+```mermaid
+sequenceDiagram
+    participant App as Application
+    participant S as TaskScheduler
+    participant Store as Task/periodic storage
+    participant P as Internal TaskPool
+    participant W as Worker
+
+    App->>S: submit_delayed / submit_interval / submit_cron
+    S->>Store: Save task record or periodic definition (delayed task is pending)
+    S->>S: Add to delayed heap / time wheel / periodic manager
+    Note over S: Scheduled time arrives
+    S->>S: Compute missed slots (periodic tasks per missed_policy)
+    S->>Store: Create the run task (periodic tasks use deterministic slot task_id)
+    S->>P: Submit to the internal task pool (priority, group, etc.)
+    P->>W: Dequeue and run the handler
+```
+
+### How the time wheel advances
+
+- The wheel advances a slot per tick and fits second-to-minute delays; the page's default range is `slots × tick × max_rounds` ≈ 100 minutes.
+- Delays beyond the range are not added to the wheel and wait in the regular delayed heap instead, never lost.
+- Both the delayed heap and the time wheel live in memory only, so unexpired one-off delayed tasks remain `pending` after a restart and are not enqueued automatically; periodic definitions survive restarts with persistence enabled and recompute their next run time.
+
+### Missed-run deduplication for periodic tasks
+
+Each scheduled instant of a periodic task is a slot. At check time the scheduler first applies `missed_policy` to decide whether missed slots are skipped, replayed once or replayed in batches (`catch_up` at most 5 runs per round), then submits with the deterministic task_id (`PRD_{periodic_task_id}_{slot}`) for single-node slot deduplication. This guarantees "at most one run task per slot", but does not stop the next slot from being enqueued while the previous one is still running, and provides no cross-instance claiming.
 
 ## Persistence
 

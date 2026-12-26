@@ -8,6 +8,18 @@ sidebar_position: 6
 
 The prefetcher moves tasks from the shared queue to each worker's local queue in batches, reducing dequeue requests to Redis or the storage layer. It is on by default. Refill is driven by consumption progress on the local queue and woken by enqueue events when idle; since 1.2.1 an empty queue no longer adds exponential backoff, so sparse tasks are not slowed to hundreds of milliseconds by prefetching.
 
+## Overview
+
+Prefetch is a classic "trade per-task latency for throughput" mechanism: instead of N workers hitting Redis one task at a time, the prefetcher moves tasks into the local queue in batches and workers only dequeue locally. The gain is clear for large volumes or long-running tasks; very short, latency-sensitive tasks need careful configuration.
+
+| Feature | Behavior |
+| --- | --- |
+| Local buffer | One local queue per worker with capacity `prefetch_size × 5` |
+| Consumption-driven refill | When consumption reaches the low-water mark the worker sets the demand signal and the prefetcher refills immediately, with no high-frequency fixed polling |
+| Idle wait | When the shared queue is empty it waits for an enqueue notification instead of a fixed sleep, and adds no exponential backoff |
+| Graceful return | Shutdown waits for the local queue to drain; after the timeout remaining tasks are returned to the shared queue |
+| Can be disabled | With `enable_prefetch=False` workers dequeue directly from the shared queue |
+
 ## Use cases
 
 - High-throughput workloads: move tasks from the shared queue into worker-local queues in batches to reduce dequeue requests to Redis or storage.
@@ -37,7 +49,9 @@ The remaining parameters are derived from `prefetch_size` and cannot be set indi
 | Idle timeout | Prefetching pauses after 5 seconds without consumption |
 | Empty-queue wait | Waits for an enqueue notification; no exponential backoff since 1.2.1 |
 
-## Trigger logic
+## How it works
+
+### Trigger logic
 
 The default is the HYBRID strategy:
 
@@ -45,12 +59,33 @@ The default is the HYBRID strategy:
 - While the local queue still has stock, refill waits for the worker to consume down to the low-water mark; the wait timeout is the fallback.
 - When the shared queue is empty, wait for an enqueue notification instead of sleeping a fixed 0.1 seconds; since 1.2.1 consecutive empty prefetches also add no backoff.
 
-## One prefetch cycle
+```mermaid
+flowchart TD
+    A["Worker consumes a task from the local queue"] --> B{"Local queue length <= low-water mark (5)?"}
+    B -- Yes --> C["Set demand signal"]
+    B -- No --> D["Keep consuming locally"]
+    C --> E["Prefetch loop wakes up"]
+    E --> F["Dequeue up to prefetch_size tasks in one batch"]
+    F --> G{"Got tasks from the shared queue?"}
+    G -- Yes --> H["Put into local queue (capacity = prefetch_size × 5)"]
+    H --> A
+    G -- No --> I["Wait for enqueue notification or fallback timeout"]
+    I --> J{"Idle for more than 5 seconds?"}
+    J -- Yes --> K["Pause prefetch until next consumption/enqueue"]
+    J -- No --> E
+```
+
+### One prefetch cycle
 
 1. Compute the remaining capacity of the local queue.
 2. Pop up to `prefetch_size` tasks from the shared queue in one batch.
-3. Put them into the local queue; stop when capacity runs out.
+3. Put them into the local queue; stop when capacity runs out. Remaining tasks stay in the shared queue and are never dropped.
 4. Workers take tasks from the local queue and run them.
+5. Enqueue events are coalesced within a very short window (about 0.01 seconds) so bursts do not cause high-frequency churn; prefetch pauses after `idle_timeout` (5 seconds) without local consumption and resumes on the next consumption or enqueue.
+
+### Why consumption-driven
+
+A prefetcher that refills on a fixed interval would keep all nodes polling an empty queue and let tasks pile up in one node's local queue, amplifying cross-priority reordering. Consumption-driven refill follows the worker's actual consumption rate and switches to waiting for notifications when the queue is empty, balancing throughput and idle cost.
 
 ## Impact on priority
 

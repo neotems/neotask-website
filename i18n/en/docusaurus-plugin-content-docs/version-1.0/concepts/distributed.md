@@ -8,6 +8,20 @@ sidebar_position: 8
 
 Multi-node deployments use Redis as shared storage. All nodes consume the same queue, with no primary node, leader election or task assignment; any node can submit and execute tasks.
 
+## Overview
+
+Distributed deployment solves three problems: **how tasks are shared, how nodes notice each other, and how work continues after failures**. NeoTask puts state into one Redis instance and lets every node run an identical `TaskPool`:
+
+| Component | Role | Key mechanism |
+| --- | --- | --- |
+| Shared queue and task storage | Every node dequeues from the same priority queue and shares task records | Atomic Redis dequeue and CAS state writes |
+| Node registration and heartbeat | Discovers live nodes and detects unreachable ones | `neotask:node:{node_id}` + `neotask:nodes`, 5s heartbeat and 20s timeout by default |
+| Task lock | Prevents multiple nodes from starting the same task at once | `lock_type="redis"`, see [Distributed locks](../reliability/distributed-lock.md) |
+| Reclaimer | Handles timed-out tasks, orphan tasks and stale locks | Scans every 30 seconds by default and re-enqueues reclaimed tasks |
+| Durable events (1.6) | Shares event streams and consumer offsets across processes | Events written in the same transaction as state, in a shared key space |
+
+In one sentence: **leaderless, peer-to-peer, at-least-once**. It does not provide global ordering, exactly-once execution, cross-node group quotas or scheduler leader election.
+
 ## Use cases
 
 - Scale out when one process cannot keep up, via a shared Redis queue consumed by peer nodes.
@@ -63,6 +77,55 @@ flowchart TB
     R <--> W1
     R <--> W2
 ```
+
+## How it works
+
+The full lifecycle from registration to reclaim for one cross-node execution:
+
+```mermaid
+sequenceDiagram
+    participant A as worker-1
+    participant R as Redis (shared state)
+    participant B as worker-2
+
+    A->>R: Register neotask:node:worker-1 and join neotask:nodes
+    loop Every 5 seconds
+        A->>R: Refresh heartbeat and reset key expiry
+    end
+    A->>R: Dequeue task and CAS it to running
+    A->>R: Acquire task lock (lock_type=redis)
+    Note over A: Process crashes, heartbeats and renewal stop
+    R-->>B: Heartbeat key expires, node exceeds heartbeat timeout
+    B->>R: Monitor/reclaimer detects the dead node
+    B->>R: Reclaim its running tasks and re-enqueue them
+    B->>B: Another worker picks them up (duplicates possible)
+```
+
+### How a node gets a task
+
+1. **Submit**: any node writes the task into shared storage and pushes it onto the shared priority queue; the submitting node keeps no ownership.
+2. **Dequeue**: workers on all nodes compete to dequeue; dequeue and state writes use atomic operations/CAS in storage, so only one node can move a task to `running`.
+3. **Lock**: the worker acquires the task lock before running (multi-node deployments must use the Redis lock) and releases it at the end; a task whose lock acquisition fails stays `pending` for a later attempt.
+4. **Execute and write back**: results, retries, failures and cancellations are written back with state CAS; `lock_fence` prevents an old executor's late result from overwriting a newer executor (see [Distributed locks](../reliability/distributed-lock.md)).
+5. **No global coordinator**: nodes do not dispatch tasks to each other and depend on no leader; `pool.is_leader()` always returns `False`.
+
+### Heartbeats and liveness detection
+
+- At startup a node writes its metadata (hostname, PID, start time, status) and joins the `neotask:nodes` set.
+- The heartbeat refreshes `last_heartbeat` every `heartbeat_interval` (5 seconds by default) and resets the node key TTL to `heartbeat_timeout × 2`.
+- When no heartbeat is seen for longer than `heartbeat_timeout` (20 seconds by default), other nodes' monitor/reclaimer marks the node unreachable and reclaims its `running` tasks.
+- A graceful shutdown marks the node `stopped` and drains normally, so it is not treated as a zombie; draining nodes are marked `draining`.
+
+### Failure reclaim and at-least-once semantics
+
+| Failure / trigger | Reclaim action | Business impact |
+| --- | --- | --- |
+| Node unreachable | Surviving nodes reclaim its `running` tasks and re-enqueue them | The task may already have run on the old node; re-running requires idempotency |
+| Task execution timeout | The reclaimer checks `ttl`, moves the task back to `pending` or fails it per retry policy | The timed-out task may still be running on the old node; locks and fences are the final guard |
+| Stale locks | The lock scanner cleans expired lock keys | Depends on lock TTL and watchdog; not instantaneous |
+| Requeue failure (queue full) | The reclaimed task is marked `failed` with a reason instead of being lost silently | Needs monitoring and manual follow-up |
+
+Reclaim changes storage state first and enqueues second; if the process crashes between the two steps, startup recovery compensates for tasks that were not enqueued. The overall delivery semantics are **at-least-once**: a task may run more than once, so never rely on "it runs only once".
 
 ## Node discovery
 

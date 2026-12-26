@@ -8,6 +8,20 @@ sidebar_position: 3
 
 Since 1.1, NeoTask supports resuming from a checkpoint: while a task runs it writes intermediate state to the checkpoint repository, and when the task is retried or resubmitted the latest state is injected into `data["__checkpoint__"]`, so business code does not have to start over. It suits paged imports, batch processing, long call chains and any task that can be split by progress.
 
+## Overview
+
+Checkpoints lift task progress out of executor memory into persisted task data. Each save creates a new version snapshot and recovery always reads the latest version; the execution model is unchanged and business code still decides when to save progress.
+
+| Capability | Description |
+| --- | --- |
+| Direct read/write in async/thread executors | `save_checkpoint()` / `load_checkpoint()` (async) and their `_sync` variants |
+| Process executor or external access | `pool.save_checkpoint(task_id, state)` / `pool.load_checkpoint(task_id)` |
+| Three recovery paths | Automatic retry, manual `retry()`, explicit `submit(..., resume_from_checkpoint=True)` |
+| Automatic injection | On recovery the latest state is written into `data["__checkpoint__"]`; handlers can read it directly or call `load_checkpoint()` |
+| Version retention | Keeps the latest 5 versions per task by default; recovery always reads the latest |
+
+Key boundary: a checkpoint is a **full snapshot**, not an incremental log, and it is **not a transaction**. It saves repeated work; it does not guarantee exactly-once execution.
+
 ## Use cases
 
 - Tasks that can be split by progress — paged imports, batch processing, long call chains — saving intermediate state and resuming from the latest checkpoint on retry or resubmit.
@@ -71,11 +85,62 @@ state = pool.load_checkpoint(task_id)
 | Thread executor | `save_checkpoint_sync(state, timeout=5.0)` / `load_checkpoint_sync(timeout=5.0)` | `bool` / `dict \| None` |
 | Process executor parent process / external call | `pool.save_checkpoint(task_id, state)` / `pool.load_checkpoint(task_id)` | New version number, or 0 on failure / `dict \| None` |
 
+On a resumed execution you can read the injected `data["__checkpoint__"]` directly instead of calling `load_checkpoint()`:
+
+```python
+async def async_job(data):
+    state = data.get("__checkpoint__") or await load_checkpoint() or {"cursor": 0}
+    for index in range(state["cursor"], data["total"]):
+        await handle_row(index)
+        if index % 100 == 0:
+            await save_checkpoint({"cursor": index + 1})
+    return {"rows": data["total"]}
+```
+
 :::note
 
 **What `False` means:** The executor-level functions return `False` / `None` instead of raising when called outside a task context, when the task has already finished, or when checkpoints are disabled. Treat a failed save as "there is no progress to resume from this time", not as a task failure.
 
 :::
+
+## How it works
+
+### Save path
+
+Every `save_checkpoint(state)` produces a new version and maintains the latest state alongside historical versions:
+
+1. **Check context**: the executor finds the current task's `CheckpointContext` through a ContextVar; without context, when disabled or once the task has ended, it returns `False` / `None`.
+2. **Serialize**: the state is stored as a full snapshot representable as JSON; serialization failure produces no new version.
+3. **Write a new version**: the repository increments the version, stores state and timestamp, and updates the task record's `checkpoint_version`.
+4. **Trim old versions**: keeps only the latest `checkpoint_keep_versions` versions (5 by default; 0 keeps none).
+5. **Emit event**: after a successful write it publishes `task.checkpointed` with `{"version": n}`.
+
+| Backend | Where it is stored | Survives restart/cross-process |
+| --- | --- | --- |
+| memory | In-process checkpoint repository | Lost when the process exits |
+| SQLite | `task_checkpoints` table | Retained |
+| Redis | `neotask:ckpt:{task_id}` hash | Retained and shared by all nodes |
+
+### Recovery path
+
+```mermaid
+flowchart LR
+    A["Exception failure / manual retry / explicit resume submit"] --> B{"Checkpoint exists?"}
+    B -- No --> C["Run with the original data"]
+    B -- Yes --> D["Read the latest version"]
+    D --> E["Inject into data['__checkpoint__'] and write checkpoint_version"]
+    E --> F["Enqueue and re-run the handler"]
+    F --> G["Handler reads state and continues from saved progress"]
+```
+
+- **Automatic retry**: when a task fails with retry budget left, the worker injects the latest checkpoint and persists it together with the `pending` state before re-enqueueing.
+- **Manual retry**: `pool.retry(task_id)` uses the same injection when resetting a terminal task; `retry_count` is preserved.
+- **Explicit submit**: `submit(data, task_id="job-1", resume_from_checkpoint=True)` creates the task record and injects the checkpoint before enqueueing, so no worker can pick it up before injection.
+- Recovery only hands progress back to the handler; the handler still starts from the top of the function and must jump to the resumed position itself.
+
+### Why idempotency is still required
+
+A successful checkpoint save means progress up to that moment is persisted. If the process crashes **after one save and before the next**, that slice of work runs again on recovery; every retryable step must therefore remain idempotent. Business failures (`report_failure`) trigger no automatic retry and no automatic resume; call `retry()` explicitly to continue.
 
 ## Three recovery paths
 
@@ -118,7 +183,7 @@ pool.event_bus.subscribe("task.checkpointed", on_checkpointed)
 
 ## Boundaries
 
-- `state` must be JSON-serializable, and each save stores a full snapshot rather than an incremental log. Keep state small and avoid writing large results repeatedly.
+- `state` must be JSON-serializable, and each save stores a full snapshot rather than an incremental log. Keep state small and avoid writing large results repeatedly; store only the cursor, batch number or idempotency key needed to resume.
 - A checkpoint is not a transaction. A successful save means business progress is persisted, but work done after a save and before the next one still runs again on recovery, so every step must remain idempotent.
 - The reserved key `__checkpoint__` overwrites a business field of the same name in `data`; do not use that key for business data.
 - A business failure (`report_failure`) does not trigger an automatic retry and therefore does not resume automatically; call `retry()` explicitly when you want to continue.

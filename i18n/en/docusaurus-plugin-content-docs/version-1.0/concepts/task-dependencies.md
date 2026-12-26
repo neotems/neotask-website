@@ -8,6 +8,19 @@ sidebar_position: 7
 
 1.11 adds single-parent, same-store task dependencies: a child is persisted but not enqueued until its parent succeeds. It is a lightweight execution primitive, not a DAG.
 
+## Overview
+
+Task dependencies make "run the next step only after the previous step succeeds" deterministic storage-layer behavior instead of polling and callbacks in business code. A child is persisted as `pending` at submission but **does not occupy the queue**; only when the parent reaches `success` is the child atomically released and enqueued.
+
+| Capability | Description |
+| --- | --- |
+| Single-parent dependency | `depends_on=parent_id` + `parent_trigger="success"`; only one parent is supported |
+| Blocked without queueing | The child stays `pending` with `restore_pending=false`, is outside the queue yet counted in `pending` statistics |
+| Release on success | Parent success releases children idempotently: mark restorable first, then enqueue; startup reconciliation covers crash windows |
+| Failure propagation | If the parent fails, is cancelled or is missing, the child terminates with stable error codes and never runs |
+| Chained submission | `submit_chain()` links steps into a single-parent chain with optional parent-result injection |
+| Diagnosis | `explain_task()` exposes `dependency.blocked` and `queue` to distinguish blocked from queued |
+
 ## Use cases
 
 - Chain linear steps such as fetch → transform → publish so each step runs only after the previous one succeeds.
@@ -39,6 +52,48 @@ with TaskPool(handle) as pool:
 - While the parent is non-terminal, the child stays `pending` with `restore_pending=false` and is not in the queue; no `blocked` status is added.
 - On parent `success`, the child is released idempotently: mark restorable, then enqueue; startup `reconcile()` covers crash windows.
 - Blocked children still count as `pending`; check `dependency.blocked` from `explain_task()`.
+
+## How it works
+
+### At submission: persisted but not enqueued
+
+1. Validate that the `depends_on` / `parent_task_id` parent exists and its current state allows dependency; a missing parent raises `ParentTaskNotFoundError`, a failed or cancelled parent raises `ParentTaskNotSuccessError`.
+2. The child is written as `pending` with `parent_task_id`, `parent_trigger` and internal recovery flags, but is **not pushed onto the priority queue**, so no worker can pick it up.
+3. Queue statistics count only tasks that can actually be dequeued; blocked children still count in the `pending` total, so a large number of children shows up in `pending` metrics — use `explain_task()` to tell them apart.
+
+### From parent terminal state to child release
+
+```mermaid
+sequenceDiagram
+    participant P as Parent worker
+    participant S as Task storage
+    participant D as Dependency release
+    participant Q as Priority queue
+    participant C as Child worker
+
+    P->>S: Write parent success + publish terminal event
+    D->>S: Look up blocked children by parent index
+    D->>S: Mark restore_pending first, optionally inject parent result
+    D->>S: Enqueue child (idempotent by task_id)
+    D->>Q: notify_tasks_available wakes prefetcher/workers
+    S->>Q: Child enters the priority queue
+    C->>S: Dequeue and run the child
+```
+
+Release order is fixed as **storage marker first, enqueue second**:
+
+- If the process crashes between the two steps, startup `reconcile()` finds leftovers with `restore_pending=true` or a terminal parent whose child is still blocked, and releases or terminates them again;
+- The reverse order (enqueue first, mark later) would let a worker dequeue a task that storage still considers blocked after a crash, so the implementation never does it;
+- Duplicate releases are guarded by the enqueue primitive's `task_id` idempotency and by re-reading the child before release to confirm it is still `pending` and not restored.
+- When one parent has many blocked children, release walks the parent index one by one; keep the number of children per parent reasonable.
+
+### Parent result injection
+
+`submit_chain(..., inject_parent_result=True)` writes an internal flag `__inject_parent_result__` into child data; when the parent succeeds and releases the child, the parent result is written into `data["__parent_result__"]` and the flag is removed. If the parent result is not JSON-serializable, the child fails directly with `PARENT_RESULT_INVALID` instead of running with broken data. Both keys are reserved; business data must not use them.
+
+### Failure propagation and startup reconciliation
+
+When a parent enters `failed` or `cancelled`, blocked children depending on it are recursively terminated with the matching state and a non-retryable error code; if a parent record is missing after cleanup, leftover children fail with `PARENT_MISSING`. Startup or cleanup `reconcile()` also handles historical leftovers where the parent is terminal or missing while the child is still blocked, so upgrades or abnormal restarts do not leave children that can never run.
 
 ## Failure propagation
 

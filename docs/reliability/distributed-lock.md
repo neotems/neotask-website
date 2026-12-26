@@ -8,6 +8,20 @@ sidebar_position: 5
 
 任务锁用于避免同一任务被多个节点同时执行。默认使用内存锁，只在进程内有效；跨节点互斥必须使用 Redis 锁。
 
+## 功能简介
+
+任务锁是 NeoTask 在“至少一次”语义之上减少重复执行的第一道防线，由每个 Worker 在执行任务前自动获取、结束时释放，也提供手动加锁接口给业务临界区使用。
+
+| 能力 | 说明 |
+| --- | --- |
+| 自动任务锁 | Worker 执行前获取 `lock:task:{task_id}`，任务结束后释放；获取失败的任务保持 `pending` 并被跳过 |
+| 看门狗续期 | Redis 锁每 `TTL × 0.3`（最小 0.5 秒）续期一次，避免长任务执行期间锁自然过期 |
+| fencing token | 锁值为 `{owner}:{fence}`，`fence` 来自全局递增计数；终态写入按 `lock_fence` 做 CAS，拒绝旧执行者覆盖结果 |
+| 租约状态 | 续期结果折算为 `HELD` / `LOST` / `LOST_UNCERTAIN` / `RELEASED`，只有 `HELD` 允许继续执行与写入终态 |
+| 手动互斥 | `acquire_lock(ttl)` / `release_lock()` 与自动任务锁共用命名空间 |
+
+它解决的是“同一时刻只有一个持有者”，不是“任务恰好执行一次”：进程暂停、网络分区、主从切换等仍可能造成重复执行或锁丢失，业务侧幂等不可省略。
+
 ## 使用场景
 
 - 多节点共享 Redis 时防止同一任务被多个节点同时执行：Worker 自动获取并释放任务锁。
@@ -34,6 +48,56 @@ pool = TaskPool(executor=handle, config=config)
 **默认值陷阱：**`TaskPoolConfig.redis()` 会同时启用 Redis 存储与 Redis 锁；但手工构造 `TaskPoolConfig(storage_type="redis", ...)` 时，`lock_type` 仍默认为 `"memory"`。多节点部署若不用工厂方法，必须显式设置 `lock_type="redis"`。
 
 :::
+
+## 工作原理
+
+一次带锁的任务执行从获取锁到写入终态：
+
+```mermaid
+sequenceDiagram
+    participant W as Worker
+    participant R as Redis
+    participant S as 任务存储
+
+    W->>S: CAS 标记 running（记录 lock_fence）
+    W->>R: Lua：INCR lock-fence + SET lock:task:id {owner}:{fence} NX EX 30
+    alt 获取成功
+        loop 每 TTL × 0.3（30 秒 TTL 时约 9 秒）
+            W->>R: Lua：校验 token 后 EXPIRE 续期
+            R-->>W: 续期结果（成功 / 键缺失 / owner 不匹配）
+        end
+        W->>W: 执行 Handler
+        W->>R: Lua：校验 token 后 DEL 释放锁
+        W->>S: 按 lock_fence CAS 写入 success / failed
+    else 获取失败
+        R-->>W: NX 失败
+        W->>S: 跳过本次执行，任务保持 pending
+    end
+```
+
+### 加锁与解锁
+
+1. Worker 把任务 CAS 为 `running` 并记录 `lock_fence`。
+2. 加锁 Lua 原子执行：先 `INCR neotask:lock-fence` 生成新 fence，再 `SET key {owner}:{fence} NX EX ttl`；返回值区分“拿到锁”与“锁已被占用”。
+3. 释放时用 Lua 比较锁值是否等于当前 token，相等才 `DEL`，避免误删其他持有者的锁。
+4. 看门狗续期同样先比较 token 再 `EXPIRE`；`owner` 是每个锁实例启动时生成的随机 UUID。
+
+### 看门狗与租约状态
+
+Redis 自动任务锁的 TTL 固定为 30 秒，看门狗约每 9 秒续期一次；内存锁在 Worker 路径上按“持有至 release”处理，不启动看门狗，也不按 TTL 过期。
+
+| 续期结果 | 判定 | 处理 |
+| --- | --- | --- |
+| 成功 | `HELD` | 继续执行，正常续期 |
+| 瞬时异常（网络抖动、超时等） | `HELD` | 在剩余 TTL 预算内按 0.5s / 1s / 2s 退避重试；预算耗尽转 `LOST_UNCERTAIN` |
+| 键缺失 | `LOST` 或重取 | 确认无人持有后允许用原持有者安全重取（regrab）；重取失败转 `LOST` |
+| owner 不匹配 | `LOST` | 锁已被其他执行者接管，绝不重取，立即判定租约丢失 |
+
+### 锁丢失与 fencing
+
+1.7.1 起，看门狗把“租约丢失”信号交给 Worker；Worker 不再执行到正常结束，而是中止当前执行并写入 `failure_reason="lock_lost"` 或 `lock_lost_uncertain`。
+
+为什么需要 fence：锁丢失后，旧执行者可能仍在后台运行并最终尝试写回结果。每个任务在 `start_task` 时记录当前 `lock_fence`，`complete_task` / `fail_task` / `prepare_retry` 都以执行者持有的 fence 做 CAS；fence 不匹配的旧写入会被丢弃并计入 `stale_fence`，不会覆盖新执行者的记录。fence 只能拒绝旧写入，不能回滚旧执行者已经产生的副作用，所以业务仍需幂等。
 
 ## 自动加锁
 
