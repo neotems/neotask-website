@@ -6,15 +6,15 @@ sidebar_label: "投递语义与三端口"
 sidebar_position: 2
 ---
 
-> 状态：**2.0.0rc1 预发布（已发布 PyPI）**
+> 状态：**{{v2.version}} 预发布（已发布 PyPI）**
 >
-> 本页对应 2.0.0rc1 已实现的执行面语义：三端口 + `ExecutionChannel` 主动端口、Redis Streams 与 HTTPS Webhook 适配器、多目标出站、任务级暂停/恢复、可观测性、混沌 / 性能验证。升级与安装见 [2.0 升级指南](./upgrade-guide.md)。
+> 本页对应 {{v2.version}} 已实现的执行面语义：三端口 + `ExecutionChannel` 主动端口、Redis Streams 与 HTTPS Webhook 适配器、多目标出站、任务级暂停/恢复、可观测性、混沌 / 性能验证。升级与安装见 [2.0 升级指南](./upgrade-guide.md)。
 
 执行面接入要解决的核心问题是：**任务只执行一次、事件至少送达一次、状态不因崩溃或重派错乱**。2.0 用三端口把传输细节与核心调度解耦，并用一组不变量约束入站、出站与注册行为。接入方式见 [NeoFlow 执行面接入](./neoflow-integration.md)。
 
 ## 三端口模型 {#three-ports}
 
-端口均为 `@runtime_checkable` 的 `Protocol`，传输无关；2.0.0rc1 提供 Redis Streams 适配器（入站/出站/注册/执行协调）与 HTTPS Webhook 适配器（出站与注册），四个端口可以混合使用不同传输。
+端口均为 `@runtime_checkable` 的 `Protocol`，传输无关；{{v2.version}} 提供 Redis Streams 适配器（入站/出站/注册/执行协调）与 HTTPS Webhook 适配器（出站与注册），四个端口可以混合使用不同传输。
 
 | 端口 | 方向 | 关键方法 | 说明 |
 | --- | --- | --- | --- |
@@ -236,7 +236,7 @@ D8 明确不同存储后端的部署边界：
 
 ## 注意事项与建议
 
-- 2.0.0rc1 为预发布版本：生产环境请继续使用 1.13.1 稳定版；RC 默认值与边界可能根据反馈调整。
+- {{v2.version}} 为预发布版本：生产环境请继续使用 {{v1.version}} 稳定版；RC 默认值与边界可能根据反馈调整。
 - Handler 必须幂等：重派与原节点恢复可能造成重复执行；fence 与 assignment generation 只拒绝旧结果覆盖，不回滚副作用。
 - 出站至少一次：接收方按 `event_id` 去重；状态推进按 `task_id` + 单调 `sequence`，不要依赖到达顺序。
 - 控制命令按 `assignment_id + fencing_token` 校验；任务级暂停/恢复作用于单个任务并持久化 `PAUSED`，省略 `task_id` 的实例级暂停/恢复只影响本地拉取与准入。

@@ -262,7 +262,7 @@ This version does not read environment variables; all configuration is passed in
 - `prefetch_size` also determines the local queue capacity (5×), and the remaining prefetch parameters are derived from it and cannot be set separately.
 - Long tasks need a larger task-level `ttl` in addition to `task_timeout`; SQLite writes are serialized, so keep a single writer.
 
-## 2.0 execution plane configuration (2.0.0rc1) {#flow-integration}
+## 2.0 execution plane configuration ({{v2.version}}) {#flow-integration}
 
 2.0 leaves existing `TaskPoolConfig` / `SchedulerConfig` fields and defaults unchanged; execution plane integration is enabled through a separate `FlowConfig` attached to the task pool lifecycle before `pool.start()`:
 
@@ -298,4 +298,4 @@ pool.start()
 | `FlowConfig.extra_outbounds` | Add multiple outbound targets | Every target `target_id` must be unique; each gets independent Delivery State, retries and dead-letter space |
 | `FlowIntegration.attach` | Mounts lifecycle components | Must be called before `pool.start()`; only `TaskPool` / `TaskScheduler`; attaching while running or twice raises `RuntimeError` |
 
-See [Execution plane configuration](../flow/configuration.md) for all fields, defaults, `WebhookConfig` and `NeoFlowAdapterConfig`. 2.0.0rc1 is a pre-release; keep using the 1.13.1 stable release in production. See the [2.0 upgrade guide](../flow/upgrade-guide.md) for RC installation and upgrading.
+See [Execution plane configuration](../flow/configuration.md) for all fields, defaults, `WebhookConfig` and `NeoFlowAdapterConfig`. {{v2.version}} is a pre-release; keep using the {{v1.version}} stable release in production. See the [2.0 upgrade guide](../flow/upgrade-guide.md) for RC installation and upgrading.

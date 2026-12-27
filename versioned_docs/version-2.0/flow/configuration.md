@@ -1,18 +1,18 @@
 ---
 title: "执行面配置参考（2.0）"
-description: "NeoTask 2.0.0rc1 执行面接入的 FlowConfig、InboundConfig、OutboundConfig、RegistryConfig、ExecutionConfig、WebhookConfig 与 NeoFlowAdapterConfig 字段、默认值、校验规则与生命周期钩子。"
+description: "NeoTask {{v2.version}} 执行面接入的 FlowConfig、InboundConfig、OutboundConfig、RegistryConfig、ExecutionConfig、WebhookConfig 与 NeoFlowAdapterConfig 字段、默认值、校验规则与生命周期钩子。"
 slug: /flow-configuration
 sidebar_label: "执行面配置参考"
 sidebar_position: 3
 ---
 
-> 状态：**2.0.0rc1 预发布（已发布 PyPI）**。本页字段与默认值对应 2.0.0rc1；RC 期间接口仍可能根据反馈调整。升级与安装说明见 [2.0 升级指南](./upgrade-guide.md)。
+> 状态：**{{v2.version}} 预发布（已发布 PyPI）**。本页字段与默认值对应 {{v2.version}}；RC 期间接口仍可能根据反馈调整。升级与安装说明见 [2.0 升级指南](./upgrade-guide.md)。
 
 ## 安装与依赖 {#installation}
 
 ```bash
-# 安装 2.0.0rc1 的执行面接入（RC 需显式指定版本）
-pip install "neotask[flow]==2.0.0rc1"
+# 安装 {{v2.version}} 的执行面接入（RC 需显式指定版本）
+pip install "neotask[flow]=={{v2.version}}"
 
 # 或允许预发布并约束 2.x
 pip install --pre "neotask[flow]>=2,<3"
@@ -154,7 +154,7 @@ Delivery State 仓储按 `TaskPool` 存储类型自动选择：
 | `agent_id` | `"neotask"` | Agent 标识；需与工作流节点 `agent` 对齐 |
 | `agent_version` | `"1.0.0"` | Agent 版本 |
 | `runtime_version` | 空 → `neotask.__version__` | 上报的运行时版本 |
-| `contract_version` | `protocol.CONTRACT_VERSION` | 共享契约版本（与 Shared Contracts 0.4.0 对齐） |
+| `contract_version` | `protocol.CONTRACT_VERSION` | 共享契约版本（与 Shared Contracts {{contracts.version}} 对齐） |
 | `prefix` | `"neoflow"` | NeoFlow Redis Stream 前缀 |
 | `environment` | `"development"` | NeoFlow 环境名 |
 | `consumer_group` | `None` | 入站消费组；缺省由适配器生成 |
@@ -221,7 +221,7 @@ pool.start()  # attach 必须在 start 之前
 
 ## 注意事项与建议
 
-- 2.0.0rc1 为预发布版本：生产环境请继续使用 1.13.1 稳定版，不要依赖 RC 默认值不会变化。
+- {{v2.version}} 为预发布版本：生产环境请继续使用 {{v1.version}} 稳定版，不要依赖 RC 默认值不会变化。
 - attach 必须在 `pool.start()` 前完成；attach 之后修改 `FlowConfig` 不会重新生效。
 - 入站要求 SQLite / Redis；若使用 Memory 仅可用于不含入站的本地调试，且不承诺崩溃恢复。
 - 出站默认要求开启持久化事件；`durable_events=True` 在 SQLite 下写入开销明显，按吞吐需求评估。

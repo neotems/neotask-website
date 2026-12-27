@@ -1,14 +1,14 @@
 ---
 title: "HelpenX 共享契约适配层"
-description: "NeoTask 2.0.0rc1 与 HelpenX Shared Contracts 0.4.0 的映射边界、契约包分发、1.x/2.x 跨版本兼容与安装约束。"
+description: "NeoTask {{v2.version}} 与 HelpenX Shared Contracts {{contracts.version}} 的映射边界、契约包分发、1.x/2.x 跨版本兼容与安装约束。"
 slug: /helpenx-contract-adapter
 sidebar_label: "HelpenX 契约适配"
 sidebar_position: 7
 ---
 
-> 契约基线：HelpenX Shared Contracts `0.4.0`
+> 契约基线：HelpenX Shared Contracts `{{contracts.version}}`
 >
-> 适用版本线：NeoTask 2.x（当前 2.0.0rc1 预发布）。1.x 适配说明见 [v1.0 文档](/docs/v1.0/helpenx-contract-adapter)。
+> 适用版本线：NeoTask 2.x（当前 {{v2.version}} 预发布）。1.x 适配说明见 [v1.0 文档](/docs/v1.0/helpenx-contract-adapter)。
 >
 > 归属：由 NeoTask 底座统一实现并随 NeoTask 发行。PenShot、PenGen 及其他嵌入智能体不得各自复制状态、优先级、错误、人工介入与结果映射逻辑。
 
@@ -20,7 +20,7 @@ sidebar_position: 7
 
 ## 1. 边界与原则
 
-- NeoTask 核心包不依赖共享契约 Python 包；适配层输出纯字典结构，与 `helpenx-shared-contracts 0.4.0` 的 JSON Schema 对齐。
+- NeoTask 核心包不依赖共享契约 Python 包；适配层输出纯字典结构，与 `helpenx-shared-contracts {{contracts.version}}` 的 JSON Schema 对齐。
 - 适配层负责 `共享契约 ↔ NeoTask 线协议` 的完整映射：
   - Task / Task State / 完整 Task 重建；
   - 状态、优先级、时间、成本；
@@ -85,7 +85,7 @@ from neotask.contracts import (
 | `node_id` | 调用方未提供时使用适配器 `node_id`（默认 `embedded-node`） |
 | `idempotency_key` | 调用方未提供时生成 `embedded-<task_id>` |
 | `execution_id` | `execution-<task_id>` |
-| `contract_version` | 适配器锁定的契约版本（默认 `0.4.0`） |
+| `contract_version` | 适配器锁定的契约版本（默认 `{{contracts.version}}`） |
 | `task_origin` | `EMBEDDED` |
 | `priority` / `timeout_ms` | 保存原始规范值，供 Task State 无损回读 |
 | `required_capabilities` | 规范 `capability-requirement` 对象数组 |
@@ -162,7 +162,7 @@ from neotask.contracts import (
 
 ## 5. NeoTask 版本能力矩阵
 
-| 共享契约能力 | NeoTask 1.x（当前 1.13.1） | NeoTask 2.0 |
+| 共享契约能力 | NeoTask 1.x（当前 {{v1.version}}） | NeoTask 2.0 |
 | --- | --- | --- |
 | Task 状态 `PENDING`–`CANCELLED` | 支持（`paused` 仅可读映射） | 支持，含 `PAUSED` |
 | `task_origin` / 合成元数据 | 适配层支持 | 原生支持 |
@@ -206,13 +206,13 @@ with TaskPool(handler, TaskPoolConfig.memory()) as pool:
 
 ## 7. 校验记录
 
-适配层输出已使用 `helpenx-shared-contracts 0.4.0` Schema 校验通过：`task`、`task-state`、`execution-result`（成功/失败）、`agent-result`、`error`、`human-interaction`、`human-interaction-submission`、`event`。
+适配层输出已使用 `helpenx-shared-contracts {{contracts.version}}` Schema 校验通过：`task`、`task-state`、`execution-result`（成功/失败）、`agent-result`、`error`、`human-interaction`、`human-interaction-submission`、`event`。
 
 ## 8. 契约包分发与加载 {#contract-bundle}
 
 Shared Contracts 文件不提交到 NeoTask 仓库，统一由版本化站点 `https://contracts.helpenx.com` 分发：
 
-- PyPI 构建在 `python -m build` 前执行 `python scripts/sync_contracts_bundle.py --version 0.4.0`，下载并校验归档后写入构建产物目录，随 wheel/sdist 一起发布。
+- PyPI 构建在 `python -m build` 前执行 `python scripts/sync_contracts_bundle.py --version {{contracts.version}}`，下载并校验归档后写入构建产物目录，随 wheel/sdist 一起发布。
 - 本地打包前可手动执行同一命令；离线可使用 `--archive path/to/archive.zip`，已生成同版本契约时可用 `--if-missing` 跳过网络请求。
 - 安装后的 wheel/sdist 自带契约包，无需运行时网络；源码运行或未生成契约包的二进制在首次加载时按固定版本从站点拉取到用户缓存目录并复用。
 - 加载优先级：`NEOTASK_CONTRACTS_DIR` 显式目录 > 包内构建产物 > 版本化站点缓存/拉取。
@@ -230,15 +230,15 @@ print(bundle.version, bundle.source, profile["contract_version"], schema["$id"])
 | --- | --- | --- |
 | `NEOTASK_CONTRACTS_DIR` | 空 | 可选外部契约包根目录（含 `schemas/`、`profiles/`）或 `schemas` 目录；设置后优先加载 |
 | `NEOTASK_CONTRACTS_BASE_URL` | `https://contracts.helpenx.com` | 版本化契约站点地址；用于运行期拉取 |
-| `NEOTASK_CONTRACTS_VERSION` | `0.4.0` | 固定契约版本；不跟随 `latest` |
+| `NEOTASK_CONTRACTS_VERSION` | `{{contracts.version}}` | 固定契约版本；不跟随 `latest` |
 | `NEOTASK_CONTRACTS_CACHE_DIR` | 系统用户缓存目录 | 运行期拉取缓存根目录，最终目录为 `<cache>/v<version>` |
 
 归档下载会校验 `versions.json` 中的 `archive_sha256`、归档内逐文件 `SHA256SUMS`、`publication-community.json` 的版本与 `community` 视图；路径穿越、重复文件与超限归档会被拒绝。
 
 ## 9. 1.x 与 2.x 跨版本兼容 {#version-compatibility}
 
-- 两条版本线共用同一份固定基线 `HelpenX Shared Contracts 0.4.0`，并分别随发行包内嵌同一契约包。
+- 两条版本线共用同一份固定基线 `HelpenX Shared Contracts {{contracts.version}}`，并分别随发行包内嵌同一契约包。
 - 兼容方向：1.x 产生的任务、结果与持久化事件可被 2.x 读取；2.x 产生的非 `PAUSED`、非 `neotask.flow` 数据可被 1.x 读取。仓库内维护了冻结的跨版本数据样本与回归测试。
 - 能力边界：`PAUSED` 任务状态与 `neotask.flow` 执行面为 2.x 增量能力。1.x 适配层与任务状态还原入口会明确拒绝 `PAUSED`（抛出 `ValueError`），不会静默降级为 `PENDING`。
 - 混合部署或从 2.x 回退到 1.x 前，必须先排空或迁移处于 `PAUSED` 状态及 flow 执行中的任务；1.x 不会接管这些任务。
-- 安装约束：1.x 维护线固定 `neotask>=1.13,<2`；2.x 固定 `neotask>=2,<3`，当前 RC 需显式安装 `pip install "neotask==2.0.0rc1"` 或 `pip install --pre "neotask>=2,<3"`。两条版本线独立发布，版本号由各自发布流程决定。
+- 安装约束：1.x 维护线固定 `neotask>={{v1.minor}},<2`；2.x 固定 `neotask>=2,<3`，当前 RC 需显式安装 `pip install "neotask=={{v2.version}}"` 或 `pip install --pre "neotask>=2,<3"`。两条版本线独立发布，版本号由各自发布流程决定。

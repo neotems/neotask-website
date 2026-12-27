@@ -6,9 +6,9 @@ sidebar_label: "端口与错误码"
 sidebar_position: 4
 ---
 
-> 状态：**2.0.0rc1 预发布（已发布 PyPI）**
+> 状态：**{{v2.version}} 预发布（已发布 PyPI）**
 >
-> 本页对应 `neotask.flow` 子包在 2.0.0rc1 中的端口、适配器与错误码定义。协议细节以 Shared Contracts 0.4.0 与产品仓库 `docs/neotask-execution-contract.md` 第 12 节为准；升级与安装见 [2.0 升级指南](./upgrade-guide.md)。
+> 本页对应 `neotask.flow` 子包在 {{v2.version}} 中的端口、适配器与错误码定义。协议细节以 Shared Contracts {{contracts.version}} 与产品仓库 `docs/neotask-execution-contract.md` 第 12 节为准；升级与安装见 [2.0 升级指南](./upgrade-guide.md)。
 
 ## 端口协议 {#ports}
 
@@ -185,8 +185,8 @@ TaskSchedulerError
 
 ## 注意事项与建议
 
-- 端口是传输无关的：2.0.0rc1 已提供 Redis Streams 与 HTTPS Webhook 适配器，新增传输实现相同 Protocol 即可，不需要改核心调度。
+- 端口是传输无关的：{{v2.version}} 已提供 Redis Streams 与 HTTPS Webhook 适配器，新增传输实现相同 Protocol 即可，不需要改核心调度。
 - 入站错误码不写入任务的 `error_info`；任务级失败仍沿用 1.13 的结构化错误模型。
 - 永久失败直接进入 `DEAD`，确认是目标侧配置或鉴权问题后再从死信重放，避免重复无效请求。
 - 注册不可用不应阻塞任务执行；`RegistryUnavailableError` 只影响调度可见性。
-- 2.0.0rc1 为预发布版本，错误码与异常构造签名可能根据 RC 反馈微调，但新增字段仍保持增量兼容。
+- {{v2.version}} 为预发布版本，错误码与异常构造签名可能根据 RC 反馈微调，但新增字段仍保持增量兼容。

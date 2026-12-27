@@ -80,7 +80,7 @@ This page unifies the task, queue, scheduling and reliability terms that recur t
 | EventBus vs durable events | The former is in-process, best effort and droppable; the latter is committed with the state in one transaction, survives restarts and guarantees at-least-once delivery. |
 | Lock vs fencing token | A lock only guarantees one holder at a time; a fencing token additionally rejects late writes from an old holder, but it does not roll back side effects that already happened. |
 
-## 2.0 execution plane terms (2.0.0rc1) {#flow-terms}
+## 2.0 execution plane terms ({{v2.version}}) {#flow-terms}
 
 | Term | English / identifier | Definition |
 | --- | --- | --- |
@@ -119,6 +119,6 @@ This page unifies the task, queue, scheduling and reliability terms that recur t
 
 :::note
 
-**Doc version:** this page covers the NeoTask 2.x documentation line (1.13.1 baseline + 2.0.0rc1 execution plane integration, 2026-12-26). Terms follow the public 1.x API unless marked 2.0; planned concepts are marked as such in the [roadmap](../roadmap.md).
+**Doc version:** this page covers the NeoTask 2.x documentation line ({{v1.version}} baseline + {{v2.version}} execution plane integration, {{v2.releasedAt}}). Terms follow the public 1.x API unless marked 2.0; planned concepts are marked as such in the [roadmap](../roadmap.md).
 
 :::

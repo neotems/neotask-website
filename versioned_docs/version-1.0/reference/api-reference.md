@@ -6,7 +6,7 @@ sidebar_label: "API 参考"
 sidebar_position: 1
 ---
 
-公开入口为 `TaskPool` 与 `TaskScheduler`。除特别标注外，每个同步方法都有一个同名的 `_async` 版本，参数与返回值一致。当前文档基线为 1.13.1；表格中的版本标注表示该能力从哪个版本开始提供。
+公开入口为 `TaskPool` 与 `TaskScheduler`。除特别标注外，每个同步方法都有一个同名的 `_async` 版本，参数与返回值一致。当前文档基线为 {{v1.version}}；表格中的版本标注表示该能力从哪个版本开始提供。
 
 ```python
 from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig, TaskQuery

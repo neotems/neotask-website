@@ -1,14 +1,14 @@
 ---
 title: "HelpenX Shared Contracts adapter"
-description: "NeoTask 2.0.0rc1 and HelpenX Shared Contracts 0.4.0 mapping boundaries, contract bundle distribution, 1.x/2.x compatibility, and installation constraints."
+description: "NeoTask {{v2.version}} and HelpenX Shared Contracts {{contracts.version}} mapping boundaries, contract bundle distribution, 1.x/2.x compatibility, and installation constraints."
 slug: /helpenx-contract-adapter
 sidebar_label: "HelpenX contract adapter"
 sidebar_position: 7
 ---
 
-> Contract baseline: HelpenX Shared Contracts `0.4.0`
+> Contract baseline: HelpenX Shared Contracts `{{contracts.version}}`
 >
-> Applies to: NeoTask 2.x (currently the 2.0.0rc1 pre-release). For 1.x adapter guidance see the [v1.0 docs](/en/docs/v1.0/helpenx-contract-adapter).
+> Applies to: NeoTask 2.x (currently the {{v2.version}} pre-release). For 1.x adapter guidance see the [v1.0 docs](/en/docs/v1.0/helpenx-contract-adapter).
 >
 > Ownership: implemented once by the NeoTask foundation and shipped with NeoTask. PenShot, PenGen, and other embedded agents must not duplicate status, priority, error, human-interaction, or result mapping logic.
 
@@ -20,7 +20,7 @@ sidebar_position: 7
 
 ## 1. Boundaries and principles
 
-- The NeoTask core package does not depend on a Shared Contracts Python package. The adapter emits plain dictionaries aligned with the `helpenx-shared-contracts 0.4.0` JSON Schemas.
+- The NeoTask core package does not depend on a Shared Contracts Python package. The adapter emits plain dictionaries aligned with the `helpenx-shared-contracts {{contracts.version}}` JSON Schemas.
 - The adapter owns the full `Shared Contracts ↔ NeoTask wire protocol` mapping:
   - Task / Task State / full Task reconstruction;
   - status, priority, time, and cost;
@@ -85,7 +85,7 @@ Callers provide only domain input (`task_input`) and capability requirements (`r
 | `node_id` | Use the adapter `node_id` when omitted (default `embedded-node`) |
 | `idempotency_key` | Generate `embedded-<task_id>` when omitted |
 | `execution_id` | `execution-<task_id>` |
-| `contract_version` | Contract version locked by the adapter (default `0.4.0`) |
+| `contract_version` | Contract version locked by the adapter (default `{{contracts.version}}`) |
 | `task_origin` | `EMBEDDED` |
 | `priority` / `timeout_ms` | Preserve the original canonical values for lossless Task State reads |
 | `required_capabilities` | Array of canonical `capability-requirement` objects |
@@ -162,7 +162,7 @@ Callers provide only domain input (`task_input`) and capability requirements (`r
 
 ## 5. NeoTask capability matrix
 
-| Shared Contract capability | NeoTask 1.x (current 1.13.1) | NeoTask 2.0 |
+| Shared Contract capability | NeoTask 1.x (current {{v1.version}}) | NeoTask 2.0 |
 | --- | --- | --- |
 | Task states `PENDING`–`CANCELLED` | Supported (`paused` readable mapping only) | Supported, including `PAUSED` |
 | `task_origin` / synthesized metadata | Adapter support | Native support |
@@ -206,13 +206,13 @@ with TaskPool(handler, TaskPoolConfig.memory()) as pool:
 
 ## 7. Validation record
 
-Adapter outputs have been validated against the `helpenx-shared-contracts 0.4.0` Schemas: `task`, `task-state`, `execution-result` (success/failure), `agent-result`, `error`, `human-interaction`, `human-interaction-submission`, and `event`.
+Adapter outputs have been validated against the `helpenx-shared-contracts {{contracts.version}}` Schemas: `task`, `task-state`, `execution-result` (success/failure), `agent-result`, `error`, `human-interaction`, `human-interaction-submission`, and `event`.
 
 ## 8. Contract bundle distribution and loading {#contract-bundle}
 
 Shared Contracts files are not committed to the NeoTask repository. They are distributed by the versioned site `https://contracts.helpenx.com`:
 
-- Before `python -m build`, the PyPI workflow runs `python scripts/sync_contracts_bundle.py --version 0.4.0`, downloads and verifies the archive, and embeds it in the wheel/sdist.
+- Before `python -m build`, the PyPI workflow runs `python scripts/sync_contracts_bundle.py --version {{contracts.version}}`, downloads and verifies the archive, and embeds it in the wheel/sdist.
 - Run the same command manually before local packaging. For offline builds use `--archive path/to/archive.zip`; when the same version is already present use `--if-missing` to skip the network request.
 - Installed wheels/sdists include the contract bundle and work offline. Source checkouts or binaries without a generated bundle fetch the pinned version into the user cache on first load and reuse it.
 - Load priority: explicit `NEOTASK_CONTRACTS_DIR` > packaged build artifact > versioned site cache/fetch.
@@ -230,15 +230,15 @@ print(bundle.version, bundle.source, profile["contract_version"], schema["$id"])
 | --- | --- | --- |
 | `NEOTASK_CONTRACTS_DIR` | Empty | Optional external bundle root (containing `schemas/` and `profiles/`) or `schemas` directory; loaded first when set |
 | `NEOTASK_CONTRACTS_BASE_URL` | `https://contracts.helpenx.com` | Versioned contracts site base URL for runtime fetches |
-| `NEOTASK_CONTRACTS_VERSION` | `0.4.0` | Pinned contract version; does not follow `latest` |
+| `NEOTASK_CONTRACTS_VERSION` | `{{contracts.version}}` | Pinned contract version; does not follow `latest` |
 | `NEOTASK_CONTRACTS_CACHE_DIR` | System user cache directory | Runtime cache root; final directory is `<cache>/v<version>` |
 
 Archive downloads verify `archive_sha256` in `versions.json`, per-file `SHA256SUMS`, and the version plus `community` view in `publication-community.json`. Path traversal, duplicate entries, and oversized archives are rejected.
 
 ## 9. 1.x / 2.x cross-version compatibility {#version-compatibility}
 
-- Both version lines share the pinned baseline `HelpenX Shared Contracts 0.4.0` and embed the same contract package in their distributions.
+- Both version lines share the pinned baseline `HelpenX Shared Contracts {{contracts.version}}` and embed the same contract package in their distributions.
 - Compatibility direction: tasks, results, and durable events produced by 1.x can be read by 2.x; non-`PAUSED`, non-`neotask.flow` data produced by 2.x can be read by 1.x. Frozen cross-version samples and regression tests are maintained in the repository.
 - Capability boundary: `PAUSED` task status and the `neotask.flow` execution surface are 2.x-only additions. The 1.x adapter and task-status restoration entry point explicitly reject `PAUSED` with `ValueError` instead of silently degrading to `PENDING`.
 - Before mixed deployment or rolling back from 2.x to 1.x, drain or migrate tasks in `PAUSED` state and flow executions; 1.x will not take them over.
-- Installation constraints: pin the maintained 1.x line to `neotask>=1.13,<2` and 2.x to `neotask>=2,<3`; the current RC must be installed explicitly with `pip install "neotask==2.0.0rc1"` or `pip install --pre "neotask>=2,<3"`. The two lines release independently, with version numbers decided by their own release processes.
+- Installation constraints: pin the maintained 1.x line to `neotask>={{v1.minor}},<2` and 2.x to `neotask>=2,<3`; the current RC must be installed explicitly with `pip install "neotask=={{v2.version}}"` or `pip install --pre "neotask>=2,<3"`. The two lines release independently, with version numbers decided by their own release processes.

@@ -6,9 +6,9 @@ sidebar_label: "Ports and error codes"
 sidebar_position: 4
 ---
 
-> Status: **2.0.0rc1 pre-release (published on PyPI)**
+> Status: **{{v2.version}} pre-release (published on PyPI)**
 >
-> This page describes the ports, adapters and error codes in the `neotask.flow` subpackage as of 2.0.0rc1. The protocol follows Shared Contracts 0.4.0 and section 12 of `docs/neotask-execution-contract.md` in the product repository; see the [2.0 upgrade guide](./upgrade-guide.md) for upgrade and installation.
+> This page describes the ports, adapters and error codes in the `neotask.flow` subpackage as of {{v2.version}}. The protocol follows Shared Contracts {{contracts.version}} and section 12 of `docs/neotask-execution-contract.md` in the product repository; see the [2.0 upgrade guide](./upgrade-guide.md) for upgrade and installation.
 
 ## Port protocols {#ports}
 
@@ -185,8 +185,8 @@ In the Redis Streams adapter, control and dispatch write-backs also use these re
 
 ## Notes and recommendations
 
-- Ports are transport-agnostic: 2.0.0rc1 ships Redis Streams and HTTPS Webhook adapters, and adding a transport means implementing the same Protocol without touching the core scheduler.
+- Ports are transport-agnostic: {{v2.version}} ships Redis Streams and HTTPS Webhook adapters, and adding a transport means implementing the same Protocol without touching the core scheduler.
 - Inbound error codes are not written to task `error_info`; task-level failures keep the 1.13 structured error model.
 - Permanent failures go straight to `DEAD`; confirm target configuration or authentication problems before replaying from dead letters to avoid repeated futile requests.
 - Registry unavailability should never block task execution; `RegistryUnavailableError` only affects scheduling visibility.
-- 2.0.0rc1 is a pre-release; error codes and exception constructor signatures may be refined from RC feedback while new fields stay additive.
+- {{v2.version}} is a pre-release; error codes and exception constructor signatures may be refined from RC feedback while new fields stay additive.

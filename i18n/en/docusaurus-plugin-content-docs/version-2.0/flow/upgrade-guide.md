@@ -1,14 +1,14 @@
 ---
-title: "Upgrade from 1.x to 2.0 (2.0.0rc1)"
-description: "NeoTask 2.0.0rc1 upgrade guide: installation, optional execution plane integration, Webhook and multi-target outbound, task-level pause/resume, observability, verification and rollback to 1.x."
+title: "Upgrade from 1.x to 2.0 ({{v2.version}})"
+description: "NeoTask {{v2.version}} upgrade guide: installation, optional execution plane integration, Webhook and multi-target outbound, task-level pause/resume, observability, verification and rollback to 1.x."
 slug: /flow-upgrade-guide
 sidebar_label: "2.0 upgrade guide"
 sidebar_position: 5
 ---
 
-> Applies to: upgrading from NeoTask v1.13.1 and any 1.x release to v2.0.0rc1 (optional execution plane integration).
+> Applies to: upgrading from NeoTask v{{v1.version}} and any 1.x release to v{{v2.version}} (optional execution plane integration).
 >
-> Status: **2.0.0rc1 pre-release**, published on PyPI. `pip install neotask` still resolves to the 1.x stable line by default; install the RC explicitly with `neotask==2.0.0rc1` or `pip install --pre "neotask>=2,<3"`.
+> Status: **{{v2.version}} pre-release**, published on PyPI. `pip install neotask` still resolves to the 1.x stable line by default; install the RC explicitly with `neotask=={{v2.version}}` or `pip install --pre "neotask>=2,<3"`.
 >
 > Related docs: [NeoFlow execution plane integration](./neoflow-integration.md), [Execution plane configuration](./configuration.md), [Delivery semantics and the three-port model](./delivery-semantics.md), [Ports and error codes](./ports-and-errors.md), [HelpenX contract adapter](../start/helpenx-contract-adapter.md#version-compatibility).
 
@@ -24,26 +24,26 @@ sidebar_position: 5
 
 ```bash
 # The 1.x stable line is unchanged
-pip install -U "neotask>=1.13,<2"
+pip install -U "neotask>={{v1.minor}},<2"
 
-# Install the 2.0.0rc1 pre-release (must be explicit; plain pip install still resolves to 1.x)
-pip install "neotask==2.0.0rc1"
+# Install the {{v2.version}} pre-release (must be explicit; plain pip install still resolves to 1.x)
+pip install "neotask=={{v2.version}}"
 
 # Or allow pre-releases and constrain to 2.x
 pip install --pre "neotask>=2,<3"
 
 # Install the execution plane integration (declares redis for the Redis Streams adapter)
-pip install "neotask[flow]==2.0.0rc1"
+pip install "neotask[flow]=={{v2.version}}"
 
 # Or install all extras
-pip install "neotask[full]==2.0.0rc1"
+pip install "neotask[full]=={{v2.version}}"
 ```
 
 The Webhook adapters use only the Python standard library (`http.client` / `ssl` / `socket` / `asyncio`) and add no third-party HTTP dependency. `aiosqlite` and `croniter` remain the only mandatory dependencies; other extras are unchanged from v1.13.
 
 ## 3. Minimal upgrade path {#minimal-path}
 
-1. Keep existing 1.x code and configuration unchanged, upgrade to `neotask 2.0.0rc1`, and run your existing tests and examples to confirm there is no behavior change.
+1. Keep existing 1.x code and configuration unchanged, upgrade to `neotask {{v2.version}}`, and run your existing tests and examples to confirm there is no behavior change.
 2. When NeoFlow integration is needed, call `FlowIntegration.attach` before `pool.start()`:
 
 ```python
@@ -201,11 +201,11 @@ PYTHONPATH=src python examples/41_flow_port_resilience.py
 - SQLite supports only single-node execution and a single writer; shared multi-node execution requires Redis;
 - The Redis Streams adapter requires Redis 7+; v1.13 Redis queues/locks/multiprocess can keep the existing Redis configuration;
 - Sandbox policies currently fail closed; sandbox capability is provided by the optional companion package `neotask-sandbox`;
-- Webhook `Content-Encoding: gzip` negotiation is off by default in 2.0.0rc1.
+- Webhook `Content-Encoding: gzip` negotiation is off by default in {{v2.version}}.
 
 ## Notes and recommendations
 
-- Production should still use the 1.13.1 stable release today; 2.0.0rc1 is for validating execution plane integration and collecting feedback, so verify in staging first.
+- Production should still use the {{v1.version}} stable release today; {{v2.version}} is for validating execution plane integration and collecting feedback, so verify in staging first.
 - If you only use basic task queue capabilities, there is no need to upgrade to 2.0; the public behavior and performance path of `TaskPool` / `TaskScheduler` stay unchanged.
 - When using `neotask[flow]`, make sure inbound storage is SQLite / Redis and outbound has durable events enabled; do not depend on RC defaults that are not yet frozen.
 - For more fields and semantics, see [Execution plane configuration](./configuration.md), [Delivery semantics and the three-port model](./delivery-semantics.md), [Ports and error codes](./ports-and-errors.md) and [NeoFlow execution plane integration](./neoflow-integration.md).

@@ -24,7 +24,7 @@ Every version and capability on this site is labeled with one of the three state
 | Planned | Scope is defined but implementation has not started | Use it to evaluate direction only; it is not a release commitment |
 | Deferred or out of scope | Postponed, or explicitly owned by the upper service | Do not expect these capabilities on 1.x today |
 
-**Current status:** the latest stable release is **1.13.1** (2026-12-27), the license is **Apache-2.0**, and the minimum Python version is **3.10** (validated on 3.10–3.13). 1.8–1.13 are all released; the optional sandbox component is planned. 2.0 has a separate documentation line; see the [v2.x docs](/en/docs/v2.0/).
+**Current status:** the latest stable release is **{{v1.version}}** ({{v1.releasedAt}}), the license is **Apache-2.0**, and the minimum Python version is **3.10** (validated on 3.10–3.13). 1.8–1.13 are all released; the optional sandbox component is planned. 2.0 has a separate documentation line; see the [v2.x docs](/en/docs/v2.0/).
 
 ## Version overview
 
@@ -54,7 +54,7 @@ Every version and capability on this site is labeled with one of the three state
 - When a new minor (such as 1.8.0) ships, the maintenance line moves to it and the previous minor (such as 1.7.x) stops receiving patches.
 - Hotfixes released from the maintenance line must be merged back into `main` / `dev`. 1.8–1.13 are all 1.x releases and do not get separate maintenance branches.
 
-## 1.x capability boundaries (current baseline 1.13)
+## 1.x capability boundaries (current baseline {{v1.minor}})
 
 | Capability | Status | Notes |
 | --- | --- | --- |
@@ -359,7 +359,7 @@ See `docs/neotask-sandbox-plan.md` in the source repository; this component is n
 
 | Documentation entry | Path | Notes |
 | --- | --- | --- |
-| 1.x stable snapshot | `/docs/v1.0/` | 1.13.1 stable docs; pin this path for production |
+| 1.x stable snapshot | `/docs/v1.0/` | {{v1.version}} stable docs; pin this path for production |
 | Latest alias | `/docs/latest/` | Always points to the newest documentation line; currently `/docs/v2.0/` |
 | 2.x documentation line | `/docs/v2.0/` | Separate 2.0 documentation line; see the 2.0 docs for version and upgrade notes |
 

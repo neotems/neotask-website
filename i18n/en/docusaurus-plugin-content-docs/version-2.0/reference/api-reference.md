@@ -6,7 +6,7 @@ sidebar_label: "API reference"
 sidebar_position: 1
 ---
 
-The public entry points are `TaskPool` and `TaskScheduler`. Unless noted otherwise, every synchronous method has an `_async` counterpart with the same parameters and return value. This documentation is based on 1.13.1; version markers in the tables indicate the release in which a capability became available. 2.0 adds **execution plane integration** (2.0.0rc1 pre-release) and task-level pause/resume on top of 1.13.1; the entry points are in [2.0 execution plane API](#flow-api) at the end of this page.
+The public entry points are `TaskPool` and `TaskScheduler`. Unless noted otherwise, every synchronous method has an `_async` counterpart with the same parameters and return value. This documentation is based on {{v1.version}}; version markers in the tables indicate the release in which a capability became available. 2.0 adds **execution plane integration** ({{v2.version}} pre-release) and task-level pause/resume on top of {{v1.version}}; the entry points are in [2.0 execution plane API](#flow-api) at the end of this page.
 
 ```python
 from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig, TaskQuery
@@ -403,11 +403,11 @@ The executor-scoped functions added in 1.1, `report_failure`, `report_cost`, `sa
 
 Exports added in 1.3–1.7: `wait_for_signal` / `wait_for_signal_sync`, `GroupLimit`, `EventStoreConfig`, `EventRecord`, `TaskQuery`, and the exceptions `UnknownGroupError`, `EventStoreFullError`, `EventCursorExpiredError`, `WaitAllTimeoutError`, `InvalidTaskFieldError`, `IdempotencyConflictError` and `UnsupportedQueryError`. 1.8 adds the executor extension interfaces `neotask.executor.TaskExecutor`, `get_registry` and `ExecutorNotFoundError` (a registered name is referenced through `config.executor_type`); 1.11 adds `RetryPolicy`, `ParentTaskNotFoundError`, `ParentTaskNotSuccessError` and `InvalidPriorityError`; 1.13 adds `remaining_budget`, `NonRetryableError`, `WaitAnyTimeoutError` and `WaitStreamTimeoutError`. The `WebUIServer` console is not a top-level export; import it from `neotask.web.server`. See `neotask.__all__` for the complete list.
 
-## 2.0 execution plane API (2.0.0rc1) {#flow-api}
+## 2.0 execution plane API ({{v2.version}}) {#flow-api}
 
-> Status: **2.0.0rc1 pre-release (published on PyPI)**. 2.0.0rc1 includes the public entry points and core runtime components below and has passed real NeoFlow 0.3 end-to-end validation; RC interfaces and defaults may be refined from feedback. For complete fields and semantics, see the [2.0 upgrade guide](../flow/upgrade-guide.md), [NeoFlow execution plane integration](../flow/neoflow-integration.md), [Delivery semantics and the three-port model](../flow/delivery-semantics.md), [Execution plane configuration](../flow/configuration.md) and [Ports and error codes](../flow/ports-and-errors.md).
+> Status: **{{v2.version}} pre-release (published on PyPI)**. {{v2.version}} includes the public entry points and core runtime components below and has passed real NeoFlow 0.3 end-to-end validation; RC interfaces and defaults may be refined from feedback. For complete fields and semantics, see the [2.0 upgrade guide](../flow/upgrade-guide.md), [NeoFlow execution plane integration](../flow/neoflow-integration.md), [Delivery semantics and the three-port model](../flow/delivery-semantics.md), [Execution plane configuration](../flow/configuration.md) and [Ports and error codes](../flow/ports-and-errors.md).
 
-`neotask.flow` is a separate subpackage and is **not** exported from `neotask/__init__.py`; without attach there are no background loops or connection overhead. Dependencies come from the `neotask[flow]` extra (`redis>=4.5.0,<8`); install the RC with `pip install "neotask[flow]==2.0.0rc1"`.
+`neotask.flow` is a separate subpackage and is **not** exported from `neotask/__init__.py`; without attach there are no background loops or connection overhead. Dependencies come from the `neotask[flow]` extra (`redis>=4.5.0,<8`); install the RC with `pip install "neotask[flow]=={{v2.version}}"`.
 
 ```python
 from neotask import TaskPool, TaskPoolConfig

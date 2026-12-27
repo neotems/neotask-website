@@ -1,6 +1,6 @@
 ---
 title: "版本路线图"
-description: "NeoTask 2.x 版本状态：2.0.0rc1 预发布（NeoFlow 执行面接入）、1.x 已交付能力、规划中事项，以及维护策略和升级说明。"
+description: "NeoTask 2.x 版本状态：{{v2.version}} 预发布（NeoFlow 执行面接入）、1.x 已交付能力、规划中事项，以及维护策略和升级说明。"
 slug: /roadmap
 sidebar_label: "版本路线图"
 sidebar_position: 5
@@ -25,7 +25,7 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 | 规划中 | 已明确范围，尚未开始实现 | 仅用于评估方向，不构成发布承诺 |
 | 后移 / 不在范围 | 延期或明确由上层服务负责 | 不要在当前 1.x 上期待这些能力 |
 
-**当前状态**：最新稳定版为 **1.13.1**（2026-12-27），许可证为 **Apache-2.0**，最低 Python 版本为 **3.10**（已验证 3.10–3.13）。1.8–1.13 均已交付；**2.0.0rc1 预发布已发布 PyPI**（2026-12-26，包含 NeoFlow 执行面接入、HTTPS Webhook 与多目标出站、任务级暂停/恢复、可观测性）；可选沙箱组件规划中。本页为 2.x 文档线路线图，1.x 稳定版说明请查看 [v1.x 文档](/docs/v1.0/)。
+**当前状态**：最新稳定版为 **{{v1.version}}**（{{v1.releasedAt}}），许可证为 **Apache-2.0**，最低 Python 版本为 **3.10**（已验证 3.10–3.13）。1.8–1.13 均已交付；**{{v2.version}} 预发布已发布 PyPI**（{{v2.releasedAt}}，包含 NeoFlow 执行面接入、HTTPS Webhook 与多目标出站、任务级暂停/恢复、可观测性）；可选沙箱组件规划中。本页为 2.x 文档线路线图，1.x 稳定版说明请查看 [v1.x 文档](/docs/v1.0/)。
 
 ## 版本总览
 
@@ -47,7 +47,7 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 | 1.12.0 | 生产预设、等待增强与扩展配方 | 已交付（2026-12-18） |
 | 1.13.0 | 流式回收、预算护栏、重试分类与智能体实践 | 已交付（2026-12-20） |
 | 1.13.1 | 内嵌 Shared Contracts、1.x 兼容边界与文档链接修正 | 已交付（2026-12-27） |
-| 2.0.0 | NeoFlow 执行面接入（四端口、投递语义、Webhook 与多目标出站、执行协调、可观测性） | 2.0.0rc1 预发布（2026-12-26） |
+| 2.0.0 | NeoFlow 执行面接入（四端口、投递语义、Webhook 与多目标出站、执行协调、可观测性） | {{v2.version}} 预发布（{{v2.releasedAt}}） |
 | neotask-sandbox 1.0 / 1.1 | 可选伴随组件的沙箱资源核心与池化复用 | 规划中（按需启动） |
 
 ## 维护策略
@@ -105,7 +105,7 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 | 预算护栏（1.13） | 已交付 | 任务级 `max_cost` / `max_tokens`（严格大于触发 `BUDGET_EXCEEDED`，不重试、不进死信）；`remaining_budget()` 与 `explain_task().budget` |
 | 重试分类（1.13） | 已交付 | `NonRetryableError` 零重试零死信；`report_failure(..., retryable=True)` 进入既有重试 / 死信链路 |
 | 命令行与轻量基准 | 已交付 | `neotask --benchmark`、`--version`、`--help` 与 `neotask events` |
-| 执行面接入（2.0） | 预发布（2.0.0rc1） | `neotask[flow]` 子包、四端口与 `FlowIntegration.attach()`；Redis Streams 与 HTTPS Webhook 适配器、多目标出站、任务级 `PAUSED` 暂停/恢复、Lease / Checkpoint / Inventory 主动上报、指标与结构化日志已实现；2.0.0rc1 已发布 PyPI，生产环境仍建议 1.13.1；详见 [NeoFlow 执行面接入](./flow/neoflow-integration.md) 与 [2.0 升级指南](./flow/upgrade-guide.md) |
+| 执行面接入（2.0） | 预发布（{{v2.version}}） | `neotask[flow]` 子包、四端口与 `FlowIntegration.attach()`；Redis Streams 与 HTTPS Webhook 适配器、多目标出站、任务级 `PAUSED` 暂停/恢复、Lease / Checkpoint / Inventory 主动上报、指标与结构化日志已实现；{{v2.version}} 已发布 PyPI，生产环境仍建议 {{v1.version}}；详见 [NeoFlow 执行面接入](./flow/neoflow-integration.md) 与 [2.0 升级指南](./flow/upgrade-guide.md) |
 | DAG 工作流与条件分支 | 不在范围 | 由上层编排服务 NeoFlow 负责，NeoTask 只执行单个任务 |
 | 多租户与独立管理后台 | 不在范围 | 由上层平台或编排服务提供 |
 
@@ -331,11 +331,11 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 
 以下版本已发布 PyPI 预发布版本，用于验证与收集反馈；生产环境请继续使用 1.x 稳定版，接口与默认值仍可能根据 RC 反馈微调。
 
-### v2.0：NeoFlow 执行面接入（2.0.0rc1）
+### v2.0：NeoFlow 执行面接入（{{v2.version}}）
 
-2.0 在 1.13.1 基线上增量增加执行面接入，不引入破坏性变更；目标是把 NeoTask 作为 NeoFlow 的执行面接入。2.0.0rc1 于 2026-12-26 发布到 PyPI，安装需显式指定 `neotask==2.0.0rc1` 或 `pip install --pre "neotask>=2,<3"`。
+2.0 在 {{v1.version}} 基线上增量增加执行面接入，不引入破坏性变更；目标是把 NeoTask 作为 NeoFlow 的执行面接入。{{v2.version}} 于 {{v2.releasedAt}} 发布到 PyPI，安装需显式指定 `neotask=={{v2.version}}` 或 `pip install --pre "neotask>=2,<3"`。
 
-**2.0.0rc1 已实现**：
+**{{v2.version}} 已实现**：
 
 - 可选子包与四端口：`neotask.flow`、`neotask[flow]` extra（`redis>=4.5.0,<8`）；`TaskSource` / `EventSink` / `EventSource` / `InstanceRegistry` / `ExecutionChannel`；`FlowIntegration.attach()` 与 `TaskPool.add_pool_component()` 生命周期钩子；未 attach 零开销。
 - 核心运行组件：`TaskConsumer`、`EventReporter`、`RegistryReporter`、`ExecutionReporter`；`FlowConfig` 支持 `inbound` / `outbound` / `extra_outbounds` / `registry` / `execution`。
@@ -349,7 +349,7 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 
 - 收集 RC 反馈并发布 2.0.0 稳定版；
 - 沙箱能力由可选伴随组件 `neotask-sandbox` 提供（规划中），当前沙箱策略 fail-closed；
-- Webhook `Content-Encoding: gzip` 协商在 2.0.0rc1 默认不开启。
+- Webhook `Content-Encoding: gzip` 协商在 {{v2.version}} 默认不开启。
 
 详见 [2.0 升级指南](./flow/upgrade-guide.md)、[NeoFlow 执行面接入](./flow/neoflow-integration.md)、[投递语义与三端口模型](./flow/delivery-semantics.md)、[执行面配置参考](./flow/configuration.md) 与 [端口协议与错误码](./flow/ports-and-errors.md)。以下能力仍由 NeoFlow 编排层负责，不在 NeoTask 内实现：DAG 工作流、条件分支、并行编排、动态路由、插件系统、独立 Web UI、多租户隔离。
 
@@ -380,8 +380,8 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 - 1.6 的持久化事件默认关闭，关闭时行为与 1.5.x 一致；开启后只支持 `running_persist_delay=0`。
 - 1.7 的 `wait_all()` 返回列表而非字典；升级前搜索并迁移依赖旧返回结构的调用。
 - 1.2.1 改变了预取空队列与队列批量的内部实现，行为兼容；依赖内部计数或日志格式的自定义监控需要在预发复测。
-- 不要把规划项写进生产依赖；2.0 目前为预发布版本，不要直接替换生产中的 1.13.1 稳定版。
-- 2.0 为增量能力：新增 `neotask[flow]` extra 与 `neotask.flow` 子包，不从 `neotask/__init__.py` 导出；未调用 `FlowIntegration.attach()` 时无行为变化。入站要求 SQLite / Redis 存储，出站默认要求开启持久化事件，多节点共享执行要求 Redis（D8）；试用 2.0.0rc1 前请阅读 [2.0 升级指南](./flow/upgrade-guide.md) 与 [执行面配置参考](./flow/configuration.md)。
+- 不要把规划项写进生产依赖；2.0 目前为预发布版本，不要直接替换生产中的 {{v1.version}} 稳定版。
+- 2.0 为增量能力：新增 `neotask[flow]` extra 与 `neotask.flow` 子包，不从 `neotask/__init__.py` 导出；未调用 `FlowIntegration.attach()` 时无行为变化。入站要求 SQLite / Redis 存储，出站默认要求开启持久化事件，多节点共享执行要求 Redis（D8）；试用 {{v2.version}} 前请阅读 [2.0 升级指南](./flow/upgrade-guide.md) 与 [执行面配置参考](./flow/configuration.md)。
 
 ## 版本与文档路径
 
@@ -389,14 +389,14 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 
 | 文档入口 | 路径 | 说明 |
 | --- | --- | --- |
-| 最新版本线（2.x） | `/docs/v2.0/` | 2.0.0rc1 预发布文档（执行面接入、升级指南与 1.x 基线） |
+| 最新版本线（2.x） | `/docs/v2.0/` | {{v2.version}} 预发布文档（执行面接入、升级指南与 1.x 基线） |
 | latest 别名 | `/docs/latest/` | 始终指向最新版本线；当前指向 `/docs/v2.0/` |
-| 1.x 稳定版快照 | `/docs/v1.0/` | 1.13.1 稳定版文档；生产使用请固定此路径 |
+| 1.x 稳定版快照 | `/docs/v1.0/` | {{v1.version}} 稳定版文档；生产使用请固定此路径 |
 
 升级到任意 1.x 版本后，可继续使用 `/docs/latest/` 获取最新文档，或使用 `/docs/v1.0/` 固定到稳定版；历史行为以对应版本的更新日志为准。2.0.0 稳定版发布前，生产环境请以 `/docs/v1.0/` 为准。
 
 :::note
 
-**版本策略**：1.0–1.13 统归于 `/docs/v1.0/` 版本线；当前 `/docs/v2.0/` 与 `/docs/latest/` 指向 2.x 文档线（2.0.0rc1 预发布），`/docs/v1.0/` 保留 1.x 稳定版快照。2.0.0 稳定版发布后会更新路线图状态与版本号。
+**版本策略**：1.0–1.13 统归于 `/docs/v1.0/` 版本线；当前 `/docs/v2.0/` 与 `/docs/latest/` 指向 2.x 文档线（{{v2.version}} 预发布），`/docs/v1.0/` 保留 1.x 稳定版快照。2.0.0 稳定版发布后会更新路线图状态与版本号。
 
 :::

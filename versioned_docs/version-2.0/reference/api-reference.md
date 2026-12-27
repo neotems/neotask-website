@@ -6,7 +6,7 @@ sidebar_label: "API 参考"
 sidebar_position: 1
 ---
 
-公开入口为 `TaskPool` 与 `TaskScheduler`。除特别标注外，每个同步方法都有一个同名的 `_async` 版本，参数与返回值一致。当前文档基线为 1.13.1；表格中的版本标注表示该能力从哪个版本开始提供。2.0 在 1.13.1 基线上增量增加**执行面接入**（2.0.0rc1 预发布）与任务级暂停/恢复，入口见文末 [2.0 执行面接入 API](#flow-api)。
+公开入口为 `TaskPool` 与 `TaskScheduler`。除特别标注外，每个同步方法都有一个同名的 `_async` 版本，参数与返回值一致。当前文档基线为 {{v1.version}}；表格中的版本标注表示该能力从哪个版本开始提供。2.0 在 {{v1.version}} 基线上增量增加**执行面接入**（{{v2.version}} 预发布）与任务级暂停/恢复，入口见文末 [2.0 执行面接入 API](#flow-api)。
 
 ```python
 from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig, TaskQuery
@@ -403,11 +403,11 @@ neotask events --storage redis --redis-url redis://127.0.0.1:6379/0 \
 
 1.3–1.7 新增的导出：`wait_for_signal` / `wait_for_signal_sync`、`GroupLimit`、`EventStoreConfig`、`EventRecord`、`TaskQuery`，以及异常 `UnknownGroupError`、`EventStoreFullError`、`EventCursorExpiredError`、`WaitAllTimeoutError`、`InvalidTaskFieldError`、`IdempotencyConflictError`、`UnsupportedQueryError`。1.8 新增执行器扩展接口 `neotask.executor.TaskExecutor`、`get_registry` 与 `ExecutorNotFoundError`（注册名通过 `config.executor_type` 引用）；1.11 新增 `RetryPolicy`、`ParentTaskNotFoundError`、`ParentTaskNotSuccessError` 与 `InvalidPriorityError`；1.13 新增 `remaining_budget`、`NonRetryableError`、`WaitAnyTimeoutError` 与 `WaitStreamTimeoutError`。操作台 `WebUIServer` 不在一级导出，需从 `neotask.web.server` 导入。完整列表见 `neotask.__all__`。
 
-## 2.0 执行面接入 API（2.0.0rc1） {#flow-api}
+## 2.0 执行面接入 API（{{v2.version}}） {#flow-api}
 
-> 状态：**2.0.0rc1 预发布（已发布 PyPI）**。2.0.0rc1 包含下列公开入口与核心运行组件，并已通过真实 NeoFlow 0.3 联调；RC 接口与默认值可能根据反馈微调。完整字段与语义见 [2.0 升级指南](../flow/upgrade-guide.md)、[NeoFlow 执行面接入](../flow/neoflow-integration.md)、[投递语义与三端口模型](../flow/delivery-semantics.md)、[执行面配置参考](../flow/configuration.md) 与 [端口协议与错误码](../flow/ports-and-errors.md)。
+> 状态：**{{v2.version}} 预发布（已发布 PyPI）**。{{v2.version}} 包含下列公开入口与核心运行组件，并已通过真实 NeoFlow 0.3 联调；RC 接口与默认值可能根据反馈微调。完整字段与语义见 [2.0 升级指南](../flow/upgrade-guide.md)、[NeoFlow 执行面接入](../flow/neoflow-integration.md)、[投递语义与三端口模型](../flow/delivery-semantics.md)、[执行面配置参考](../flow/configuration.md) 与 [端口协议与错误码](../flow/ports-and-errors.md)。
 
-`neotask.flow` 为独立子包，**不从** `neotask/__init__.py` 导出；未 attach 时无任何后台循环或连接开销。依赖通过 extra `neotask[flow]` 安装（`redis>=4.5.0,<8`）；RC 安装使用 `pip install "neotask[flow]==2.0.0rc1"`。
+`neotask.flow` 为独立子包，**不从** `neotask/__init__.py` 导出；未 attach 时无任何后台循环或连接开销。依赖通过 extra `neotask[flow]` 安装（`redis>=4.5.0,<8`）；RC 安装使用 `pip install "neotask[flow]=={{v2.version}}"`。
 
 ```python
 from neotask import TaskPool, TaskPoolConfig

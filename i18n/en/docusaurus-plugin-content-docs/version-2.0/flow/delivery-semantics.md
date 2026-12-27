@@ -6,15 +6,15 @@ sidebar_label: "Delivery semantics"
 sidebar_position: 2
 ---
 
-> Status: **2.0.0rc1 pre-release (published on PyPI)**
+> Status: **{{v2.version}} pre-release (published on PyPI)**
 >
-> This page describes the execution plane semantics implemented in 2.0.0rc1: three ports plus the `ExecutionChannel` active port, Redis Streams and HTTPS Webhook adapters, multi-target outbound, task-level pause/resume, observability and chaos / performance validation. See the [2.0 upgrade guide](./upgrade-guide.md) for upgrade and installation.
+> This page describes the execution plane semantics implemented in {{v2.version}}: three ports plus the `ExecutionChannel` active port, Redis Streams and HTTPS Webhook adapters, multi-target outbound, task-level pause/resume, observability and chaos / performance validation. See the [2.0 upgrade guide](./upgrade-guide.md) for upgrade and installation.
 
 The core questions behind execution plane integration are: **execute each task once, deliver events at least once, and never corrupt state through crashes or redispatch**. 2.0 decouples transport details from the core scheduler through three ports and constrains inbound, outbound and registration behavior with a set of invariants. For setup, see [NeoFlow execution plane integration](./neoflow-integration.md).
 
 ## The three-port model {#three-ports}
 
-All ports are `@runtime_checkable` `Protocol`s and transport-agnostic. 2.0.0rc1 provides Redis Streams adapters (inbound / outbound / registry / execution coordination) and HTTPS Webhook adapters (outbound and registry); the four ports can mix transports.
+All ports are `@runtime_checkable` `Protocol`s and transport-agnostic. {{v2.version}} provides Redis Streams adapters (inbound / outbound / registry / execution coordination) and HTTPS Webhook adapters (outbound and registry); the four ports can mix transports.
 
 | Port | Direction | Key methods | Notes |
 | --- | --- | --- | --- |
@@ -236,7 +236,7 @@ D8 defines deployment boundaries for each storage backend:
 
 ## Notes and recommendations
 
-- 2.0.0rc1 is a pre-release: keep using the 1.13.1 stable release in production; RC defaults and boundaries may change based on feedback.
+- {{v2.version}} is a pre-release: keep using the {{v1.version}} stable release in production; RC defaults and boundaries may change based on feedback.
 - Handlers must be idempotent: redispatch and recovery of the original node can both cause duplicate execution; fence and assignment generation only reject stale results, never roll back side effects.
 - Outbound is at least once: receivers deduplicate by `event_id` and advance state by `task_id` + monotonic `sequence`; do not rely on arrival order.
 - Control commands validate `assignment_id + fencing_token`; task-level pause/resume persists `PAUSED` for a single task, while instance-level pause/resume without `task_id` affects only local polling and admission.

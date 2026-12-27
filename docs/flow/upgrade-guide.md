@@ -1,14 +1,14 @@
 ---
-title: "从 1.x 升级到 2.0（2.0.0rc1）"
-description: "NeoTask 2.0.0rc1 升级指南：安装、可选执行面接入、Webhook 与多目标出站、任务级暂停/恢复、可观测性、验证与回退到 1.x。"
+title: "从 1.x 升级到 2.0（{{v2.version}}）"
+description: "NeoTask {{v2.version}} 升级指南：安装、可选执行面接入、Webhook 与多目标出站、任务级暂停/恢复、可观测性、验证与回退到 1.x。"
 slug: /flow-upgrade-guide
 sidebar_label: "2.0 升级指南"
 sidebar_position: 5
 ---
 
-> 适用版本：从 NeoTask v1.13.1 及任意 1.x 升级到 v2.0.0rc1（可选执行面接入）。
+> 适用版本：从 NeoTask v{{v1.version}} 及任意 1.x 升级到 v{{v2.version}}（可选执行面接入）。
 >
-> 状态：**2.0.0rc1 预发布**，已发布到 PyPI。`pip install neotask` 默认仍解析到 1.x 稳定版；需要试用 RC 请显式安装 `neotask==2.0.0rc1` 或 `pip install --pre "neotask>=2,<3"`。
+> 状态：**{{v2.version}} 预发布**，已发布到 PyPI。`pip install neotask` 默认仍解析到 1.x 稳定版；需要试用 RC 请显式安装 `neotask=={{v2.version}}` 或 `pip install --pre "neotask>=2,<3"`。
 >
 > 相关文档：[NeoFlow 执行面接入](./neoflow-integration.md)、[执行面配置参考](./configuration.md)、[投递语义与三端口模型](./delivery-semantics.md)、[端口协议与错误码](./ports-and-errors.md)、[HelpenX 契约适配](../start/helpenx-contract-adapter.md#version-compatibility)。
 
@@ -24,26 +24,26 @@ sidebar_position: 5
 
 ```bash
 # 1.x 稳定版保持不变
-pip install -U "neotask>=1.13,<2"
+pip install -U "neotask>={{v1.minor}},<2"
 
-# 安装 2.0.0rc1 预发布（需要显式指定，默认 pip install 仍解析到 1.x）
-pip install "neotask==2.0.0rc1"
+# 安装 {{v2.version}} 预发布（需要显式指定，默认 pip install 仍解析到 1.x）
+pip install "neotask=={{v2.version}}"
 
 # 或允许预发布并约束 2.x
 pip install --pre "neotask>=2,<3"
 
 # 安装执行面接入（声明 redis 依赖，供 Redis Streams 适配器使用）
-pip install "neotask[flow]==2.0.0rc1"
+pip install "neotask[flow]=={{v2.version}}"
 
 # 或安装完整扩展
-pip install "neotask[full]==2.0.0rc1"
+pip install "neotask[full]=={{v2.version}}"
 ```
 
 Webhook 适配器只使用 Python 标准库（`http.client` / `ssl` / `socket` / `asyncio`），不引入新的第三方 HTTP 依赖。`aiosqlite` 与 `croniter` 仍是唯一强制依赖，其余 extras 与 v1.13 一致。
 
 ## 3. 最小升级路径 {#minimal-path}
 
-1. 保持现有 1.x 代码与配置不变，升级到 `neotask 2.0.0rc1` 并运行原有测试与示例，确认没有行为变化。
+1. 保持现有 1.x 代码与配置不变，升级到 `neotask {{v2.version}}` 并运行原有测试与示例，确认没有行为变化。
 2. 需要接入 NeoFlow 时，在 `pool.start()` 之前调用 `FlowIntegration.attach`：
 
 ```python
@@ -201,11 +201,11 @@ PYTHONPATH=src python examples/41_flow_port_resilience.py
 - SQLite 仅支持单节点执行与单写入者；多节点共享执行需要 Redis；
 - Redis Streams 适配器需要 Redis 7+；v1.13 的 Redis 队列/锁/多进程仍可使用原有 Redis 配置；
 - 沙箱策略当前 fail-closed，沙箱能力由可选伴随组件 `neotask-sandbox` 提供；
-- Webhook `Content-Encoding: gzip` 协商在 2.0.0rc1 默认不开启。
+- Webhook `Content-Encoding: gzip` 协商在 {{v2.version}} 默认不开启。
 
 ## 注意事项与建议
 
-- 生产环境当前仍建议使用 1.13.1 稳定版；2.0.0rc1 仅用于验证执行面接入与收集反馈，升级前先在预发环境验证。
+- 生产环境当前仍建议使用 {{v1.version}} 稳定版；{{v2.version}} 仅用于验证执行面接入与收集反馈，升级前先在预发环境验证。
 - 如果只使用基础任务队列能力，无需升级到 2.0；`TaskPool` / `TaskScheduler` 的公开行为与性能路径保持不变。
 - 使用 `neotask[flow]` 时确认入站为 SQLite / Redis、出站已启用持久化事件；不要依赖尚未稳定冻结的 RC 默认值。
 - 更多字段与语义见 [执行面配置参考](./configuration.md)、[投递语义与三端口模型](./delivery-semantics.md)、[端口协议与错误码](./ports-and-errors.md) 与 [NeoFlow 执行面接入](./neoflow-integration.md)。

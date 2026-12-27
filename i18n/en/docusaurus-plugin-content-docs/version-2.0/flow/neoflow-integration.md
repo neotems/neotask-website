@@ -1,14 +1,14 @@
 ---
 title: "NeoFlow execution plane integration (2.0)"
-description: "How the NeoTask 2.0.0rc1 execution plane cooperates with the NeoFlow control plane: four ports, Redis Streams and HTTPS Webhook adapters, topic mapping, inbound validation, outbound delivery, observability and end-to-end validation."
+description: "How the NeoTask {{v2.version}} execution plane cooperates with the NeoFlow control plane: four ports, Redis Streams and HTTPS Webhook adapters, topic mapping, inbound validation, outbound delivery, observability and end-to-end validation."
 slug: /neoflow-integration
 sidebar_label: "NeoFlow integration"
 sidebar_position: 1
 ---
 
-> Status: **2.0.0rc1 pre-release (published on PyPI)**. End-to-end validation against real NeoFlow 0.3 control plane + Redis Streams + SQLite execution plane passed on 2026-12-21 / 12-22, covering task success, cancellation, lease renewal, checkpoint reporting, inventory reporting and task-level pause/resume. HTTPS Webhook adapters, multi-target outbound and observability are implemented and covered by unit/integration tests.
+> Status: **{{v2.version}} pre-release (published on PyPI)**. End-to-end validation against real NeoFlow 0.3 control plane + Redis Streams + SQLite execution plane passed on 2026-12-21 / 12-22, covering task success, cancellation, lease renewal, checkpoint reporting, inventory reporting and task-level pause/resume. HTTPS Webhook adapters, multi-target outbound and observability are implemented and covered by unit/integration tests.
 >
-> The wire protocol follows HelpenX Shared Contracts `0.4.0` and NeoFlow `internal/protocol`. See the [2.0 upgrade guide](./upgrade-guide.md) for installation, security boundaries and rollback.
+> The wire protocol follows HelpenX Shared Contracts `{{contracts.version}}` and NeoFlow `internal/protocol`. See the [2.0 upgrade guide](./upgrade-guide.md) for installation, security boundaries and rollback.
 
 ## Role and division of labor
 
@@ -228,12 +228,12 @@ Five real NeoFlow integration cases passed on 2026-12-22, covering:
 ## Not yet covered (follow-up phases) {#not-covered}
 
 - Sandbox capability is still provided by a companion package; sandbox policies currently fail closed.
-- `Content-Encoding: gzip` negotiation is off by default in 2.0.0rc1.
+- `Content-Encoding: gzip` negotiation is off by default in {{v2.version}}.
 - Interface details and defaults will keep being refined from RC feedback before the stable 2.0.0 release.
 
 ## Notes and recommendations
 
-- 2.0.0rc1 is a pre-release; keep using the 1.13.1 stable release in production. RC defaults and boundaries may change based on feedback.
+- {{v2.version}} is a pre-release; keep using the {{v1.version}} stable release in production. RC defaults and boundaries may change based on feedback.
 - `TaskPool` must use SQLite or Redis storage for inbound; Memory raises `ValueError`. Outbound requires `EventStoreConfig.enabled=True` by default and fails fast without it, with no fallback.
 - Handlers must be idempotent: control plane redispatch and original node recovery can both cause duplicate execution; fencing tokens and assignment generation only prevent stale results from overwriting newer state and do not roll back side effects.
 - Thread / process executors only support cooperative cancellation; fencing is the final guard against stale results being persisted.

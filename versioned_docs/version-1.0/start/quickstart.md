@@ -1,6 +1,6 @@
 ---
 title: "快速开始"
-description: "安装 NeoTask 1.13.1，提交第一个任务，并选择同步、异步或上下文管理器用法。"
+description: "安装 NeoTask {{v1.version}}，提交第一个任务，并选择同步、异步或上下文管理器用法。"
 slug: /quickstart
 sidebar_label: "快速开始"
 sidebar_position: 1
@@ -34,10 +34,10 @@ pip install neotask
 
 ```bash
 python -c "import neotask; print(neotask.__version__)"
-# 1.13.1
+# {{v1.version}}
 
 neotask --version
-# neotask 1.13.1
+# neotask {{v1.version}}
 ```
 
 如果导入失败，先确认当前 Python 环境与安装位置一致。Redis 后端和系统指标是可选依赖，未安装时不影响内存模式运行。1.0.8 起安装包提供 `neotask` 命令行入口，支持版本查询与轻量基准；完整基准与 API 说明见 [性能基准](../reference/benchmarks.md)。

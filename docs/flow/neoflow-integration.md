@@ -1,14 +1,14 @@
 ---
 title: "NeoFlow 执行面接入（2.0）"
-description: "NeoTask 2.0.0rc1 执行面与 NeoFlow 控制面的协作方式：四端口、Redis Streams 与 HTTPS Webhook 适配器、消息主题映射、入站校验、出站投递、可观测性与联调验证。"
+description: "NeoTask {{v2.version}} 执行面与 NeoFlow 控制面的协作方式：四端口、Redis Streams 与 HTTPS Webhook 适配器、消息主题映射、入站校验、出站投递、可观测性与联调验证。"
 slug: /neoflow-integration
 sidebar_label: "NeoFlow 执行面接入"
 sidebar_position: 1
 ---
 
-> 状态：**2.0.0rc1 预发布（已发布 PyPI）**。2026-12-21 / 12-22 已通过真实 NeoFlow 0.3 控制面 + Redis Streams + SQLite 执行面联调，覆盖任务成功闭环、取消、Lease 续期、Checkpoint 上报、Inventory 上报与任务级暂停/恢复；HTTPS Webhook 适配器、多目标出站与可观测性已实现并通过单元/集成测试。
+> 状态：**{{v2.version}} 预发布（已发布 PyPI）**。2026-12-21 / 12-22 已通过真实 NeoFlow 0.3 控制面 + Redis Streams + SQLite 执行面联调，覆盖任务成功闭环、取消、Lease 续期、Checkpoint 上报、Inventory 上报与任务级暂停/恢复；HTTPS Webhook 适配器、多目标出站与可观测性已实现并通过单元/集成测试。
 >
-> 线协议以 HelpenX Shared Contracts `0.4.0` 与 NeoFlow `internal/protocol` 为准。升级、安装、安全边界与回退见 [2.0 升级指南](./upgrade-guide.md)。
+> 线协议以 HelpenX Shared Contracts `{{contracts.version}}` 与 NeoFlow `internal/protocol` 为准。升级、安装、安全边界与回退见 [2.0 升级指南](./upgrade-guide.md)。
 
 ## 定位与分工
 
@@ -228,12 +228,12 @@ NEOFLOW_E2E_REDIS_ENVIRONMENT="development" \
 ## 尚未覆盖（后续阶段） {#not-covered}
 
 - 沙箱能力仍由伴随组件提供，当前对沙箱策略 fail-closed。
-- `Content-Encoding: gzip` 协商在 2.0.0rc1 默认不开启。
+- `Content-Encoding: gzip` 协商在 {{v2.version}} 默认不开启。
 - 2.0.0 稳定版发布前会继续根据 RC 反馈修正接口细节与默认值。
 
 ## 注意事项与建议
 
-- 2.0.0rc1 为预发布版本，生产环境请继续使用 1.13.1 稳定版；RC 默认与边界可能随反馈调整。
+- {{v2.version}} 为预发布版本，生产环境请继续使用 {{v1.version}} 稳定版；RC 默认与边界可能随反馈调整。
 - `TaskPool` 必须启用 SQLite 或 Redis 存储才能接入入站；内存后端会抛 `ValueError`。出站默认要求 `EventStoreConfig.enabled=True`，未开启时 fail-fast，不做降级。
 - Handler 必须幂等：控制面重派与原节点恢复都可能造成重复执行；fencing token 与 assignment generation 只保证旧结果不覆盖新状态，不回滚已发生的副作用。
 - 线程 / 进程执行器只能协作取消，fence 是旧结果不落库的最终保障。
