@@ -101,7 +101,7 @@ const config: Config = {
               label: 'v2.x',
               path: 'v2.0',
               badge: true,
-              // 2.0 尚未发布，状态说明由 v2.x 文档总览与路线图明确标注
+              // 2.0.0rc1 预发布中，状态说明由 v2.x 文档总览与路线图明确标注
               banner: 'none',
             },
             '1.0': {

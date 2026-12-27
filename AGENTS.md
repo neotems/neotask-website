@@ -14,7 +14,7 @@
 | 技术博客 | https://pengline.cn |
 | 联系邮箱 | neopen.dev@gmail.com |
 | 产品定位 | 轻量级 Python 异步任务队列，可嵌入应用，无需额外部署中间件 |
-| 文档基线 | 稳定版 NeoTask **1.13.0**（2026-12-20）；2.x 文档线为 **2.0 开发中**（未发布 PyPI，2.x 分支已实现执行面接入核心组件与 NeoFlow Redis Streams 适配器）；Python **≥ 3.10**（已验证 3.10–3.13），许可证 **Apache-2.0** |
+| 文档基线 | 稳定版 NeoTask **1.13.0**（2026-12-20）；2.x 文档线为 **2.0.0rc1 预发布**（已发布 PyPI，含四端口执行面接入、HTTPS Webhook、多目标出站、任务级暂停/恢复与可观测性）；Python **≥ 3.10**（已验证 3.10–3.13），许可证 **Apache-2.0** |
 
 技术栈：Docusaurus 3 + React 18 + TypeScript，Node.js 20（GitHub Actions 使用 Node 20），本地全文检索使用 `@easyops-cn/docusaurus-search-local`，Mermaid 图表 + 客户端缩放预览。
 
@@ -36,7 +36,7 @@ npm run serve          # 预览构建产物
 | 路径 | 说明 |
 | --- | --- |
 | `docs/` | 最新文档线工作副本，必须与最新快照（当前 `versioned_docs/version-2.0/`）保持一致 |
-| `versioned_docs/version-2.0/` | 最新版本线（2.x）快照：1.13.0 基线 + 2.0 执行面接入（`flow/` 分类，开发中）；`latest` 与 `/docs/v2.0/` 指向它 |
+| `versioned_docs/version-2.0/` | 最新版本线（2.x）快照：1.13.0 基线 + 2.0.0rc1 执行面接入（`flow/` 分类，含升级指南）；`latest` 与 `/docs/v2.0/` 指向它 |
 | `versioned_docs/version-1.0/` | 1.x 稳定版快照；`1.0` 版本线承载全部 1.x 文档（1.0–1.13，当前 1.13.0） |
 | `i18n/en/docusaurus-plugin-content-docs/version-2.0/` | 2.x 英文翻译，与中文 2.0 快照逐页对应（新增 `flow/` 四页） |
 | `i18n/en/docusaurus-plugin-content-docs/version-1.0/` | 1.x 英文翻译，与中文 1.x 快照逐页对应 |
@@ -53,9 +53,9 @@ npm run serve          # 预览构建产物
 
 ## 文档版本与内容规则
 
-1. **版本路径规则（硬约束）**：保留各版本独立路径（当前 `/docs/v2.0/`、`/docs/v1.0/`），同时提供 `/docs/latest/` 别名指向最新文档线（当前为 v2.x，2.0 开发中）。`latest` 路径、页脚与导航均从 `versions.json` 推导，升级时只调整 `versions.json` 与 `docusaurus.config.ts` 版本映射，不要手写版本路径或修改外部链接。
+1. **版本路径规则（硬约束）**：保留各版本独立路径（当前 `/docs/v2.0/`、`/docs/v1.0/`），同时提供 `/docs/latest/` 别名指向最新文档线（当前为 v2.x，2.0.0rc1 预发布）。`latest` 路径、页脚与导航均从 `versions.json` 推导，升级时只调整 `versions.json` 与 `docusaurus.config.ts` 版本映射，不要手写版本路径或修改外部链接。
 2. **快照同步**：`docs/` 必须与最新快照 `versioned_docs/version-2.0/` 保持一致；修改 2.x 文档时同步英文 `i18n/en/docusaurus-plugin-content-docs/version-2.0/`。历史快照 `versioned_docs/version-1.0/` 与英文 `version-1.0/` 仅做必要的状态纠偏（如 2.0 状态），不把新能力回填到 1.x 快照。中文为准，英文保持同等信息量。
-3. **版本状态准确**：区分已交付、开发中、规划中、后移 / 不在范围；roadmap 与正文、API 参考、首页展示必须一致。2.x 文档线须明确标注「2.0 开发中，未发布 PyPI」，生产使用指向 `/docs/v1.0/`（1.13.0 稳定版）；不要把 2.0 开发中/待续能力写成已交付能力。
+3. **版本状态准确**：区分已交付、预发布、规划中、后移 / 不在范围；roadmap 与正文、API 参考、首页展示必须一致。2.x 文档线须明确标注「2.0.0rc1 预发布」，生产使用指向 `/docs/v1.0/`（1.13.0 稳定版）；不要把 RC 能力写成稳定版，也不要把 1.x 未包含的能力写进 1.0 快照。
 4. **功能描述真实**：只描述 NeoTask 实际能力与边界，不写不存在的功能或未交付计划作为现有特性（例如：预算护栏是协作式、不中断在途调用；不支持多父 DAG；不提供跨进程速率限制）。
 5. **官网文档风格**：清晰易懂、少废话、有依据、可让人信服；每个知识点尽量包含「使用场景」「注意事项与建议」；参数/字段优先用表格，避免大段内部实现清单。参考页可完整，说明页要精简。
 6. **API 与源码对齐**：新增能力时同步更新首页能力卡片、API 参考、配置参考、术语表、路线图与相关专题页；发布新版本时更新页脚 `status` 与首页版本公告。
@@ -81,8 +81,8 @@ npm run serve          # 预览构建产物
 
 ## 内容特别说明
 
-- NeoTask 的文档直接对应 `neopen/neotask` 的公开能力：1.x 稳定基线 1.13.0（`versioned_docs/version-1.0/`），2.x 文档线为 2.0 开发中（`versioned_docs/version-2.0/`，事实来源为产品仓库 `origin/releases/release_2.x` 分支的 `docs/neotask-v2.0-*.md` 与 `src/neotask/flow/`）。新增或调整版本时同步更新 `docs/`、对应版本快照、英文翻译、首页与页脚。
-- 首页与页脚均从 `versions.json` 读取版本（如 `DOCS_PATH = /docs/v${versions[0]}`），不要硬编码版本路径；首页与页脚展示的最新稳定版公告/状态仍为 1.13.0，不要因 latest 指向 2.x 而把 2.0 写成已发布。
-- 2.0 执行面接入事实基线（2026-12-21 联调）：`neotask.flow` 子包与 `neotask[flow]` extra（`redis>=4.5.0,<8`）、三端口 `TaskSource` / `EventSink` / `InstanceRegistry`（及 `EventSource`）、`FlowIntegration.attach()`、`TaskPool.add_pool_component()`、Delivery State 三后端、`NeoFlowAdapter`（Redis Streams）已实现并通过真实 NeoFlow 0.3 联调；HTTPS webhook（D3）、Lease 续期/Checkpoint/Inventory 主动端口、C6 指标/混沌/性能待续；2.0 尚未发布 PyPI（`pyproject.toml` 仍为 1.13.0）。
+- NeoTask 的文档直接对应 `neopen/neotask` 的公开能力：1.x 稳定基线 1.13.0（`versioned_docs/version-1.0/`），2.x 文档线为 2.0.0rc1 预发布（`versioned_docs/version-2.0/`，事实来源为产品仓库 `origin/releases/release_2.x` 分支的 `docs/neotask-v2.0-*.md` 与 `src/neotask/flow/`）。新增或调整版本时同步更新 `docs/`、对应版本快照、英文翻译、首页与页脚。
+- 首页与页脚均从 `versions.json` 读取版本（如 `DOCS_PATH = /docs/v${versions[0]}`），不要硬编码版本路径；首页与页脚展示的稳定版状态仍为 1.13.0，同时标注 2.0.0rc1 为预发布，不要把 RC 写成稳定版。
+- 2.0.0rc1 事实基线（2026-12-22 联调完成，2026-12-26 发布）：`neotask.flow` 子包与 `neotask[flow]` extra（`redis>=4.5.0,<8`）、四端口 `TaskSource` / `EventSink` / `EventSource` / `InstanceRegistry` / `ExecutionChannel`、`FlowIntegration.attach()`、`TaskPool.add_pool_component()`、`FlowConfig`（`inbound` / `outbound` / `extra_outbounds` / `registry` / `execution`）、Delivery State 三后端、`NeoFlowAdapter`（Redis Streams，含 `NeoFlowExecutionChannel`）、HTTPS Webhook（`WebhookEventSink` / `WebhookInstanceRegistry`）、任务级 `PAUSED` 暂停/恢复（`TaskPool.pause_task` / `resume_task`）与四端口指标/结构化日志均已实现；`2.0.0rc1` 已发布 PyPI 预发布，稳定版仍为 1.13.0。
 - 1.12–1.13 的关键能力与边界：`production()` 生产预设、`wait_any` / `wait_all` 完成通知快路径、`iter_results_async` / `as_completed` 流式回收、`max_cost` / `max_tokens` 预算护栏（严格大于触发 `BUDGET_EXCEEDED`，不重试、不进死信、不中断在途调用）、`NonRetryableError` 与 `report_failure(..., retryable=True)` 失败分类。描述新能力前先核对产品源码与发布说明。
 - 文档中提到 `pool.report_failure` 与执行体内 `report_failure` 签名不同、进程执行器不透传 ContextVar 等细节时，必须与源码一致。
