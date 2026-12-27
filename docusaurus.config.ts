@@ -9,6 +9,33 @@ const LATEST_DOCS_PATH = `/docs/v${latestVersion}`;
 const DOCS_VERSION_SEGMENT = LATEST_DOCS_PATH;
 const EN_DOCS_VERSION_SEGMENT = `/en${LATEST_DOCS_PATH}`;
 
+type ReleaseVersions = {
+  v1: {version: string; releasedAt: string};
+  v2: {version: string; releasedAt: string};
+  contracts: {version: string};
+};
+const releaseVersions: ReleaseVersions = require('./src/constants/release-versions.json');
+const minorOf = (version: string): string => version.split('.').slice(0, 2).join('.');
+const RELEASE_TOKENS: Record<string, string> = {
+  'v1.version': releaseVersions.v1.version,
+  'v1.releasedAt': releaseVersions.v1.releasedAt,
+  'v1.minor': minorOf(releaseVersions.v1.version),
+  'v2.version': releaseVersions.v2.version,
+  'v2.releasedAt': releaseVersions.v2.releasedAt,
+  'v2.minor': minorOf(releaseVersions.v2.version),
+  'contracts.version': releaseVersions.contracts.version,
+};
+const RELEASE_TOKEN_RE = /\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g;
+
+const replaceReleaseTokens = (fileContent: string, filePath: string): string =>
+  fileContent.replace(RELEASE_TOKEN_RE, (match, key: string) => {
+    const value = RELEASE_TOKENS[key];
+    if (value === undefined) {
+      throw new Error(`Unknown release token "${match}" in ${filePath}`);
+    }
+    return value;
+  });
+
 const EN_CATEGORY_LABELS: Record<string, string> = {
   开始使用: 'Get started',
   核心概念: 'Core concepts',
@@ -41,6 +68,20 @@ const config: Config = {
   onBrokenLinks: 'throw',
   markdown: {
     mermaid: true,
+    preprocessor: ({fileContent, filePath}: {fileContent: string; filePath: string}) =>
+      replaceReleaseTokens(fileContent, filePath),
+    parseFrontMatter: async ({
+      fileContent,
+      filePath,
+      defaultParseFrontMatter,
+    }: {
+      fileContent: string;
+      filePath: string;
+      defaultParseFrontMatter: (params: {fileContent: string}) => Promise<{
+        content: string;
+        frontMatter: Record<string, unknown>;
+      }>;
+    }) => defaultParseFrontMatter({fileContent: replaceReleaseTokens(fileContent, filePath)}),
     hooks: {
       onBrokenMarkdownLinks: 'warn',
     },

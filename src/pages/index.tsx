@@ -6,8 +6,10 @@ import CodeBlock from '@theme/CodeBlock';
 import Heading from '@theme/Heading';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import versions from '../../versions.json';
+import releaseVersions from '../constants/release-versions.json';
 import styles from './index.module.css';
 
+const {v1: STABLE_RELEASE, v2: PRERELEASE} = releaseVersions;
 const DOCS = `/docs/v${versions[0]}`;
 const GITHUB = 'https://github.com/neopen/neotask';
 const PYPI = 'https://pypi.org/project/neotask/';
@@ -199,7 +201,7 @@ pool.start()`,
 
 const COPY = {
   'zh-Hans': {
-    announce: 'NeoTask v2.0.0rc1 预发布 · NeoFlow 执行面接入',
+    announce: `NeoTask v${PRERELEASE.version} 预发布 · NeoFlow 执行面接入`,
     announceLink: '查看升级指南',
     eyebrow: '轻量级 Python 异步任务队列',
     heroA: '把异步任务从',
@@ -408,7 +410,7 @@ const COPY = {
     benchLink: '查看完整基准与方法',
     docsEyebrow: '文档',
     docsTitle: '从安装到多节点，一条路径走完',
-    docsLede: '文档同时提供版本路径与 latest 别名：/docs/latest/ 始终指向最新文档线（当前 v2.x，2.0.0rc1 预发布），/docs/v1.0/ 保留 1.13.1 稳定版快照，/docs/v2.0/ 为 2.x 快照；生产使用请固定 /docs/v1.0/。',
+    docsLede: `文档同时提供版本路径与 latest 别名：/docs/latest/ 始终指向最新文档线（当前 v2.x，${PRERELEASE.version} 预发布），/docs/v1.0/ 保留 ${STABLE_RELEASE.version} 稳定版快照，/docs/v2.0/ 为 2.x 快照；生产使用请固定 /docs/v1.0/。`,
     docsLinks: [
       {cat: '开始', title: '快速开始', desc: '安装、校验与第一个任务', slug: 'quickstart'},
       {cat: '开始', title: '配置参考', desc: '并发、超时、存储与重试参数', slug: 'configuration'},
@@ -452,7 +454,7 @@ const COPY = {
     codeLink: '查看快速开始',
   },
   en: {
-    announce: 'NeoTask v2.0.0rc1 pre-release · NeoFlow execution plane',
+    announce: `NeoTask v${PRERELEASE.version} pre-release · NeoFlow execution plane`,
     announceLink: 'Read the upgrade guide',
     eyebrow: 'Lightweight async task queue for Python',
     heroA: 'Turn async work from ',
@@ -661,7 +663,7 @@ const COPY = {
     benchLink: 'Read the full benchmark',
     docsEyebrow: 'Documentation',
     docsTitle: 'From install to multi-node, one path',
-    docsLede: 'Docs offer both version paths and a latest alias: /docs/latest/ always points to the newest documentation line (currently v2.x, with 2.0.0rc1 as a pre-release), /docs/v1.0/ keeps the 1.13.1 stable snapshot, and /docs/v2.0/ keeps the 2.x snapshot; pin /docs/v1.0/ for production.',
+    docsLede: `Docs offer both version paths and a latest alias: /docs/latest/ always points to the newest documentation line (currently v2.x, with ${PRERELEASE.version} as a pre-release), /docs/v1.0/ keeps the ${STABLE_RELEASE.version} stable snapshot, and /docs/v2.0/ keeps the 2.x snapshot; pin /docs/v1.0/ for production.`,
     docsLinks: [
       {cat: 'Start', title: 'Quickstart', desc: 'Install, verify, first task', slug: 'quickstart'},
       {cat: 'Start', title: 'Configuration', desc: 'Concurrency, timeouts, storage, retries', slug: 'configuration'},

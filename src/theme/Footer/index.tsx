@@ -2,6 +2,7 @@ import React from 'react';
 import Link from '@docusaurus/Link';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import versions from '../../../versions.json';
+import releaseVersions from '../../constants/release-versions.json';
 
 const GITHUB = 'https://github.com/neopen/neotask';
 const PYPI = 'https://pypi.org/project/neotask/';
@@ -17,7 +18,7 @@ const copy = {
         嵌入你的应用，不需要额外部署中间件。
       </>
     ),
-    status: 'v1.13.1 稳定版 · v2.0.0rc1 预发布',
+    status: `v${releaseVersions.v1.version} 稳定版 · v${releaseVersions.v2.version} 预发布`,
     columns: [
       {
         title: '产品',
@@ -74,7 +75,7 @@ const copy = {
         Embed it in your app — no extra middleware to deploy.
       </>
     ),
-    status: 'v1.13.1 stable · v2.0.0rc1 pre-release',
+    status: `v${releaseVersions.v1.version} stable · v${releaseVersions.v2.version} pre-release`,
     columns: [
       {
         title: 'Product',
