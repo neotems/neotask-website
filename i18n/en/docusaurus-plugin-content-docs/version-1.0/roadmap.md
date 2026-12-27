@@ -25,7 +25,7 @@ Every version and capability on this site is labeled with one of the four states
 | Planned | Scope is defined but implementation has not started | Use it to evaluate direction only; it is not a release commitment |
 | Deferred or out of scope | Postponed, or explicitly owned by the upper service | Do not expect these capabilities on 1.x today |
 
-**Current status:** the latest stable release is **1.13.0** (2026-12-20), the license is **Apache-2.0**, and the minimum Python version is **3.10** (validated on 3.10–3.13). 1.8–1.13 are all released; the optional sandbox component and 2.0 are deferred.
+**Current status:** the latest stable release is **1.13.0** (2026-12-20), the license is **Apache-2.0**, and the minimum Python version is **3.10** (validated on 3.10–3.13). 1.8–1.13 are all released; the optional sandbox component is planned; 2.0 execution plane integration is in development (unreleased, see the [v2.x docs](/en/docs/v2.0/)).
 
 ## Version overview
 
@@ -47,7 +47,7 @@ Every version and capability on this site is labeled with one of the four states
 | 1.12.0 | Production preset, wait enhancements and extension recipes | Released (2026-12-18) |
 | 1.13.0 | Streaming results, budget guard, failure classes and agent practices | Released (2026-12-20) |
 | neotask-sandbox 1.0 / 1.1 | Sandbox resource core and pooled reuse as an optional companion component | Planned (started on demand) |
-| 2.0.0 | NeoFlow execution-plane integration (DAG contract consumption) | Deferred |
+| 2.0.0 | NeoFlow execution-plane integration (three ports and delivery semantics) | In development (see [v2.x docs](/en/docs/v2.0/), unreleased) |
 
 ## Maintenance policy
 
@@ -337,15 +337,11 @@ The versions below have not started implementation; their scope only serves to e
 
 See `docs/neotask-sandbox-plan.md` in the source repository; this component is not part of the core 1.7 package and is not available today.
 
-### v2.0: NeoFlow execution-plane integration (deferred)
+### v2.0: NeoFlow execution plane integration (in development, see v2.x docs)
 
-Work starts once the local capabilities are stable and there is real multi-service demand; it is not part of the current release commitment. Integration will be delivered as a client for the NeoFlow orchestration service:
+2.0 has entered implementation (not released on PyPI): the three ports `TaskSource` / `EventSink` / `InstanceRegistry`, delivery semantics and the NeoFlow Redis Streams adapter are implemented on the 2.x branch and validated against real NeoFlow 0.3. This 1.x snapshot does not include those capabilities; see the [v2.x docs](/en/docs/v2.0/) and the [v2.x roadmap](/en/docs/v2.0/roadmap).
 
-- `OrchestratorClient`: task consumption, event reporting, heartbeats and local retry storage;
-- Redis Stream consumer groups and a cross-language protocol;
-- Instance registration, reclamation of tasks from lost instances and control message handling.
-
-The following are handled by the NeoFlow orchestration layer and will not be implemented in NeoTask: DAG workflows, conditional branches, parallel orchestration, dynamic routing, plugin systems, a standalone web UI and multi-tenant isolation.
+The following remain NeoFlow orchestration responsibilities and are not implemented in NeoTask: DAG workflows, conditional branches, parallel orchestration, dynamic routing, plugin systems, a standalone web UI and multi-tenant isolation.
 
 ## Upgrade preparation
 
@@ -366,18 +362,18 @@ The following are handled by the NeoFlow orchestration layer and will not be imp
 
 ## Versions and documentation paths
 
-1.x delivers backward-compatible feature enhancements and performance work only, with no breaking changes; major-version capabilities are reserved for 2.0. Docs offer both **version paths** and a **latest alias**: `/docs/latest/` always points to the newest version, while `/docs/v1.0/`, `/docs/v2.0/` and other version paths keep the snapshot for that version.
+1.x delivers backward-compatible feature enhancements and performance work only, with no breaking changes; major-version capabilities are added incrementally in 2.0. Docs offer both **version paths** and a **latest alias**: `/docs/latest/` always points to the newest documentation line, while `/docs/v1.0/` and `/docs/v2.0/` keep the snapshot for each version.
 
 | Documentation entry | Path | Notes |
 | --- | --- | --- |
-| Version snapshot | `/docs/v1.0/` | Fixed path for the current 1.x version; its content tracks that version |
-| Latest alias | `/docs/latest/` | Always points to the newest version; currently identical to `/docs/v1.0/` |
-| Next version | `/docs/v2.0/` | Added when 2.0 ships, covering major-version features and breaking changes |
+| 1.x stable snapshot | `/docs/v1.0/` | 1.13.0 stable docs; pin this path for production |
+| Latest alias | `/docs/latest/` | Always points to the newest documentation line; currently `/docs/v2.0/` (2.0 in development) |
+| 2.x documentation line | `/docs/v2.0/` | 2.0 execution plane integration docs; 2.0 is not released yet and interfaces may change |
 
-Whichever 1.x release you run, use `/docs/latest/` for the newest docs or `/docs/v1.0/` to pin the current version; historical behavior is documented in the changelog for that version.
+Whichever 1.x release you run, use `/docs/latest/` for the newest documentation line or `/docs/v1.0/` to pin the stable version; historical behavior is documented in the changelog for that version.
 
 :::note
 
-**Versioning policy:** 1.0–1.13 share the `/docs/v1.0/` line, and `latest` currently points to it; once 2.0 ships, `/docs/v2.0/` and `/docs/latest/` both point to 2.0 while `/docs/v1.0/` keeps the 1.x snapshot.
+**Versioning policy:** 1.0–1.13 share the `/docs/v1.0/` line; `/docs/v2.0/` and `/docs/latest/` currently point to the 2.x documentation line (2.0 in development), while `/docs/v1.0/` keeps the 1.x stable snapshot.
 
 :::

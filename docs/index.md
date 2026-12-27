@@ -1,18 +1,35 @@
 ---
 title: "文档总览"
-description: "NeoTask 1.x 文档入口：快速开始、核心概念、可靠性、参考与版本路线。"
+description: "NeoTask 2.x 文档入口：2.0 执行面接入（开发中）、1.13 稳定基线与版本路径说明。"
 slug: /
 sidebar_label: "文档总览"
 sidebar_position: 0
 ---
 
-NeoTask 是一个 asyncio 原生的轻量任务运行时。本页是 1.x 文档的总览：`/docs/latest/` 始终指向当前最新版本，`/docs/v1.0/` 等版本路径保留对应版本的文档快照。
+NeoTask 是一个 asyncio 原生的轻量任务运行时。本页是 **2.x 文档线**的总览：v2.0 在 1.13.0 基线上增量增加 **NeoFlow 执行面接入**，除特别标注 2.0 的内容外，1.x 能力与行为保持不变。
+
+:::warning
+
+**2.0 开发中，未发布 PyPI**：2.x 分支已实现三端口核心组件与 NeoFlow Redis Streams 适配器，并于 2026-12-21 完成真实 NeoFlow 0.3 联调；HTTPS webhook 出站、主动端口与 C6 收口仍待续。接口与行为可能调整，请勿在生产依赖中使用 `neotask.flow`。
+
+生产环境请使用 **1.13.0 稳定版**文档：[v1.x 文档](/docs/v1.0/) 或参见 [版本路线图](./roadmap.md)。
+
+:::
 
 :::note
 
-当前文档基线：**1.13.0**（2026-12-20）· Python **≥ 3.10**（已验证 3.10–3.13）· 许可证 **Apache-2.0**。已交付、规划中与后移项见 [版本路线图](./roadmap.md)。
+**当前版本状态**：最新稳定版 **1.13.0**（2026-12-20）· 2.0 开发中 · Python **≥ 3.10**（已验证 3.10–3.13）· 许可证 **Apache-2.0**。已交付、开发中、规划中与后移项见 [版本路线图](./roadmap.md)。
 
 :::
+
+## 2.0 新内容：执行面接入
+
+| 目标 | 文档 |
+| --- | --- |
+| 了解三端口如何接入 NeoFlow 控制面 | [NeoFlow 执行面接入](./flow/neoflow-integration.md) |
+| 理解不变量、崩溃窗口、重试分类与 D1–D11 | [投递语义与三端口模型](./flow/delivery-semantics.md) |
+| 配置 `FlowConfig`、`NeoFlowAdapter` 与生命周期 | [执行面配置参考](./flow/configuration.md) |
+| 查端口协议、异常层级与错误码 | [端口协议与错误码](./flow/ports-and-errors.md) |
 
 ## 第一次使用
 
@@ -53,7 +70,7 @@ NeoTask 是一个 asyncio 原生的轻量任务运行时。本页是 1.x 文档�
 
 ## 参考
 
-- [API 参考](./reference/api-reference.md)：公开接口、参数与返回语义
+- [API 参考](./reference/api-reference.md)：公开接口、参数与返回语义（含 2.0 执行面接入入口）
 - [任务解释 explain_task](./reference/task-explanation.md)：队列、依赖、重试与建议
 - [Web 操作台](./reference/web-console.md)：单节点任务查看与操作
 - [性能基准](./reference/benchmarks.md)：吞吐、延迟与复现方法
@@ -64,6 +81,6 @@ NeoTask 是一个 asyncio 原生的轻量任务运行时。本页是 1.x 文档�
 
 :::tip
 
-文档同时提供版本路径与 latest 别名：`/docs/latest/quickstart`、`/docs/latest/configuration` 等始终指向最新版本；`/docs/v1.0/`、`/docs/v2.0/` 等保留对应版本的快照。升级 NeoTask 后无需更换收藏或外部链接。
+文档同时提供版本路径与 latest 别名：`/docs/latest/` 始终指向当前最新文档线（当前为 v2.x，2.0 开发中）；`/docs/v1.0/` 保留 1.x 稳定版快照（1.13.0），`/docs/v2.0/` 保留 2.x 文档快照。需要可直接用于生产的说明时请固定使用 `/docs/v1.0/`。
 
 :::

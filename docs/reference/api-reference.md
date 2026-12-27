@@ -6,7 +6,7 @@ sidebar_label: "API 参考"
 sidebar_position: 1
 ---
 
-公开入口为 `TaskPool` 与 `TaskScheduler`。除特别标注外，每个同步方法都有一个同名的 `_async` 版本，参数与返回值一致。当前文档基线为 1.13.0；表格中的版本标注表示该能力从哪个版本开始提供。
+公开入口为 `TaskPool` 与 `TaskScheduler`。除特别标注外，每个同步方法都有一个同名的 `_async` 版本，参数与返回值一致。当前文档基线为 1.13.0；表格中的版本标注表示该能力从哪个版本开始提供。2.0 在 1.13.0 基线上增量增加**执行面接入**（开发中，未发布），入口见文末 [2.0 执行面接入 API](#flow-api)。
 
 ```python
 from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig, TaskQuery
@@ -402,6 +402,44 @@ neotask events --storage redis --redis-url redis://127.0.0.1:6379/0 \
 1.1 新增的执行器内函数 `report_failure`、`report_cost`、`save_checkpoint`、`load_checkpoint` 与同步版本 `save_checkpoint_sync`、`load_checkpoint_sync` 也直接导出。
 
 1.3–1.7 新增的导出：`wait_for_signal` / `wait_for_signal_sync`、`GroupLimit`、`EventStoreConfig`、`EventRecord`、`TaskQuery`，以及异常 `UnknownGroupError`、`EventStoreFullError`、`EventCursorExpiredError`、`WaitAllTimeoutError`、`InvalidTaskFieldError`、`IdempotencyConflictError`、`UnsupportedQueryError`。1.8 新增执行器扩展接口 `neotask.executor.TaskExecutor`、`get_registry` 与 `ExecutorNotFoundError`（注册名通过 `config.executor_type` 引用）；1.11 新增 `RetryPolicy`、`ParentTaskNotFoundError`、`ParentTaskNotSuccessError` 与 `InvalidPriorityError`；1.13 新增 `remaining_budget`、`NonRetryableError`、`WaitAnyTimeoutError` 与 `WaitStreamTimeoutError`。操作台 `WebUIServer` 不在一级导出，需从 `neotask.web.server` 导入。完整列表见 `neotask.__all__`。
+
+## 2.0 执行面接入 API（开发中） {#flow-api}
+
+> 状态：**2.0 开发中（未发布 PyPI）**。2.x 分支已实现下列公开入口与核心运行组件，并在 2026-12-21 通过真实 NeoFlow 0.3 联调；接口仍可能调整。完整字段与语义见 [NeoFlow 执行面接入](../flow/neoflow-integration.md)、[投递语义与三端口模型](../flow/delivery-semantics.md)、[执行面配置参考](../flow/configuration.md) 与 [端口协议与错误码](../flow/ports-and-errors.md)。
+
+`neotask.flow` 为独立子包，**不从** `neotask/__init__.py` 导出；未 attach 时无任何后台循环或连接开销。依赖通过 extra `neotask[flow]` 安装（`redis>=4.5.0,<8`）。
+
+```python
+from neotask import TaskPool, TaskPoolConfig
+from neotask.flow import (
+    FlowConfig,
+    FlowIntegration,
+    InboundConfig,
+    OutboundConfig,
+    RegistryConfig,
+    TaskConsumer,
+    EventReporter,
+    RegistryReporter,
+)
+from neotask.flow.adapters import NeoFlowAdapter, NeoFlowAdapterConfig
+```
+
+| 入口 | 说明 |
+| --- | --- |
+| `FlowIntegration.attach(target, config)` | 挂载执行面组件。`target` 仅支持 `TaskPool` 或 `TaskScheduler`（不支持 `TaskEngine`）；必须在 `start()` 前调用，运行中 / 重复 attach 抛 `RuntimeError`；`FlowConfig` 全 `None` 抛 `ValueError` |
+| `TaskPool.add_pool_component(component)` | 任务池组件生命周期钩子（E4）：`on_start` / `on_shutdown_begin` / `on_stop`；注册序启动、逆序停止 |
+| `FlowConfig(inbound=None, outbound=None, registry=None)` | 执行面总配置；三类端口可单独启用 |
+| `InboundConfig` / `OutboundConfig` / `RegistryConfig` | 入站、出站、注册配置，默认值见 [执行面配置参考](../flow/configuration.md#config-models) |
+| `TaskConsumer` / `EventReporter` / `RegistryReporter` | 运行组件；`EventReporter` 提供 `list_dead()` 与 `requeue_dead(event_id)` 管理出站死信 |
+| `NeoFlowAdapter` / `NeoFlowAdapterConfig` | NeoFlow Redis Streams 三端口适配器，共享同一传输并以引用计数启停 |
+| `TaskSource` / `EventSink` / `EventSource` / `InstanceRegistry` | 四个传输无关的 `Protocol` 端口；默认实现与错误码见 [端口协议与错误码](../flow/ports-and-errors.md) |
+
+2.0 对 1.13 API 的增量影响（无破坏性变更）：
+
+- **D6 `task.reclaimed` 持久化**：启用 EventStore 时，`task.reclaimed` 与状态变更同事务写入事件存储；未启用 EventStore 时行为与 1.13 一致。
+- **D11 代次回传**：任务 `data.__helpenx__` 携带 `assignment_id` 与 `assignment_generation` 时，`build_result_view` 的结果视图会原样回传这两个字段。
+- **D9 控制边界**：`pause` / `resume` 仅实例级，不新增任务级暂停/恢复 API。
+- **E3 对象边界**：`TaskEngine` 不支持执行面接入；入站要求 SQLite / Redis 存储，出站默认要求开启持久化事件（fail-fast，不做降级）。
 
 ## 注意事项与建议
 
