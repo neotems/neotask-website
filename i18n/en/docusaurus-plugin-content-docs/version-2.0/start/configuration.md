@@ -298,4 +298,4 @@ pool.start()
 | `FlowConfig.extra_outbounds` | Add multiple outbound targets | Every target `target_id` must be unique; each gets independent Delivery State, retries and dead-letter space |
 | `FlowIntegration.attach` | Mounts lifecycle components | Must be called before `pool.start()`; only `TaskPool` / `TaskScheduler`; attaching while running or twice raises `RuntimeError` |
 
-See [Execution plane configuration](../flow/configuration.md) for all fields, defaults, `WebhookConfig` and `NeoFlowAdapterConfig`. 2.0.0rc1 is a pre-release; keep using the 1.13.0 stable release in production. See the [2.0 upgrade guide](../flow/upgrade-guide.md) for RC installation and upgrading.
+See [Execution plane configuration](../flow/configuration.md) for all fields, defaults, `WebhookConfig` and `NeoFlowAdapterConfig`. 2.0.0rc1 is a pre-release; keep using the 1.13.1 stable release in production. See the [2.0 upgrade guide](../flow/upgrade-guide.md) for RC installation and upgrading.

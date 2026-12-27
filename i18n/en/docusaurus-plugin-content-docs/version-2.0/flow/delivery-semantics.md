@@ -236,7 +236,7 @@ D8 defines deployment boundaries for each storage backend:
 
 ## Notes and recommendations
 
-- 2.0.0rc1 is a pre-release: keep using the 1.13.0 stable release in production; RC defaults and boundaries may change based on feedback.
+- 2.0.0rc1 is a pre-release: keep using the 1.13.1 stable release in production; RC defaults and boundaries may change based on feedback.
 - Handlers must be idempotent: redispatch and recovery of the original node can both cause duplicate execution; fence and assignment generation only reject stale results, never roll back side effects.
 - Outbound is at least once: receivers deduplicate by `event_id` and advance state by `task_id` + monotonic `sequence`; do not rely on arrival order.
 - Control commands validate `assignment_id + fencing_token`; task-level pause/resume persists `PAUSED` for a single task, while instance-level pause/resume without `task_id` affects only local polling and admission.

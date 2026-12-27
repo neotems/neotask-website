@@ -12,7 +12,7 @@ The figures below were measured with the official NeoTask 1.2.1 benchmark script
 
 **Version scope:** the data in the main tables was collected on 1.2.1 (2026-11-22), running on Python 3.13. 1.2.1 fixed prefetch empty-queue backoff, in-memory queue batch write/remove, blocking metric sampling and Redis batch reads, so the throughput and latency figures are not directly comparable with 1.0.x. The [persistent event overhead](#persistent-events) was collected separately from the 1.6.0 acceptance run (2026-12-08) and uses a different task scale and A/B method.
 
-**Current version:** the latest stable release is 1.13.0. The main tables below still use the 1.2.1 baseline; 1.8 completion-path copy governance, 1.9 scheduler A/B figures, 1.12 write-path and event-dispatch optimizations, and 1.13 waiting and streaming results are recorded in [incremental measurements for 1.12–1.13](#v112-v113) and their release notes. After upgrading, re-measure in your target environment with `neotask --benchmark` or the repository benchmark scripts.
+**Current version:** the latest stable release is 1.13.1. The main tables below still use the 1.2.1 baseline; 1.8 completion-path copy governance, 1.9 scheduler A/B figures, 1.12 write-path and event-dispatch optimizations, and 1.13 waiting and streaming results are recorded in [incremental measurements for 1.12–1.13](#v112-v113) and their release notes. After upgrading, re-measure in your target environment with `neotask --benchmark` or the repository benchmark scripts.
 
 :::
 

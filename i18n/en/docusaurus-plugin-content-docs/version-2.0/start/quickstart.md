@@ -1,6 +1,6 @@
 ---
 title: "Quickstart"
-description: "Install NeoTask 1.13.0, submit your first task, and choose sync, async, or context manager usage."
+description: "Install NeoTask 1.13.1, submit your first task, and choose sync, async, or context manager usage."
 slug: /quickstart
 sidebar_label: "Quickstart"
 sidebar_position: 1
@@ -34,10 +34,10 @@ pip install neotask
 
 ```bash
 python -c "import neotask; print(neotask.__version__)"
-# 1.13.0
+# 1.13.1
 
 neotask --version
-# neotask 1.13.0
+# neotask 1.13.1
 ```
 
 If the import fails, first confirm that the current Python environment matches the install location. The Redis backend and system metrics are optional dependencies; when they are missing, the memory mode still runs. Since 1.0.8 the package ships a `neotask` CLI entry point for version queries and lightweight benchmarks; see [Benchmarks](../reference/benchmarks.md) for the full benchmarks and the API details.

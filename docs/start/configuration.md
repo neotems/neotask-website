@@ -298,4 +298,4 @@ pool.start()
 | `FlowConfig.extra_outbounds` | 追加多个出站目标 | 每个目标 `target_id` 必须唯一，独立 Delivery State、重试与死信空间 |
 | `FlowIntegration.attach` | 挂载生命周期组件 | 必须在 `pool.start()` 前调用；仅支持 `TaskPool` / `TaskScheduler`；运行中或重复 attach 抛 `RuntimeError` |
 
-以上字段、默认值、`WebhookConfig` 与 `NeoFlowAdapterConfig` 见 [执行面配置参考](../flow/configuration.md)。2.0.0rc1 为预发布版本，生产环境请继续使用 1.13.0 稳定版；RC 安装与升级见 [2.0 升级指南](../flow/upgrade-guide.md)。
+以上字段、默认值、`WebhookConfig` 与 `NeoFlowAdapterConfig` 见 [执行面配置参考](../flow/configuration.md)。2.0.0rc1 为预发布版本，生产环境请继续使用 1.13.1 稳定版；RC 安装与升级见 [2.0 升级指南](../flow/upgrade-guide.md)。

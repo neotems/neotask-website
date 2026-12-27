@@ -6,7 +6,7 @@ sidebar_label: "2.0 升级指南"
 sidebar_position: 5
 ---
 
-> 适用版本：从 NeoTask v1.13.0 及任意 1.x 升级到 v2.0.0rc1（可选执行面接入）。
+> 适用版本：从 NeoTask v1.13.1 及任意 1.x 升级到 v2.0.0rc1（可选执行面接入）。
 >
 > 状态：**2.0.0rc1 预发布**，已发布到 PyPI。`pip install neotask` 默认仍解析到 1.x 稳定版；需要试用 RC 请显式安装 `neotask==2.0.0rc1` 或 `pip install --pre "neotask>=2,<3"`。
 >
@@ -205,7 +205,7 @@ PYTHONPATH=src python examples/41_flow_port_resilience.py
 
 ## 注意事项与建议
 
-- 生产环境当前仍建议使用 1.13.0 稳定版；2.0.0rc1 仅用于验证执行面接入与收集反馈，升级前先在预发环境验证。
+- 生产环境当前仍建议使用 1.13.1 稳定版；2.0.0rc1 仅用于验证执行面接入与收集反馈，升级前先在预发环境验证。
 - 如果只使用基础任务队列能力，无需升级到 2.0；`TaskPool` / `TaskScheduler` 的公开行为与性能路径保持不变。
 - 使用 `neotask[flow]` 时确认入站为 SQLite / Redis、出站已启用持久化事件；不要依赖尚未稳定冻结的 RC 默认值。
 - 更多字段与语义见 [执行面配置参考](./configuration.md)、[投递语义与三端口模型](./delivery-semantics.md)、[端口协议与错误码](./ports-and-errors.md) 与 [NeoFlow 执行面接入](./neoflow-integration.md)。

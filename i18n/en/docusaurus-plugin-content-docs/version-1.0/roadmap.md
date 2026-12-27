@@ -24,7 +24,7 @@ Every version and capability on this site is labeled with one of the three state
 | Planned | Scope is defined but implementation has not started | Use it to evaluate direction only; it is not a release commitment |
 | Deferred or out of scope | Postponed, or explicitly owned by the upper service | Do not expect these capabilities on 1.x today |
 
-**Current status:** the latest stable release is **1.13.0** (2026-12-20), the license is **Apache-2.0**, and the minimum Python version is **3.10** (validated on 3.10–3.13). 1.8–1.13 are all released; the optional sandbox component is planned. 2.0 has a separate documentation line; see the [v2.x docs](/en/docs/v2.0/).
+**Current status:** the latest stable release is **1.13.1** (2026-12-27), the license is **Apache-2.0**, and the minimum Python version is **3.10** (validated on 3.10–3.13). 1.8–1.13 are all released; the optional sandbox component is planned. 2.0 has a separate documentation line; see the [v2.x docs](/en/docs/v2.0/).
 
 ## Version overview
 
@@ -45,6 +45,7 @@ Every version and capability on this site is labeled with one of the three state
 | 1.11.0 | Single-parent task dependency and execution policy | Released (2026-12-17) |
 | 1.12.0 | Production preset, wait enhancements and extension recipes | Released (2026-12-18) |
 | 1.13.0 | Streaming results, budget guard, failure classes and agent practices | Released (2026-12-20) |
+| 1.13.1 | Embedded Shared Contracts, 1.x compatibility boundary and documentation links | Released (2026-12-27) |
 | neotask-sandbox 1.0 / 1.1 | Sandbox resource core and pooled reuse as an optional companion component | Planned (started on demand) |
 
 ## Maintenance policy
@@ -358,7 +359,7 @@ See `docs/neotask-sandbox-plan.md` in the source repository; this component is n
 
 | Documentation entry | Path | Notes |
 | --- | --- | --- |
-| 1.x stable snapshot | `/docs/v1.0/` | 1.13.0 stable docs; pin this path for production |
+| 1.x stable snapshot | `/docs/v1.0/` | 1.13.1 stable docs; pin this path for production |
 | Latest alias | `/docs/latest/` | Always points to the newest documentation line; currently `/docs/v2.0/` |
 | 2.x documentation line | `/docs/v2.0/` | Separate 2.0 documentation line; see the 2.0 docs for version and upgrade notes |
 

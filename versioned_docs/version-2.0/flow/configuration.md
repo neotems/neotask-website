@@ -221,7 +221,7 @@ pool.start()  # attach 必须在 start 之前
 
 ## 注意事项与建议
 
-- 2.0.0rc1 为预发布版本：生产环境请继续使用 1.13.0 稳定版，不要依赖 RC 默认值不会变化。
+- 2.0.0rc1 为预发布版本：生产环境请继续使用 1.13.1 稳定版，不要依赖 RC 默认值不会变化。
 - attach 必须在 `pool.start()` 前完成；attach 之后修改 `FlowConfig` 不会重新生效。
 - 入站要求 SQLite / Redis；若使用 Memory 仅可用于不含入站的本地调试，且不承诺崩溃恢复。
 - 出站默认要求开启持久化事件；`durable_events=True` 在 SQLite 下写入开销明显，按吞吐需求评估。

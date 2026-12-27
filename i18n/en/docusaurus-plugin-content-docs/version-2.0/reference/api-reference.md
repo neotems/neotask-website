@@ -6,7 +6,7 @@ sidebar_label: "API reference"
 sidebar_position: 1
 ---
 
-The public entry points are `TaskPool` and `TaskScheduler`. Unless noted otherwise, every synchronous method has an `_async` counterpart with the same parameters and return value. This documentation is based on 1.13.0; version markers in the tables indicate the release in which a capability became available. 2.0 adds **execution plane integration** (2.0.0rc1 pre-release) and task-level pause/resume on top of 1.13.0; the entry points are in [2.0 execution plane API](#flow-api) at the end of this page.
+The public entry points are `TaskPool` and `TaskScheduler`. Unless noted otherwise, every synchronous method has an `_async` counterpart with the same parameters and return value. This documentation is based on 1.13.1; version markers in the tables indicate the release in which a capability became available. 2.0 adds **execution plane integration** (2.0.0rc1 pre-release) and task-level pause/resume on top of 1.13.1; the entry points are in [2.0 execution plane API](#flow-api) at the end of this page.
 
 ```python
 from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig, TaskQuery

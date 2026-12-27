@@ -162,7 +162,7 @@ Callers provide only domain input (`task_input`) and capability requirements (`r
 
 ## 5. NeoTask capability matrix
 
-| Shared Contract capability | NeoTask 1.x (current 1.13) | NeoTask 2.0 |
+| Shared Contract capability | NeoTask 1.x (current 1.13.1) | NeoTask 2.0 |
 | --- | --- | --- |
 | Task states `PENDING`–`CANCELLED` | Supported (`paused` readable mapping only) | Supported, including `PAUSED` |
 | `task_origin` / synthesized metadata | Adapter support | Native support |

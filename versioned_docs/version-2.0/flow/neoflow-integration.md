@@ -233,7 +233,7 @@ NEOFLOW_E2E_REDIS_ENVIRONMENT="development" \
 
 ## 注意事项与建议
 
-- 2.0.0rc1 为预发布版本，生产环境请继续使用 1.13.0 稳定版；RC 默认与边界可能随反馈调整。
+- 2.0.0rc1 为预发布版本，生产环境请继续使用 1.13.1 稳定版；RC 默认与边界可能随反馈调整。
 - `TaskPool` 必须启用 SQLite 或 Redis 存储才能接入入站；内存后端会抛 `ValueError`。出站默认要求 `EventStoreConfig.enabled=True`，未开启时 fail-fast，不做降级。
 - Handler 必须幂等：控制面重派与原节点恢复都可能造成重复执行；fencing token 与 assignment generation 只保证旧结果不覆盖新状态，不回滚已发生的副作用。
 - 线程 / 进程执行器只能协作取消，fence 是旧结果不落库的最终保障。

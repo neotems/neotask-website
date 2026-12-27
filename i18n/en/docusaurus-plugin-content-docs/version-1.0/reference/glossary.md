@@ -96,6 +96,6 @@ This page unifies the task, queue, scheduling and reliability terms that recur t
 
 :::note
 
-**Doc version:** this page covers NeoTask 1.13.0 (2026-12-20). Terms follow the public 1.x API; planned concepts are marked as such in the [roadmap](../roadmap.md).
+**Doc version:** this page covers NeoTask 1.13.1 (2026-12-27). Terms follow the public 1.x API; planned concepts are marked as such in the [roadmap](../roadmap.md).
 
 :::

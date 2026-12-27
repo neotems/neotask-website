@@ -6,7 +6,7 @@ sidebar_label: "API reference"
 sidebar_position: 1
 ---
 
-The public entry points are `TaskPool` and `TaskScheduler`. Unless noted otherwise, every synchronous method has an `_async` counterpart with the same parameters and return value. This documentation is based on 1.13.0; version markers in the tables indicate the release in which a capability became available.
+The public entry points are `TaskPool` and `TaskScheduler`. Unless noted otherwise, every synchronous method has an `_async` counterpart with the same parameters and return value. This documentation is based on 1.13.1; version markers in the tables indicate the release in which a capability became available.
 
 ```python
 from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig, TaskQuery

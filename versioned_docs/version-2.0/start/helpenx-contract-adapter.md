@@ -162,7 +162,7 @@ from neotask.contracts import (
 
 ## 5. NeoTask 版本能力矩阵
 
-| 共享契约能力 | NeoTask 1.x（当前 1.13） | NeoTask 2.0 |
+| 共享契约能力 | NeoTask 1.x（当前 1.13.1） | NeoTask 2.0 |
 | --- | --- | --- |
 | Task 状态 `PENDING`–`CANCELLED` | 支持（`paused` 仅可读映射） | 支持，含 `PAUSED` |
 | `task_origin` / 合成元数据 | 适配层支持 | 原生支持 |

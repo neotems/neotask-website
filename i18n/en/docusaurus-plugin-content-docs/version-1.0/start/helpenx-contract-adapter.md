@@ -1,6 +1,6 @@
 ---
 title: "HelpenX Shared Contracts adapter"
-description: "NeoTask 1.x (current 1.13) and HelpenX Shared Contracts 0.4.0 mapping boundaries, contract bundle distribution, and installation constraints."
+description: "NeoTask 1.x (current 1.13.1) and HelpenX Shared Contracts 0.4.0 mapping boundaries, contract bundle distribution, and installation constraints."
 slug: /helpenx-contract-adapter
 sidebar_label: "HelpenX contract adapter"
 sidebar_position: 7
@@ -8,7 +8,7 @@ sidebar_position: 7
 
 > Contract baseline: HelpenX Shared Contracts `0.4.0`
 >
-> Applies to: NeoTask 1.x (current 1.13.0 stable release).
+> Applies to: NeoTask 1.x (current 1.13.1 stable release).
 >
 > Ownership: implemented once by the NeoTask foundation and shipped with NeoTask. PenShot, PenGen, and other embedded agents must not duplicate status, priority, error, human-interaction, or result mapping logic.
 
@@ -161,7 +161,7 @@ Callers provide only domain input (`task_input`) and capability requirements (`r
 
 ## 5. NeoTask capability matrix
 
-| Shared Contract capability | NeoTask 1.x (current 1.13) |
+| Shared Contract capability | NeoTask 1.x (current 1.13.1) |
 | --- | --- |
 | Task states `PENDING`–`CANCELLED` | Supported |
 | `task_origin` / synthesized metadata | Adapter support |
@@ -234,6 +234,6 @@ Archive downloads verify `archive_sha256` in `versions.json`, per-file `SHA256SU
 
 ## 9. Version line installation constraints {#version-compatibility}
 
-- Pin the maintained 1.x line to `pip install "neotask>=1.13,<2"`; the current stable release is 1.13.0 and it shares the pinned `HelpenX Shared Contracts 0.4.0` baseline.
+- Pin the maintained 1.x line to `pip install "neotask>=1.13,<2"`; the current stable release is 1.13.1 and it shares the pinned `HelpenX Shared Contracts 0.4.0` baseline.
 - 2.0 has its own documentation line and upgrade guide; switch to the [2.0 upgrade guide](/en/docs/v2.0/flow-upgrade-guide) and [2.0 contract adapter](/en/docs/v2.0/helpenx-contract-adapter#version-compatibility).
 - The 1.x and 2.x lines release independently, with version numbers decided by their own release processes.

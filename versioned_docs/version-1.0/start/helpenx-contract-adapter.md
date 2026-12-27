@@ -1,6 +1,6 @@
 ---
 title: "HelpenX 共享契约适配层"
-description: "NeoTask 1.x（当前 1.13）与 HelpenX Shared Contracts 0.4.0 的映射边界、契约包分发与安装约束。"
+description: "NeoTask 1.x（当前 1.13.1）与 HelpenX Shared Contracts 0.4.0 的映射边界、契约包分发与安装约束。"
 slug: /helpenx-contract-adapter
 sidebar_label: "HelpenX 契约适配"
 sidebar_position: 7
@@ -8,7 +8,7 @@ sidebar_position: 7
 
 > 契约基线：HelpenX Shared Contracts `0.4.0`
 >
-> 适用版本线：NeoTask 1.x（当前 1.13.0 稳定版）。
+> 适用版本线：NeoTask 1.x（当前 1.13.1 稳定版）。
 >
 > 归属：由 NeoTask 底座统一实现并随 NeoTask 发行。PenShot、PenGen 及其他嵌入智能体不得各自复制状态、优先级、错误、人工介入与结果映射逻辑。
 
@@ -161,7 +161,7 @@ from neotask.contracts import (
 
 ## 5. NeoTask 版本能力矩阵
 
-| 共享契约能力 | NeoTask 1.x（当前 1.13） |
+| 共享契约能力 | NeoTask 1.x（当前 1.13.1） |
 | --- | --- |
 | Task 状态 `PENDING`–`CANCELLED` | 支持 |
 | `task_origin` / 合成元数据 | 适配层支持 |
@@ -234,6 +234,6 @@ print(bundle.version, bundle.source, profile["contract_version"], schema["$id"])
 
 ## 9. 版本线安装约束 {#version-compatibility}
 
-- 1.x 维护线固定 `pip install "neotask>=1.13,<2"`；当前稳定版为 1.13.0，共用固定的 `HelpenX Shared Contracts 0.4.0` 基线。
+- 1.x 维护线固定 `pip install "neotask>=1.13,<2"`；当前稳定版为 1.13.1，共用固定的 `HelpenX Shared Contracts 0.4.0` 基线。
 - 2.0 使用独立的文档线与升级说明，请切换到 [v2.0 升级指南](/docs/v2.0/flow-upgrade-guide) 与 [v2.0 契约适配](/docs/v2.0/helpenx-contract-adapter#version-compatibility)。
 - 1.x 与 2.x 版本线独立发布，版本号由各自发布流程决定。

@@ -6,7 +6,7 @@ sidebar_label: "2.0 upgrade guide"
 sidebar_position: 5
 ---
 
-> Applies to: upgrading from NeoTask v1.13.0 and any 1.x release to v2.0.0rc1 (optional execution plane integration).
+> Applies to: upgrading from NeoTask v1.13.1 and any 1.x release to v2.0.0rc1 (optional execution plane integration).
 >
 > Status: **2.0.0rc1 pre-release**, published on PyPI. `pip install neotask` still resolves to the 1.x stable line by default; install the RC explicitly with `neotask==2.0.0rc1` or `pip install --pre "neotask>=2,<3"`.
 >
@@ -205,7 +205,7 @@ PYTHONPATH=src python examples/41_flow_port_resilience.py
 
 ## Notes and recommendations
 
-- Production should still use the 1.13.0 stable release today; 2.0.0rc1 is for validating execution plane integration and collecting feedback, so verify in staging first.
+- Production should still use the 1.13.1 stable release today; 2.0.0rc1 is for validating execution plane integration and collecting feedback, so verify in staging first.
 - If you only use basic task queue capabilities, there is no need to upgrade to 2.0; the public behavior and performance path of `TaskPool` / `TaskScheduler` stay unchanged.
 - When using `neotask[flow]`, make sure inbound storage is SQLite / Redis and outbound has durable events enabled; do not depend on RC defaults that are not yet frozen.
 - For more fields and semantics, see [Execution plane configuration](./configuration.md), [Delivery semantics and the three-port model](./delivery-semantics.md), [Ports and error codes](./ports-and-errors.md) and [NeoFlow execution plane integration](./neoflow-integration.md).

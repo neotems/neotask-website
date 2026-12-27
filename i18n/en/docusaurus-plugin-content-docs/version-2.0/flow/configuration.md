@@ -221,7 +221,7 @@ Topic mapping, inbound validation and integration commands are in [NeoFlow execu
 
 ## Notes and recommendations
 
-- 2.0.0rc1 is a pre-release: keep using the 1.13.0 stable release in production and do not assume RC defaults are frozen.
+- 2.0.0rc1 is a pre-release: keep using the 1.13.1 stable release in production and do not assume RC defaults are frozen.
 - attach must happen before `pool.start()`; modifying `FlowConfig` after attach does not take effect.
 - Inbound requires SQLite / Redis; Memory is only for local debugging without inbound and provides no crash recovery guarantee.
 - Outbound requires durable events by default; `durable_events=True` adds significant write cost on SQLite, so evaluate it against throughput needs.

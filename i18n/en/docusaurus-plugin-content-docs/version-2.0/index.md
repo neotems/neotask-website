@@ -6,19 +6,19 @@ sidebar_label: "Documentation"
 sidebar_position: 0
 ---
 
-NeoTask is a lightweight, asyncio-native task runtime. This page is the entry point to the **2.x documentation line**: v2.0 incrementally adds **NeoFlow execution plane integration** on top of the 1.13.0 baseline. Everything else keeps its 1.x behavior unless marked as 2.0.
+NeoTask is a lightweight, asyncio-native task runtime. This page is the entry point to the **2.x documentation line**: v2.0 incrementally adds **NeoFlow execution plane integration** on top of the 1.13.1 baseline. Everything else keeps its 1.x behavior unless marked as 2.0.
 
 :::warning
 
 **2.0.0rc1 pre-release is published on PyPI**: this is the first Release Candidate on the 2.x line, validating the optional NeoFlow execution plane integration (four ports, Redis Streams and HTTPS Webhook adapters, multi-target outbound, task-level pause/resume and observability). `pip install neotask` still resolves to the 1.x stable line by default; install the RC explicitly with `pip install "neotask==2.0.0rc1"` or `pip install --pre "neotask>=2,<3"`, and the execution plane integration with `pip install "neotask[flow]==2.0.0rc1"`.
 
-For production, keep using the **1.13.0 stable** docs: [v1.x documentation](/en/docs/v1.0/) or see the [roadmap](./roadmap.md).
+For production, keep using the **1.13.1 stable** docs: [v1.x documentation](/en/docs/v1.0/) or see the [roadmap](./roadmap.md).
 
 :::
 
 :::note
 
-**Current version status**: latest stable **1.13.0** (2026-12-20) · 2.0.0rc1 pre-release (2026-12-26) · Python **≥ 3.10** (validated on 3.10–3.13) · **Apache-2.0** license · Shared Contracts **0.4.0**. Released, pre-release, planned and deferred items are tracked in the [roadmap](./roadmap.md).
+**Current version status**: latest stable **1.13.1** (2026-12-27) · 2.0.0rc1 pre-release (2026-12-26) · Python **≥ 3.10** (validated on 3.10–3.13) · **Apache-2.0** license · Shared Contracts **0.4.0**. Released, pre-release, planned and deferred items are tracked in the [roadmap](./roadmap.md).
 
 :::
 
@@ -83,6 +83,6 @@ For production, keep using the **1.13.0 stable** docs: [v1.x documentation](/en/
 
 :::tip
 
-Docs offer both version paths and a latest alias: `/docs/latest/` always points to the newest documentation line (currently v2.x, with 2.0.0rc1 as a pre-release), while `/docs/v1.0/` keeps the 1.x stable snapshot (1.13.0) and `/docs/v2.0/` keeps the 2.x snapshot. Pin `/docs/v1.0/` when you need guidance that is safe for production today.
+Docs offer both version paths and a latest alias: `/docs/latest/` always points to the newest documentation line (currently v2.x, with 2.0.0rc1 as a pre-release), while `/docs/v1.0/` keeps the 1.x stable snapshot (1.13.1) and `/docs/v2.0/` keeps the 2.x snapshot. Pin `/docs/v1.0/` when you need guidance that is safe for production today.
 
 :::

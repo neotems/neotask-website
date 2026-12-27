@@ -233,7 +233,7 @@ Five real NeoFlow integration cases passed on 2026-12-22, covering:
 
 ## Notes and recommendations
 
-- 2.0.0rc1 is a pre-release; keep using the 1.13.0 stable release in production. RC defaults and boundaries may change based on feedback.
+- 2.0.0rc1 is a pre-release; keep using the 1.13.1 stable release in production. RC defaults and boundaries may change based on feedback.
 - `TaskPool` must use SQLite or Redis storage for inbound; Memory raises `ValueError`. Outbound requires `EventStoreConfig.enabled=True` by default and fails fast without it, with no fallback.
 - Handlers must be idempotent: control plane redispatch and original node recovery can both cause duplicate execution; fencing tokens and assignment generation only prevent stale results from overwriting newer state and do not roll back side effects.
 - Thread / process executors only support cooperative cancellation; fencing is the final guard against stale results being persisted.

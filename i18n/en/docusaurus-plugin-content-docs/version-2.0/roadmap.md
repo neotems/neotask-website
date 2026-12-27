@@ -25,7 +25,7 @@ Every version and capability on this site is labeled with one of the states belo
 | Planned | Scope is defined but implementation has not started | Use it to evaluate direction only; it is not a release commitment |
 | Deferred or out of scope | Postponed, or explicitly owned by the upper service | Do not expect these capabilities on 1.x today |
 
-**Current status:** the latest stable release is **1.13.0** (2026-12-20), the license is **Apache-2.0**, and the minimum Python version is **3.10** (validated on 3.10–3.13). 1.8–1.13 are all released; **2.0.0rc1 pre-release is published on PyPI** (2026-12-26, including NeoFlow execution plane integration, HTTPS Webhook and multi-target outbound, task-level pause/resume and observability); the optional sandbox component is planned. This page is the roadmap for the 2.x documentation line; for 1.x stable guidance see the [v1.x docs](/en/docs/v1.0/).
+**Current status:** the latest stable release is **1.13.1** (2026-12-27), the license is **Apache-2.0**, and the minimum Python version is **3.10** (validated on 3.10–3.13). 1.8–1.13 are all released; **2.0.0rc1 pre-release is published on PyPI** (2026-12-26, including NeoFlow execution plane integration, HTTPS Webhook and multi-target outbound, task-level pause/resume and observability); the optional sandbox component is planned. This page is the roadmap for the 2.x documentation line; for 1.x stable guidance see the [v1.x docs](/en/docs/v1.0/).
 
 ## Version overview
 
@@ -46,6 +46,7 @@ Every version and capability on this site is labeled with one of the states belo
 | 1.11.0 | Single-parent task dependency and execution policy | Released (2026-12-17) |
 | 1.12.0 | Production preset, wait enhancements and extension recipes | Released (2026-12-18) |
 | 1.13.0 | Streaming results, budget guard, failure classes and agent practices | Released (2026-12-20) |
+| 1.13.1 | Embedded Shared Contracts, 1.x compatibility boundary and documentation links | Released (2026-12-27) |
 | 2.0.0 | NeoFlow execution-plane integration (four ports, delivery semantics, Webhook and multi-target outbound, execution coordination, observability) | 2.0.0rc1 pre-release (2026-12-26) |
 | neotask-sandbox 1.0 / 1.1 | Sandbox resource core and pooled reuse as an optional companion component | Planned (started on demand) |
 
@@ -104,7 +105,7 @@ Every version and capability on this site is labeled with one of the states belo
 | Budget guard (1.13) | Released | Per-task `max_cost` / `max_tokens` (strictly exceeding triggers `BUDGET_EXCEEDED`, no retry, no dead letter); `remaining_budget()` and `explain_task().budget` |
 | Failure classes (1.13) | Released | `NonRetryableError` skips retries and dead letters; `report_failure(..., retryable=True)` re-enters the existing retry / dead-letter path |
 | CLI and lightweight benchmarks | Released | `neotask --benchmark`, `--version`, `--help` and `neotask events` |
-| Execution plane integration (2.0) | Pre-release (2.0.0rc1) | `neotask[flow]` subpackage, four ports and `FlowIntegration.attach()`; Redis Streams and HTTPS Webhook adapters, multi-target outbound, task-level `PAUSED` pause/resume, active lease / checkpoint / inventory reporting, metrics and structured logs are implemented; 2.0.0rc1 is on PyPI while 1.13.0 remains the production recommendation. See [NeoFlow execution plane integration](./flow/neoflow-integration.md) and the [2.0 upgrade guide](./flow/upgrade-guide.md) |
+| Execution plane integration (2.0) | Pre-release (2.0.0rc1) | `neotask[flow]` subpackage, four ports and `FlowIntegration.attach()`; Redis Streams and HTTPS Webhook adapters, multi-target outbound, task-level `PAUSED` pause/resume, active lease / checkpoint / inventory reporting, metrics and structured logs are implemented; 2.0.0rc1 is on PyPI while 1.13.1 remains the production recommendation. See [NeoFlow execution plane integration](./flow/neoflow-integration.md) and the [2.0 upgrade guide](./flow/upgrade-guide.md) |
 | DAG workflows and conditional branches | Out of scope | Handled by the NeoFlow orchestration service; NeoTask executes individual tasks only |
 | Multi-tenancy and a dedicated admin console | Out of scope | Provided by the platform or orchestration service above |
 
@@ -332,7 +333,7 @@ The versions below are published as PyPI pre-releases for validation and feedbac
 
 ### v2.0: NeoFlow execution plane integration (2.0.0rc1)
 
-2.0 adds execution plane integration incrementally on top of the 1.13.0 baseline with no breaking changes; the goal is to run NeoTask as the execution plane of NeoFlow. 2.0.0rc1 was published to PyPI on 2026-12-26 and must be installed explicitly with `neotask==2.0.0rc1` or `pip install --pre "neotask>=2,<3"`.
+2.0 adds execution plane integration incrementally on top of the 1.13.1 baseline with no breaking changes; the goal is to run NeoTask as the execution plane of NeoFlow. 2.0.0rc1 was published to PyPI on 2026-12-26 and must be installed explicitly with `neotask==2.0.0rc1` or `pip install --pre "neotask>=2,<3"`.
 
 **Implemented in 2.0.0rc1**:
 
@@ -379,7 +380,7 @@ See `docs/neotask-sandbox-plan.md` in the source repository; this component is n
 - Persistent events in 1.6 are off by default and behavior matches 1.5.x when off; when enabled, only `running_persist_delay=0` is supported.
 - 1.7's `wait_all()` returns a list instead of a dictionary; search for and migrate callers that depend on the old shape before upgrading.
 - 1.2.1 changed the internal implementation of prefetch on empty queues and of queue batching, with compatible behavior; custom monitoring that depends on internal counters or log formats needs retesting in staging.
-- Do not put planned items into production dependencies; 2.0 is currently a pre-release, so do not replace the 1.13.0 stable release in production directly.
+- Do not put planned items into production dependencies; 2.0 is currently a pre-release, so do not replace the 1.13.1 stable release in production directly.
 - 2.0 is additive: it adds the `neotask[flow]` extra and the `neotask.flow` subpackage, not exported from `neotask/__init__.py`; behavior is unchanged unless `FlowIntegration.attach()` is called. Inbound requires SQLite / Redis storage, outbound requires durable events by default, and shared multi-node execution requires Redis (D8); read the [2.0 upgrade guide](./flow/upgrade-guide.md) and [Execution plane configuration](./flow/configuration.md) before trying 2.0.0rc1.
 
 ## Versions and documentation paths
@@ -390,7 +391,7 @@ See `docs/neotask-sandbox-plan.md` in the source repository; this component is n
 | --- | --- | --- |
 | Newest line (2.x) | `/docs/v2.0/` | 2.0.0rc1 pre-release docs (execution plane integration, upgrade guide and 1.x baseline) |
 | Latest alias | `/docs/latest/` | Always points to the newest line; currently `/docs/v2.0/` |
-| 1.x stable snapshot | `/docs/v1.0/` | 1.13.0 stable docs; pin this path for production |
+| 1.x stable snapshot | `/docs/v1.0/` | 1.13.1 stable docs; pin this path for production |
 
 Whichever 1.x release you run, use `/docs/latest/` for the newest docs or `/docs/v1.0/` to pin the stable version; historical behavior is documented in the changelog for that version. Until the stable 2.0.0 release, production guidance is `/docs/v1.0/`.
 

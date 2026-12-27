@@ -10,7 +10,7 @@ NeoTask is a lightweight, asyncio-native task runtime. This page is the entry po
 
 :::note
 
-Current docs baseline: **1.13.0** (2026-12-20) · Python **≥ 3.10** (validated on 3.10–3.13) · **Apache-2.0** license. See the [roadmap](./roadmap.md) for released, planned and deferred work.
+Current docs baseline: **1.13.1** (2026-12-27) · Python **≥ 3.10** (validated on 3.10–3.13) · **Apache-2.0** license. See the [roadmap](./roadmap.md) for released, planned and deferred work.
 
 :::
 
