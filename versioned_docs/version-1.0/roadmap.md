@@ -24,7 +24,7 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 | 规划中 | 已明确范围，尚未开始实现 | 仅用于评估方向，不构成发布承诺 |
 | 后移 / 不在范围 | 延期或明确由上层服务负责 | 不要在当前 1.x 上期待这些能力 |
 
-**当前状态**：最新稳定版为 **{{v1.version}}**（{{v1.releasedAt}}），许可证为 **Apache-2.0**，最低 Python 版本为 **3.10**（已验证 3.10–3.13）。1.8–1.13 均已交付；可选沙箱组件规划中。2.0 使用独立的文档线，请切换到 [v2.x 文档](/docs/v2.0/)。
+**当前状态**：最新稳定版为 **{{v1.version}}**（{{v1.releasedAt}}），许可证为 **Apache-2.0**，最低 Python 版本为 **3.10**（已验证 3.10–3.13）。1.8–1.14 均已交付；可选沙箱组件规划中。2.0 使用独立的文档线，请切换到 [v2.x 文档](/docs/v2.0/)；2.0.0rc1 的 core 基线为 1.13.1，1.14 的 Blackboard / Session / Evals / Analytics / 组提交 / Checkpoint 回退目前仅在 1.x 稳定线。
 
 ## 版本总览
 
@@ -46,13 +46,14 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 | 1.12.0 | 生产预设、等待增强与扩展配方 | 已交付（2026-12-18） |
 | 1.13.0 | 流式回收、预算护栏、重试分类与智能体实践 | 已交付（2026-12-20） |
 | 1.13.1 | 内嵌 Shared Contracts、1.x 兼容边界与文档链接修正 | 已交付（2026-12-27） |
+| 1.14.0 | 1.x 本地数字员工底座（Blackboard 三后端、Session、Evals、Checkpoint 回退、只读 Analytics、SQLite 组提交） | 已交付（2026-12-27） |
 | neotask-sandbox 1.0 / 1.1 | 可选伴随组件的沙箱资源核心与池化复用 | 规划中（按需启动） |
 
 ## 维护策略
 
 - `releases/release_1.x` 只维护**当前最新的 1.x minor**，补丁版按 `always-bump-patch` 发布。
 - 新 minor（如 1.8.0）发布后，维护线同步到该版本，上一 minor（如 1.7.x）停止补丁支持。
-- 从维护线发布的 hotfix 需要回流 `main` / `dev`。1.8–1.13 同属 1.x，不单独开维护分支。
+- 从维护线发布的 hotfix 需要回流 `main` / `dev`。1.8–1.14 同属 1.x，不单独开维护分支。
 
 ## 1.x 能力边界（当前基线 {{v1.minor}}）
 
@@ -71,11 +72,11 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 | 结构化错误 | 已交付（1.7） | `error_info` 包含 `code`、`exception_type`、`retryable` 与截断后的 `traceback` |
 | 并行等待 `wait_all` | 已交付（1.7） | 返回与输入顺序一致的结果视图列表，共享截止时间；超时抛 `WaitAllTimeoutError` |
 | 锁可靠性与 fencing | 已交付（1.7.1） | 续期失败分类、锁丢失中止执行、Redis fencing token 与终态写入 CAS |
-| 断点续跑 | 已交付（1.1） | `save_checkpoint()` / `load_checkpoint()`，自动与手动重试都会注入最近 checkpoint |
+| 断点续跑 | 已交付（1.1） | `save_checkpoint()` / `load_checkpoint()`，自动与手动重试都会注入最近 checkpoint；1.14 支持历史版本读取与 `rollback_checkpoint()` 带原因回退 |
 | 业务失败上报 | 已交付（1.1） | `report_failure()`，记录 `failure_reason`，不进入自动重试 |
 | 成本与耗时采集 | 已交付（1.1） | `report_cost()`、`get_cost_summary()` 与 `queue_wait_ms` / `duration_ms` |
 | 父子任务与外部 ID | 已交付（1.1） | `parent_task_id`、`get_children()` / `get_parent()`；只关联不汇总 |
-| 进程内共享上下文 | 已交付（1.1） | Blackboard 仅 memory 后端，不跨进程、不持久化 |
+| 共享上下文（Blackboard） | 已交付（1.1；1.14 三后端） | `BlackboardStore` 支持 Memory / SQLite / Redis、`scope` / `ttl` / `blackboard_max_entries` LRU 与自定义注入 |
 | SQLite 老库自动升级 | 已交付（1.1.1） | 启动期补列与建表；1.7 起包含结构化字段与锁 fence 列 |
 | 轻量监控快照 | 已交付（1.2） | `get_metrics()` 与 `on_metrics()`，不加载任务实体 |
 | 人工介入：等待与信号 | 已交付（1.3） | `wait_for_signal()` / `signal()`，`waiting` 状态释放并发槽位 |
@@ -102,6 +103,11 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 | 流式结果回收（1.13） | 已交付 | `iter_results_async()` / `as_completed()` 按完成顺序产出结果视图；超时抛 `WaitStreamTimeoutError`；内部 `get_many` 批量回查 |
 | 预算护栏（1.13） | 已交付 | 任务级 `max_cost` / `max_tokens`（严格大于触发 `BUDGET_EXCEEDED`，不重试、不进死信）；`remaining_budget()` 与 `explain_task().budget` |
 | 重试分类（1.13） | 已交付 | `NonRetryableError` 零重试零死信；`report_failure(..., retryable=True)` 进入既有重试 / 死信链路 |
+| Checkpoint 历史与回退（1.14） | 已交付 | `load_checkpoint(version=...)` / `list_checkpoints()` / `rollback_checkpoint()`；仅终态可回退，截断高版本并记录 `__checkpoint_rollback__` |
+| Session 维度（1.14） | 已交付 | 可选 `session_id`（≤128 字符）贯穿提交、结构化查询、成本聚合与评估汇总 |
+| 评估上报与汇总（1.14） | 已交付 | `report_evaluation()` / `get_evaluation_summary()` 与 `task.evaluation_reported`；不解释分数、不参与调度或预算 |
+| 只读质量报表（1.14） | 已交付 | `neotask analytics` 与 `build_quality_report()` 按 `task_type` / `session` / `group` 聚合成功率、重试率与 token 成本 |
+| SQLite 组提交（1.14，可选） | 已交付 | `sqlite_group_commit` 默认关闭；合并并发事务提交，失败整批回滚并按序逐条重放 |
 | 命令行与轻量基准 | 已交付 | `neotask --benchmark`、`--version`、`--help` 与 `neotask events` |
 | DAG 工作流与条件分支 | 不在范围 | 由上层编排服务 NeoFlow 负责，NeoTask 只执行单个任务 |
 | 多租户与独立管理后台 | 不在范围 | 由上层平台或编排服务提供 |
@@ -124,7 +130,10 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 | 人工审批 / 外部回调 | `wait_for_signal()` 挂起任务，外部 `signal()` 唤醒 | 唤醒后执行器重跑，前序步骤需幂等；等待超时需配置 |
 | 定时编排 | 用 `TaskScheduler` 分别定义周期任务 | 多实例重复触发；同一周期定义只应有一个调度者 |
 | 按业务限流 | `GroupLimit` 配置分组并发与速率 | 单节点口径，不跨节点汇总 |
-| 按业务维度检索任务 | `task_type` / `batch_id` / `tags` / `metadata` 配合 `query_tasks()`（1.7） | `metadata` 只有登记到 `metadata_index_keys` 的键可查询 |
+| 按业务维度检索任务 | `task_type` / `batch_id` / `session_id` / `tags` / `metadata` 配合 `query_tasks()`（1.7 / 1.14） | `metadata` 只有登记到 `metadata_index_keys` 的键可查询；`session_id` 为等值过滤 |
+| 跨任务共享临时状态 | 用 Blackboard `context_set` / `context_get`（1.14 三后端）并按 `task:` / `group:` / `session:` 设 `scope` | 无跨键事务与原子计数；设置 `ttl` 与 `blackboard_max_entries` 控制增长 |
+| 按会话查看成本与质量 | 提交时传 `session_id`，用 `get_cost_summary(session_id=...)`、`get_evaluation_summary(session_id=...)` 与 `neotask analytics` 聚合 | 汇总只覆盖当前存储保留的任务与持久化事件；已清理数据不计入 |
+| 评估输出质量 | 用 `report_evaluation()` 写入 `{score, labels, evaluator}`，按需汇总 | 分数含义与通过标准由业务定义，NeoTask 不解释也不自动重跑 |
 | 事件审计 / 补偿 | 开启持久化事件，注册消费者或查询 `list_events()` | 至少一次投递，业务需按 `event_id` 幂等 |
 | 多租户 | 不在库内；由上层平台为每个租户部署独立 TaskPool 与存储 | 资源配额、统一鉴权与跨租户统计 |
 | 可视化管理 | 使用 `neotask[ui]` 操作台查看与操作任务，或消费 `get_metrics()` 自行构建 | 编排视图与运维后台交给上层服务 |
@@ -133,6 +142,8 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 
 | 版本 | 日期 | 重点 |
 | --- | --- | --- |
+| 1.14.0 | 2026-12-27 | 1.x 本地数字员工底座：Blackboard 三后端、Session、Evals、Checkpoint 历史与回退、只读 Analytics、SQLite 组提交；含 Redis 阻塞连接池修复 |
+| 1.13.1 | 2026-12-27 | 内嵌 Shared Contracts 0.4.0、1.x 明确拒绝 `PAUSED` 与跨版本兼容测试 |
 | 1.7.1 | 2026-12-11 | 分布式锁可靠性加固：续期失败分类、锁丢失中止执行、fencing token 与终态写入 CAS、锁指标 |
 | 1.7.0 | 2026-12-09 | 幂等提交、结构化任务字段与查询、单任务重试覆盖、结构化错误、`wait_all` 结果视图 |
 | 1.6.0 | 2026-12-08 | 可靠持久化事件：原子写入、查询/重放、消费者位点、事件死信、只读 HTTP 接口与 `neotask events`；最低 Python 提升至 3.10 |
@@ -324,6 +335,24 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 
 详见 [多任务等待与流式回收](./concepts/result-waiting.md)、[预算护栏](./concepts/budget-guard.md)、[重试策略 RetryPolicy](./concepts/retry-policy.md) 与 [智能体嵌入](./start/agent-embedding.md)。
 
+## 已交付：v1.14
+
+### v1.14：1.x 本地数字员工底座（已交付）
+
+1.14.0 于 2026-12-27 发布，聚焦在 1.x 独立 SDK 范围内补齐本地数字员工能力，不引入 `PAUSED` 或 `neotask.flow` 控制面能力，线协议只做可选增量：
+
+- **Blackboard 端口化 + 三后端**：`BlackboardStore` 统一 Memory / SQLite / Redis；`context_set` / `context_get` / `context_delete`（及 `_async`）支持 `scope` 命名空间（`task:` / `group:` / `session:`）、`ttl` 与 `blackboard_max_entries` 跨 scope LRU 淘汰；支持 `blackboard_store=` 注入自定义实现；Redis 后端使用 `neotask[memory-redis]`；
+- **Session 维度**：任务可选 `session_id`（≤ 128 字符），覆盖 `submit` / 批量 / 链式 / 调度器提交；`list_tasks`、`TaskQuery`、`get_cost_summary`、`get_evaluation_summary` 支持按会话过滤；SQLite 老库自动补列；
+- **Evals 写读链路**：`report_evaluation(task_id, score, labels=None, evaluator="")` 写入最新 `{score, labels, evaluator}`（终态可写）并发布 `task.evaluation_reported`；任务 JSON、结果视图与 `explain_task` 透传，`get_evaluation_summary` 按任务/会话聚合；不解释分数、不参与调度或预算；
+- **Checkpoint 历史与回退**：`load_checkpoint(version=...)`、`list_checkpoints()` 与 `rollback_checkpoint(version=None, reason=None, delay=0)`；仅终态任务可回退，目标版本成为最新并截断更高版本，原因写入 `__checkpoint_rollback__`，`task.retry` 携带 `checkpoint_version` / `rollback_reason`；
+- **只读 Analytics**：`neotask.contrib.analytics.build_quality_report` 与 `neotask analytics` CLI 只读消费持久化事件，按 `task_type` / `session` / `group` 聚合成功率、重试率、token 成本与 `cold_start`（默认 20 样本）；`task.cost_reported` 自 1.14 起随成本写入同事务持久化；
+- **SQLite 组提交（可选，默认关闭）**：`sqlite_group_commit`（`max_batch=16`、`window_ms=1.0`）合并并发 `run_transaction` 提交；批内失败整批回滚并按序逐条重放，保持逐事务失败隔离与可见性；交错 A/B 基准吞吐 +41.01%、p95 −80.79ms；事务体需可重放；
+- **验证 / 反思配方**：新增宿主侧 `@with_verifier` 文档与示例 `examples/40_verify_reflect_recipe.py`，组合 `submit_chain`、checkpoint 回退、`NonRetryableError` 与 `report_failure(..., retryable=True)`；
+- **稳定性修复**：Redis 客户端改用 `BlockingConnectionPool`（redis-py 7.x 下连接池满时等待而不是立即报 `MaxConnectionsError`）；示例 `01` / `03` / `07` / `99` 修正旧 `wait_all` 结果视图用法；
+- **边界**：向量记忆、HITL 等待元数据、agent 身份元数据、会话/链级预算继承、MCP 适配、DAG / 多父 fan-in、跨进程共享限流不在本版；2.x 文档线（2.0.0rc1）暂未合并 1.14 core。
+
+详见 [共享上下文 Blackboard](./concepts/blackboard.md)、[Session 会话维度](./concepts/session.md)、[评估上报 Evals](./concepts/evaluations.md)、[断点续跑](./reliability/checkpoint.md#checkpoint-history-rollback)、[只读质量报表](./reliability/analytics.md)、[SQLite 组提交](./reliability/sqlite-group-commit.md) 与 [验证 / 反思配方](./start/verify-reflect-recipe.md)。
+
 ## 规划中
 
 以下版本尚未开始实现，范围仅用于评估方向，不构成发布承诺。按要求启动时才会补充设计文档与验收标准。
@@ -347,6 +376,8 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 - 1.11 子任务在父成功前保持 `pending` 但不占队列；延迟 / 周期 / 批量入口不接受依赖参数，`submit_chain()` 首段幂等键只作用于第一段。
 - 1.12 生产预设只接受 sqlite / redis，拒绝 memory；`durable_events=True` 在 SQLite 下写入成本明显增加，按需开启；等待 API 语义不变，无需迁移。
 - 1.13 新增任务字段 `max_cost` / `max_tokens`，SQLite 老库启动时自动补列；`report_failure()` 默认行为不变（`retryable=False`）；流式与预算均为增量 API，无破坏性变更。
+- 1.14 新增任务字段 `session_id` / `evaluation`，SQLite 老库启动时自动补列，旧任务读取为空串 / `None`；Blackboard 支持 Memory / SQLite / Redis 三后端与 `scope` / `ttl`，旧 `context_*` 调用不传 `scope` 时行为兼容；`sqlite_group_commit` 默认关闭；`report_evaluation` / `rollback_checkpoint` / `analytics` 均为增量 API，无破坏性变更。
+- 1.14 安装 Blackboard Redis 后端使用 `pip install "neotask[memory-redis]"`；升级到 1.14 后 1.x 建议固定 `neotask>=1.14,<2`。
 - 最低支持 Python 3.10（已验证 3.10–3.13，3.8 / 3.9 已 EOL），升级前确认运行环境。
 - 1.6 的持久化事件默认关闭，关闭时行为与 1.5.x 一致；开启后只支持 `running_persist_delay=0`。
 - 1.7 的 `wait_all()` 返回列表而非字典；升级前搜索并迁移依赖旧返回结构的调用。
@@ -367,6 +398,6 @@ NeoTask 的定位是轻量、可嵌入、可被编排的执行层。复杂任务
 
 :::note
 
-**版本策略**：1.0–1.13 统归于 `/docs/v1.0/` 版本线；`/docs/v2.0/` 为 2.0 独立文档线，`/docs/v1.0/` 保留 1.x 稳定版快照。
+**版本策略**：1.0–1.14 统归于 `/docs/v1.0/` 版本线；`/docs/v2.0/` 为 2.0 独立文档线（2.0.0rc1 基于 1.13.1 core，1.14 能力待同步），`/docs/v1.0/` 保留 1.x 稳定版快照。
 
 :::

@@ -1,19 +1,19 @@
 ---
-title: "任务关联与共享上下文"
-description: "父子任务关联、外部指定 task_id 的唯一性语义，以及仅 memory 后端可用的 Blackboard。"
+title: "任务关联与上下文"
+description: "父子任务关联、外部指定 task_id 的唯一性语义、结构化任务字段与 current_task 执行上下文。"
 slug: /task-context
-sidebar_label: "任务关联与共享上下文"
+sidebar_label: "任务关联与上下文"
 sidebar_position: 4
 ---
 
-1.1 补齐了三类“任务之间”的能力：父子任务关联、外部指定 `task_id`，以及 memory 模式下的进程内共享上下文（Blackboard）。默认父子关联只负责记录与查询；1.11 起可用 `parent_trigger="success"` 建立单父执行依赖，见 [任务依赖与链式提交](./task-dependencies.md)。
+1.1 补齐了任务之间的关联能力：父子任务关联、外部指定 `task_id` 与结构化字段。默认父子关联只负责记录与查询；1.11 起可用 `parent_trigger="success"` 建立单父执行依赖，见 [任务依赖与链式提交](./task-dependencies.md)。共享上下文 Blackboard 与 Session 维度已拆分为独立页面：[共享上下文 Blackboard](./blackboard.md) · [Session 会话维度](./session.md)。
 
 ## 使用场景
 
 - 追踪父子任务：用 `parent_task_id` 建立关联，`get_children` / `get_parent` 查询。
 - 把业务主键映射到任务 ID：用外部 `task_id` 防止同一 ID 被重复创建。
-- 按业务维度检索、统计、清理：`task_type` / `batch_id` / `tags` / `metadata`。
-- handler 内读取只读快照：`current_task()`；进程内共享状态（仅 memory）：Blackboard。
+- 按业务维度检索、统计、清理：`task_type` / `batch_id` / `session_id` / `tags` / `metadata`。
+- handler 内读取只读快照：`current_task()`。
 
 ## 父子任务关联
 
@@ -90,6 +90,12 @@ tasks = pool.query_tasks(TaskQuery(task_type="settlement", tags=["finance"]))
 
 :::
 
+:::note
+
+**1.14 新增会话与共享上下文**：`session_id` 是任务字段，用于按会话查询、成本与评估聚合；Blackboard 是三后端（Memory / SQLite / Redis）共享键值空间，支持 `scope` / `ttl` / `blackboard_max_entries`。两者通过 `scope=f"session:{session_id}"` 约定配合，详见 [Session 会话维度](./session.md) 与 [共享上下文 Blackboard](./blackboard.md)。
+
+:::
+
 ## current_task 执行上下文（1.10）
 
 handler 内可读取当前任务的只读快照，不需要把参数逐层传递：
@@ -114,37 +120,16 @@ async def handler(data):
 
 `WorkerPool` 在 handler 前后绑定/重置 ContextVar：async 直接可见；thread 使用 `copy_context()` 传递；process 执行器不跨进程，返回 `None`，需要显式传参。任务结束后上下文自动清理。
 
-## Blackboard：进程内共享上下文
+## 共享上下文（1.14 拆分为独立页面）
 
-Blackboard 是每个 `TaskPool` 实例自带的键值空间，供同一进程内的任务读取共享状态，例如功能开关、临时凭证或批次元数据。仅 memory 存储后端提供。
+1.1 的 Memory Blackboard 在 1.14 扩展为 Memory / SQLite / Redis 三后端、scope 命名空间、TTL 与 `max_entries` LRU 淘汰，并支持自定义 `BlackboardStore` 注入；详细的字段、错误语义与并发边界见 [共享上下文 Blackboard](./blackboard.md)。
 
-```python
-pool.context_set("feature_flags", {"qa": True}, ttl=600)
-flags = pool.context_get("feature_flags") or {}
-pool.context_delete("feature_flags")
-```
-
-| 方法 | 说明 |
-| --- | --- |
-| `context_set(key, value, ttl=None)` | 写入或覆盖；`ttl` 为秒，`None` 表示不过期 |
-| `context_get(key)` | 读取；不存在或已过期返回 `None` |
-| `context_delete(key)` | 删除；返回是否命中 |
-
-- 写入与读取都会深拷贝值，修改返回值不会影响已存内容。
-- TTL 采用惰性过期：读取时判定，写入时顺带清理过期键，不启动后台线程。
-- 上下文只存在当前进程内，不跨进程、不跨节点、不随任务持久化；进程退出即丢失。
-- `storage_type` 不是 `memory` 时调用这些方法会抛 `UnsupportedFeatureError`；多节点共享状态应使用外部存储。
-- `TaskScheduler` 的 `context_*` 委托给内部 `TaskPool`，作用域同样限于该调度器实例。
-
-:::warning
-
-**并发写入**：Blackboard 只保证单键读写的线程安全，不提供跨键事务。多个任务同时“读-改-写”同一键时会互相覆盖，需要原子计数或状态机时应使用数据库或 Redis。
-
-:::
+- 任务会话字段 `session_id`（查询 / 成本 / 评估聚合）见 [Session 会话维度](./session.md)；
+- 共享上下文统一使用 `pool.context_set / context_get / context_delete`（及 `_async`），详见 [Blackboard API](./blackboard.md#api)。
 
 :::note
 
-**相关页面：**[API 参考](../reference/api-reference.md) · [断点续跑](../reliability/checkpoint.md) · [成本与耗时](../reliability/cost-tracking.md) · [持久化存储](./persistence.md)
+**相关页面：**[API 参考](../reference/api-reference.md) · [断点续跑](../reliability/checkpoint.md) · [成本与耗时](../reliability/cost-tracking.md) · [持久化存储](./persistence.md) · [共享上下文 Blackboard](./blackboard.md)
 
 :::
 
@@ -155,4 +140,4 @@ pool.context_delete("feature_flags")
 - `submit_batch()` 与 `create_pending_task()` 没有 `parent_task_id` 参数，需要父子关联时逐条 `submit()`；单个父任务下大量子任务建议分页消费。
 - 外部 `task_id` 的唯一性只防止重复创建，不代表只执行一次；重新执行已有 ID 用 `retry(task_id)`，删除记录也会一并删除其 checkpoint。
 - `metadata` 中未登记到 `metadata_index_keys` 白名单的键无法查询，会抛 `UnsupportedQueryError`；`task_id` 防重复创建、`idempotency_key` 防重复提交，作用域都仅限当前 NeoTask 存储。
-- `current_task()` 在进程执行器中返回 `None`，需显式传参；Blackboard 仅 memory 后端可用，进程退出即丢失，且不提供跨键事务。
+- `current_task()` 在进程执行器中返回 `None`，需显式传参；共享上下文的能力与边界见 [共享上下文 Blackboard](./blackboard.md)。

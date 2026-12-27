@@ -27,6 +27,7 @@ pool = TaskPool(executor=handle, config=config)
 - Look up fields, defaults and scope when configuring `TaskPoolConfig` or `SchedulerConfig` for the first time.
 - Choose between the common presets: local development, single-host persistence, multi-node shared queue and the low-latency time wheel.
 - Confirm field meanings when configuring group rate limits (1.5) and durable events (1.6).
+- Confirm defaults and scope for the 1.14 Blackboard capacity cap (`blackboard_max_entries`) and SQLite group commit (`sqlite_group_commit*`).
 - Diagnose configuration conflicts (e.g. `running_persist_delay` must be 0 when the event store is enabled) or confirm `lock_type` when constructing a Redis config by hand.
 
 ## TaskPoolConfig
@@ -35,6 +36,9 @@ pool = TaskPool(executor=handle, config=config)
 | --- | --- | --- |
 | `storage_type` | `"memory"` | `memory` / `sqlite` / `redis` |
 | `sqlite_path` | `"/data/neotask.db"` | SQLite database path |
+| `sqlite_group_commit` | `False` | 1.14 SQLite group commit switch (off by default); merges concurrent `run_transaction` commits, rolls back a failing batch and replays in order; see [SQLite group commit](../reliability/sqlite-group-commit.md) |
+| `sqlite_group_commit_max_batch` | `16` | 1.14 max transactions per batch; must be a positive integer, invalid values raise `ValueError` |
+| `sqlite_group_commit_window_ms` | `1.0` | 1.14 merge window in milliseconds; non-negative finite number, `0` commits immediately |
 | `redis_url` | `None` | Redis connection string; required when using Redis |
 | `executor_type` | `ExecutorType.ASYNC` | Built-in enum, or a custom executor name registered since 1.8 |
 | `executor_options` | `{}` | 1.8 opaque constructor options passed unchanged to the executor factory; ignored by built-in executors |
@@ -56,6 +60,7 @@ pool = TaskPool(executor=handle, config=config)
 | `retry_delay` | `1.0` | Retry delay base; linear `retry_delay × n` by default, since 1.11 overridable per task with `RetryPolicy` |
 | `enable_checkpoint` | `True` | Enable checkpoint resume; when off no checkpoint repository is created and the related APIs return 0 / `False` |
 | `checkpoint_keep_versions` | `5` | Checkpoint versions kept per task; 0 means keep none |
+| `blackboard_max_entries` | `None` | 1.14 Blackboard global entry cap (LRU across all scopes); `None` is unlimited, a positive integer enables it, invalid values raise `ValueError`; applied to auto-created Memory / SQLite / Redis backends |
 | `enable_prefetch` | `True` | Enable batch prefetch |
 | `prefetch_min_threshold` | `5` | Not effective in the current version; the threshold is derived from `prefetch_size` |
 | `enable_terminal_cleanup` | `True` | Periodically clean up succeeded, failed and cancelled terminal tasks |
@@ -99,6 +104,8 @@ pool = TaskPool(executor=handle, config=config)
 | --- | --- | --- |
 | `storage_type` | `"memory"` | Shared with the underlying TaskPool |
 | `sqlite_path` / `redis_url` | Same as TaskPoolConfig | Storage connection parameters |
+| `sqlite_group_commit` / `sqlite_group_commit_max_batch` / `sqlite_group_commit_window_ms` | `False` / `16` / `1.0` | 1.14 SQLite group commit settings, passed through to the internal TaskPool |
+| `blackboard_max_entries` | `None` | 1.14 Blackboard global entry cap, passed through to the internal TaskPool |
 | `worker_concurrency` | `10` | Number of tasks executed concurrently |
 | `max_retries` / `retry_delay` | `3` / `1.0` | Failure retry policy |
 | `enable_checkpoint` / `checkpoint_keep_versions` | `True` / `5` | Checkpoint switch and version retention count, passed to the internal TaskPool |
@@ -122,7 +129,7 @@ pool = TaskPool(executor=handle, config=config)
 
 :::warning
 
-**Configuration is only passed down in part:** `TaskScheduler` passes storage, `worker_concurrency`, retries, checkpoint, progress write-back, group limits, waiting timeouts, the 1.7 idempotency / metadata index / error traceback fields, the 1.9 maintenance / recovery / drain fields, 1.11 per-task `RetryPolicy` parameters, the event store and event bus fields to the internal `TaskPool`, and sets the lock type according to the storage type. Prefetch, monitoring, `task_timeout`, queue capacity, dead letter and other parameters still require constructing `TaskPool` directly or modifying the underlying config; `SchedulerConfig` does not expose these fields today.
+**Configuration is only passed down in part:** `TaskScheduler` passes storage, `worker_concurrency`, retries, checkpoint, 1.14 `blackboard_max_entries` and `sqlite_group_commit*`, progress write-back, group limits, waiting timeouts, the 1.7 idempotency / metadata index / error traceback fields, the 1.9 maintenance / recovery / drain fields, 1.11 per-task `RetryPolicy` parameters, the event store and event bus fields to the internal `TaskPool`, and sets the lock type according to the storage type. Prefetch, monitoring, `task_timeout`, queue capacity, dead letter and other parameters still require constructing `TaskPool` directly or modifying the underlying config; `SchedulerConfig` does not expose these fields today.
 
 :::
 
@@ -236,12 +243,37 @@ SchedulerConfig.production(
 - The preset only covers storage, the Redis lock, the durable events switch and `running_persist_delay`; `worker_concurrency`, `max_retries`, `retry_delay`, `idempotency_ttl` and the rest keep their existing defaults and are not auto-tuned. Customize with `dataclasses.replace(config, ...)` or assignment.
 - `durable_events=True` has noticeable write overhead (roughly halves SQLite throughput); enable it on demand. The preset does not change the existing `memory()` / `sqlite()` / `redis()` factories.
 
+## Blackboard and SQLite group commit (1.14)
+
+```python
+from neotask import TaskPoolConfig
+
+config = TaskPoolConfig.sqlite("/var/lib/neotask.db")
+# Blackboard global LRU cap (across all scopes; applies to auto-created Memory/SQLite/Redis backends)
+config.blackboard_max_entries = 10_000
+# Optional SQLite group commit (off by default; enable with many concurrent submitters)
+config.sqlite_group_commit = True
+config.sqlite_group_commit_max_batch = 16
+config.sqlite_group_commit_window_ms = 1.0
+```
+
+| Setting | When to use | Notes |
+| --- | --- | --- |
+| `blackboard_max_entries=None` | Unlimited by default | Set a positive integer (start around 1000–10000) to bound growth; ignored when a custom `blackboard_store` is injected |
+| `sqlite_group_commit=False` | Per-transaction commits by default | Enable with many concurrent submitters, high `worker_concurrency` or durable events; transaction bodies must be replayable |
+| `sqlite_group_commit_window_ms=1.0` | 1 ms merge window by default | Lower it or set `0` for low-concurrency serial submitters to avoid window overhead |
+
+- Blackboard backend extras: Memory and SQLite are in the base package; the Redis backend needs `neotask[memory-redis]` (`neotask[memory-sqlite]` is an explicit alias); see [Shared context (Blackboard)](../concepts/blackboard.md).
+- SQLite group commit can also be passed via `StorageConfig.sqlite(..., group_commit=True, group_commit_max_batch=16, group_commit_window_ms=1.0)`; `EngineConfig` exposes `sqlite_group_commit*` too.
+- See [SQLite group commit](../reliability/sqlite-group-commit.md) for full semantics, benchmarks and failure isolation.
+
 ## Common presets
 
 | Scenario | Configuration |
 | --- | --- |
 | Local development | `TaskPoolConfig.memory()` |
 | Single-machine persistence | `TaskPoolConfig.sqlite("/var/lib/neotask.db")`; writes are already serialized, but a single writer is still recommended |
+| Single-host heavy concurrent writes | SQLite + `sqlite_group_commit=True` (defaults `max_batch=16`, `window_ms=1.0`); transaction bodies must be replayable |
 | Shared queue across nodes | `TaskPoolConfig.redis("redis://host:6379/0", node_id="worker-1")` |
 | Production starting point (1.12) | `TaskPoolConfig.production("sqlite", sqlite_path=...)` or `production("redis", redis_url=...)`; optionally `durable_events=True` |
 | Scheduled tasks | `SchedulerConfig.redis("redis://host:6379/0")` or `SchedulerConfig.sqlite(path)`; production can use `SchedulerConfig.production(...)` |
@@ -260,4 +292,6 @@ This version does not read environment variables; all configuration is passed in
 - With the event store enabled, `running_persist_delay` must be 0, otherwise constructing the config raises `ValueError`.
 - `priority_levels` is fixed at four levels in the current implementation; submissions raise `QueueFullError` when `queue_max_size` is full.
 - `prefetch_size` also determines the local queue capacity (5×), and the remaining prefetch parameters are derived from it and cannot be set separately.
-- Long tasks need a larger task-level `ttl` in addition to `task_timeout`; SQLite writes are serialized, so keep a single writer.
+- Long tasks need a larger task-level `ttl` in addition to `task_timeout`; SQLite writes are serialized, so keep a single writer — evaluate `sqlite_group_commit` when many concurrent submitters exist.
+- `blackboard_max_entries` must be a positive integer or `None` (rejects `bool`); `sqlite_group_commit_max_batch` must be ≥ 1 and `sqlite_group_commit_window_ms` must be a non-negative finite number; invalid values raise `ValueError` at config construction.
+- When injecting a custom `blackboard_store`, manage capacity in the custom implementation; auto-created Blackboard backends follow the storage type (Memory / SQLite / Redis).

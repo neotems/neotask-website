@@ -1,6 +1,6 @@
 ---
 title: "Glossary"
-description: "Unified definitions of core terms such as task, queue, worker, scheduling, retry, reclaim, dead letter, waiting, streaming results, budget guard, structured tasks and durable events."
+description: "Unified definitions of core terms such as task, queue, worker, scheduling, retry, reclaim, dead letter, waiting, streaming results, budget guard, structured tasks, durable events and the 1.14 Blackboard / Session / Evals / Analytics / group commit."
 slug: /glossary
 sidebar_label: "Glossary"
 sidebar_position: 4
@@ -46,11 +46,19 @@ This page unifies the task, queue, scheduling and reliability terms that recur t
 | Non-retryable exception | `NonRetryableError` | 1.13 raised in handlers to fail directly (`NON_RETRYABLE_ERROR`) with zero retries and zero dead letters |
 | Retryable business failure | `report_failure(..., retryable=True)` | 1.13 keeps `BUSINESS_FAILURE` and enters the existing retry / dead-letter path; default `retryable=False` fails directly |
 | Idempotency key | `idempotency_key` | 1.7 business deduplication key decoupled from `task_id`; the same key with the same parameters returns the original task, a different payload raises `IdempotencyConflictError` |
-| Structured task fields | `task_type` / `batch_id` / `tags` / `metadata` | 1.7 optional business dimensions used for querying, counting and bulk purging |
-| Structured query | `TaskQuery` | 1.7 limited AND query model; `metadata` only accepts whitelisted keys |
+| Structured task fields | `task_type` / `batch_id` / `session_id` / `tags` / `metadata` | 1.7 optional business dimensions; `session_id` is new in 1.14 for per-session queries, counts and bulk purges |
+| Structured query | `TaskQuery` | 1.7 limited AND query model; `metadata` only accepts whitelisted keys; 1.14 adds `session_id` |
 | Structured error | `error_info` | 1.7 error code, exception type, retryable flag and truncated traceback of a failed task |
 | Lock fence | `lock_fence` | 1.7.1 monotonic token of the Redis lock, used to reject terminal writes from an old executor |
-| Blackboard | Memory context store | In-process shared context available on the Memory backend only |
+| Session dimension | `session_id` | 1.14 optional task session field (≤ 128 chars) for `list_tasks(session_id=...)`, `TaskQuery`, `get_cost_summary` / `get_evaluation_summary` |
+| Blackboard | `BlackboardStore` | Shared context introduced in 1.1 and ported in 1.14; Memory / SQLite / Redis backends with `scope` / `ttl` / `blackboard_max_entries` LRU |
+| Shared context scope | `scope` | 1.14 Blackboard namespace (such as `task:<id>` / `group:<g>` / `session:<s>`), `None` for the default global space |
+| Evaluation reporting | Evals / `report_evaluation` | 1.14 stores the latest `{score, labels, evaluator}` and emits `task.evaluation_reported`; scores are not interpreted and never affect scheduling |
+| Evaluation summary | `get_evaluation_summary` | 1.14 aggregates evaluated counts, average/min/max score, label counts and evaluator counts by task or session |
+| Quality report | Analytics | 1.14 read-only scan of durable events aggregating success rate, retry rate, token cost and `cold_start` by `task_type` / `session` / `group` |
+| Cold-start flag | `cold_start` | Buckets in a quality report with fewer terminal samples than `min_samples` (default 20); rate fields are `null` |
+| Checkpoint rollback | `rollback_checkpoint` | 1.14 rolls a terminal task back to a checkpoint version, truncates newer versions and records the reason in `__checkpoint_rollback__` |
+| SQLite group commit | `sqlite_group_commit` | 1.14 opt-in SQLite write batching (off by default): merges concurrent `run_transaction` commits and replays a failing batch in order |
 | Event bus | EventBus | Component that delivers lifecycle events to subscribers asynchronously |
 | Durable event | Durable event / Outbox | 1.6 event records written in the same transaction as task state; queryable and replayable |
 | Event sequence | `sequence` | A globally monotonically increasing cursor inside a single node's event store; event IDs are `evt_{sequence}` |
@@ -70,6 +78,8 @@ This page unifies the task, queue, scheduling and reliability terms that recur t
 | `wait_all()` vs `wait_any()` vs streaming | `wait_all()` returns the full result list aligned with input order; `wait_any()` returns only the first terminal task; `iter_results_async()` / `as_completed()` yield one result view per completion. |
 | Budget cap vs forced cancellation | The 1.13 budget guard is cooperative and only evaluates on cost reporting or terminal persistence without interrupting in-flight calls; cancellation terminates tasks but also does not refund reported cost. |
 | `task_id` vs `idempotency_key` | `task_id` prevents the same ID from being created twice; `idempotency_key` prevents the same business request from being submitted twice. Both scopes are limited to the current storage. |
+| `session_id` vs Blackboard `scope` | `session_id` is a task field and query/aggregation dimension; Blackboard `scope` is a context namespace. They are not auto-linked; the usual convention is `scope=f"session:{session_id}"`. |
+| Evaluation `score` vs budget cap | Evaluation scores are only stored and aggregated and never change task state, retries or cost; budget caps are enforced independently by `max_cost` / `max_tokens`. |
 
 ## Advanced concept contrasts
 
@@ -91,6 +101,12 @@ This page unifies the task, queue, scheduling and reliability terms that recur t
 - Blocking and retry explanation: [Task explanation](./task-explanation.md)
 - Waiting and signals: [Human in the loop](../concepts/human-in-the-loop.md)
 - Event replay and cursors: [Reliable durable events](../reliability/event-store.md)
+- Shared context and scopes: [Shared context (Blackboard)](../concepts/blackboard.md)
+- Session fields and aggregation: [Session dimension](../concepts/session.md)
+- Evaluation writes and summaries: [Evaluation reporting (Evals)](../concepts/evaluations.md)
+- Local quality report: [Read-only quality report](../reliability/analytics.md)
+- Checkpoint history and rollback: [Checkpoints](../reliability/checkpoint.md#checkpoint-history-rollback)
+- SQLite group commit: [SQLite group commit](../reliability/sqlite-group-commit.md)
 - Metric fields: [Monitoring and health checks](../reliability/monitoring.md)
 - Benchmark methodology: [Benchmarks](./benchmarks.md)
 

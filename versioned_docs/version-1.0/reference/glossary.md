@@ -1,6 +1,6 @@
 ---
 title: "术语表"
-description: "任务、队列、Worker、调度、重试、回收、死信、等待、流式回收、预算护栏、结构化任务与持久化事件等核心术语的统一解释。"
+description: "任务、队列、Worker、调度、重试、回收、死信、等待、流式回收、预算护栏、结构化任务、持久化事件与 1.14 的 Blackboard / Session / Evals / Analytics / 组提交等核心术语的统一解释。"
 slug: /glossary
 sidebar_label: "术语表"
 sidebar_position: 4
@@ -46,11 +46,19 @@ sidebar_position: 4
 | 不可重试异常 | `NonRetryableError` | 1.13 执行体内抛出后直接 `FAILED`（`NON_RETRYABLE_ERROR`），零重试、零死信 |
 | 可重试业务失败 | `report_failure(..., retryable=True)` | 1.13 保留 `BUSINESS_FAILURE` 并进入既有重试 / 死信链路；默认 `retryable=False` 直接终结 |
 | 幂等键 | `idempotency_key` | 1.7 与 `task_id` 解耦的业务去重键；同键同参数返回原任务，不同参数抛 `IdempotencyConflictError` |
-| 结构化任务字段 | `task_type` / `batch_id` / `tags` / `metadata` | 1.7 新增的可选业务维度，用于查询、统计与批量清理 |
-| 结构化查询 | `TaskQuery` | 1.7 的有限 AND 查询模型，`metadata` 只允许白名单键 |
+| 结构化任务字段 | `task_type` / `batch_id` / `session_id` / `tags` / `metadata` | 1.7 新增可选业务维度；`session_id` 为 1.14 新增，用于按会话查询、统计与批量清理 |
+| 结构化查询 | `TaskQuery` | 1.7 的有限 AND 查询模型，`metadata` 只允许白名单键；1.14 支持 `session_id` |
 | 结构化错误 | `error_info` | 1.7 失败任务的错误码、异常类型、可重试标记与截断堆栈 |
 | 锁 fence | `lock_fence` | 1.7.1 Redis 锁的单调令牌，用于拒绝旧执行者的终态写入 |
-| Blackboard | Memory context store | 仅 Memory 后端的进程内共享上下文 |
+| 会话维度 | `session_id` | 1.14 任务可选会话字段（≤ 128 字符），支持 `list_tasks(session_id=...)`、`TaskQuery`、`get_cost_summary` / `get_evaluation_summary` |
+| Blackboard | `BlackboardStore` | 1.1 引入、1.14 统一端口化的共享上下文；支持 Memory / SQLite / Redis 后端、`scope` / `ttl` / `blackboard_max_entries` LRU |
+| 共享上下文范围 | `scope` | 1.14 Blackboard 命名空间（如 `task:<id>` / `group:<g>` / `session:<s>`），`None` 为默认全局空间 |
+| 评估上报 | Evals / `report_evaluation` | 1.14 写入任务最新 `{score, labels, evaluator}` 并发布 `task.evaluation_reported`；不解释分数、不参与调度 |
+| 评估汇总 | `get_evaluation_summary` | 1.14 聚合任务 / 会话的评估数量、平均/最小/最大分数、标签计数与评估器计数 |
+| 质量报表 | Analytics | 1.14 只读消费持久化事件，按 `task_type` / `session` / `group` 聚合成功率、重试率、token 成本与 `cold_start` |
+| 冷启动标记 | `cold_start` | 质量报表中终态样本量低于 `min_samples`（默认 20）的分组；比率字段为 `null` |
+| Checkpoint 回退 | `rollback_checkpoint` | 1.14 将终态任务回退到指定 checkpoint 版本，截断更高版本并记录 `__checkpoint_rollback__` 原因 |
+| SQLite 组提交 | `sqlite_group_commit` | 1.14 可选 SQLite 写批处理（默认关闭）：合并并发 `run_transaction` 提交，失败整批回滚并按序逐条重放 |
 | 事件总线 | EventBus | 把生命周期事件异步投递给订阅者的组件 |
 | 持久化事件 | Durable event / Outbox | 1.6 与任务状态同事务写入的事件记录，可查询、可重放 |
 | 事件序号 | `sequence` | 单节点事件存储内全局单调递增的游标，事件 ID 为 `evt_{sequence}` |
@@ -70,6 +78,8 @@ sidebar_position: 4
 | `wait_all()` vs `wait_any()` vs 流式回收 | `wait_all()` 返回全量结果并按输入顺序对齐；`wait_any()` 只取首个终态；`iter_results_async()` / `as_completed()` 按完成顺序逐条产出。 |
 | 预算上限 vs 强制取消 | 1.13 预算护栏是协作式的，只在成本上报或收尾落库时判定，不中断在途调用；取消才终止任务但同样不退还已上报成本。 |
 | `task_id` vs `idempotency_key` | `task_id` 防止同一 ID 被重复创建；`idempotency_key` 防止同一业务请求被重复提交，二者作用域都仅限当前存储。 |
+| `session_id` vs Blackboard `scope` | `session_id` 是任务字段与查询/聚合维度；Blackboard `scope` 是上下文命名空间。二者不会自动绑定，通常约定用 `scope=f"session:{session_id}"` 配合。 |
+| 评估 `score` vs 预算上限 | 评估分数只是被保存与聚合，不影响任务状态、重试或成本；预算上限由 `max_cost` / `max_tokens` 独立判定。 |
 
 ## 进阶概念对照
 
@@ -91,6 +101,12 @@ sidebar_position: 4
 - 阻塞与重试解释见 [任务解释](./task-explanation.md)；
 - 等待与信号见 [人工介入](../concepts/human-in-the-loop.md)；
 - 事件重放与游标见 [可靠持久化事件](../reliability/event-store.md)；
+- 共享上下文与 scope 见 [共享上下文 Blackboard](../concepts/blackboard.md)；
+- 会话字段与聚合见 [Session 会话维度](../concepts/session.md)；
+- 评估写入与汇总见 [评估上报 Evals](../concepts/evaluations.md)；
+- 本地质量报表见 [只读质量报表](../reliability/analytics.md)；
+- Checkpoint 历史与回退见 [断点续跑](../reliability/checkpoint.md#checkpoint-history-rollback)；
+- SQLite 组提交见 [SQLite 组提交](../reliability/sqlite-group-commit.md)；
 - 监控字段见 [监控与健康检查](../reliability/monitoring.md)；
 - 性能口径见 [性能基准](./benchmarks.md)。
 

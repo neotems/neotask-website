@@ -1,19 +1,19 @@
 ---
-title: "Task links and shared context"
-description: "Parent/child links, external task_id uniqueness, and the memory-only Blackboard."
+title: "Task links and context"
+description: "Parent/child links, external task_id uniqueness, structured fields and the current_task execution context."
 slug: /task-context
-sidebar_label: "Task links and shared context"
+sidebar_label: "Task links and context"
 sidebar_position: 4
 ---
 
-1.1 filled in three cross-task capabilities: parent-child task links, a caller-supplied `task_id`, and an in-process shared context (Blackboard) in memory mode. Parent-child links record and query only by default; since 1.11 `parent_trigger="success"` creates a single-parent execution dependency, see [Task dependencies and chains](./task-dependencies.md).
+1.1 filled in cross-task capabilities: parent-child task links, a caller-supplied `task_id` and structured fields. Parent-child links record and query only by default; since 1.11 `parent_trigger="success"` creates a single-parent execution dependency, see [Task dependencies and chains](./task-dependencies.md). Shared context (Blackboard) and the Session dimension now have dedicated pages: [Shared context (Blackboard)](./blackboard.md) · [Session dimension](./session.md).
 
 ## Use cases
 
 - Track parent/child links with `parent_task_id` plus `get_children` / `get_parent`.
 - Map business keys to task IDs with a caller-supplied `task_id` to prevent duplicate creation.
-- Retrieve, count and purge by business dimension with `task_type` / `batch_id` / `tags` / `metadata`.
-- Read a read-only snapshot inside handlers with `current_task()`; share in-process state (memory only) via the Blackboard.
+- Retrieve, count and purge by business dimension with `task_type` / `batch_id` / `session_id` / `tags` / `metadata`.
+- Read a read-only snapshot inside handlers with `current_task()`.
 
 ## Parent-child task links
 
@@ -90,6 +90,12 @@ A `metadata` key that has no registered index raises `UnsupportedQueryError` ins
 
 :::
 
+:::note
+
+**New in 1.14 — sessions and shared context:** `session_id` is a task field for per-session queries, cost and evaluation summaries; Blackboard is a three-backend (Memory / SQLite / Redis) key-value space with `scope` / `ttl` / `blackboard_max_entries`. Pair them by convention with `scope=f"session:{session_id}"`; see [Session dimension](./session.md) and [Shared context (Blackboard)](./blackboard.md).
+
+:::
+
 ## `current_task` execution context (1.10)
 
 A handler can read a read-only snapshot of the current task without threading parameters through every call:
@@ -114,37 +120,16 @@ async def handler(data):
 
 `WorkerPool` binds and resets the ContextVar around each handler: async sees it directly; thread copies it with `copy_context()`; the process executor does not cross processes and returns `None`, so pass context explicitly. The context is cleared when the task ends.
 
-## Blackboard: in-process shared context
+## Shared context (dedicated page since 1.14)
 
-The Blackboard is a key-value space that ships with every `TaskPool` instance, letting tasks in the same process read shared state such as feature flags, temporary credentials or batch metadata. It is available only with the memory storage backend.
+The 1.1 memory Blackboard expanded in 1.14 to Memory / SQLite / Redis backends, scoped namespaces, TTL and `max_entries` LRU eviction, plus custom `BlackboardStore` injection; see [Shared context (Blackboard)](./blackboard.md) for fields, failure semantics and concurrency boundaries.
 
-```python
-pool.context_set("feature_flags", {"qa": True}, ttl=600)
-flags = pool.context_get("feature_flags") or {}
-pool.context_delete("feature_flags")
-```
-
-| Method | Notes |
-| --- | --- |
-| `context_set(key, value, ttl=None)` | Writes or overwrites; `ttl` is in seconds and `None` means no expiry |
-| `context_get(key)` | Reads; returns `None` if the key is missing or expired |
-| `context_delete(key)` | Deletes; returns whether the key was found |
-
-- Both writes and reads deep-copy values, so mutating a returned value does not affect stored content.
-- TTL is lazy: expiry is evaluated on read and expired keys are swept on write; no background thread is started.
-- The context exists only in the current process: it does not cross processes or nodes and is not persisted with tasks, so it is lost when the process exits.
-- When `storage_type` is not `memory`, these methods raise `UnsupportedFeatureError`; use external storage for state shared across nodes.
-- `TaskScheduler`'s `context_*` methods delegate to its internal `TaskPool`, so their scope is limited to that scheduler instance as well.
-
-:::warning
-
-**Concurrent writes:** the Blackboard guarantees thread safety for single-key reads and writes only and provides no multi-key transactions. When several tasks read-modify-write the same key at once, they overwrite each other; use a database or Redis when you need atomic counters or state machines.
-
-:::
+- The task session field `session_id` (queries / cost / evaluation aggregation) is covered in [Session dimension](./session.md);
+- Shared context uses `pool.context_set / context_get / context_delete` (and `_async`), detailed in the [Blackboard API](./blackboard.md#api).
 
 :::note
 
-**Related pages:**[API reference](../reference/api-reference.md) · [Checkpoints and resume](../reliability/checkpoint.md) · [Cost and duration](../reliability/cost-tracking.md) · [Persistence](./persistence.md)
+**Related pages:** [API reference](../reference/api-reference.md) · [Checkpoints and resume](../reliability/checkpoint.md) · [Cost and duration](../reliability/cost-tracking.md) · [Persistence](./persistence.md) · [Shared context (Blackboard)](./blackboard.md)
 
 :::
 
@@ -155,4 +140,4 @@ pool.context_delete("feature_flags")
 - `submit_batch()` and `create_pending_task()` take no `parent_task_id`; submit items one by one with `submit()` when you need the relationship, and paginate when a parent has many children.
 - Uniqueness of an external `task_id` only prevents duplicate creation, not duplicate execution; re-run an existing ID with `retry(task_id)`, and deleting the record also deletes its checkpoint.
 - `metadata` keys outside the `metadata_index_keys` allowlist cannot be queried and raise `UnsupportedQueryError`; `task_id` prevents duplicate creation while `idempotency_key` prevents duplicate submission, both scoped to the current NeoTask store.
-- `current_task()` returns `None` in the process executor, so pass arguments explicitly; the Blackboard exists only on the memory backend, is lost on process exit and provides no multi-key transactions.
+- `current_task()` returns `None` in the process executor, so pass arguments explicitly; for shared context capabilities and boundaries see [Shared context (Blackboard)](./blackboard.md).

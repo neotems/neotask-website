@@ -284,7 +284,7 @@ const COPY = {
         icon: 'box' as IconName,
         title: '断点续跑与成本采集',
         kicker: 'checkpoint & cost',
-        desc: '长任务定期保存进度，故障后可续跑；token、API 调用与耗时按任务维度汇总。',
+        desc: '长任务定期保存进度，故障后可续跑，并支持历史版本与带原因回退；token、API 调用与耗时按任务维度汇总。',
         visual: 'event',
       },
       {
@@ -313,6 +313,20 @@ const COPY = {
         title: '成本预算护栏',
         kicker: 'budget guard',
         desc: '任务级 max_cost / max_tokens 上限，严格超限以 BUDGET_EXCEEDED 终结；执行体内 remaining_budget() 协作止损。',
+        visual: 'event',
+      },
+      {
+        icon: 'database' as IconName,
+        title: '共享上下文与 Session',
+        kicker: 'blackboard & session',
+        desc: 'Blackboard 支持 Memory / SQLite / Redis 三后端与 scope / TTL / LRU；session_id 贯穿查询、成本与评估聚合。',
+        visual: 'storage',
+      },
+      {
+        icon: 'check' as IconName,
+        title: '评估与本地质量报表',
+        kicker: 'evals & analytics',
+        desc: 'report_evaluation 记录最新评分并透传结果；neotask analytics 只读聚合成功率、重试率与 token 成本。',
         visual: 'event',
       },
       {
@@ -428,6 +442,12 @@ const COPY = {
       {cat: '核心', title: '多任务等待与流式回收', desc: 'wait_all / wait_any 与按完成顺序回收结果', slug: 'result-waiting'},
       {cat: '核心', title: '预算护栏', desc: 'max_cost / max_tokens 上限与协作止损', slug: 'budget-guard'},
       {cat: '核心', title: '重试策略', desc: 'fixed / linear / exponential、上限与失败分类', slug: 'retry-policy'},
+      {cat: '核心', title: '共享上下文 Blackboard', desc: 'Memory / SQLite / Redis 三后端、scope、TTL 与 LRU', slug: 'blackboard', to: '/docs/v1.0/blackboard'},
+      {cat: '核心', title: 'Session 会话维度', desc: 'session_id 贯穿查询、成本与评估聚合', slug: 'session', to: '/docs/v1.0/session'},
+      {cat: '核心', title: '评估上报 Evals', desc: 'report_evaluation 与 get_evaluation_summary', slug: 'evaluations', to: '/docs/v1.0/evaluations'},
+      {cat: '可靠性', title: '只读质量报表 Analytics', desc: '按 task_type / session / group 聚合成功率与成本', slug: 'analytics', to: '/docs/v1.0/analytics'},
+      {cat: '可靠性', title: 'SQLite 组提交', desc: '可选并发事务合并提交与失败重放', slug: 'sqlite-group-commit', to: '/docs/v1.0/sqlite-group-commit'},
+      {cat: '开始', title: '验证 / 反思配方', desc: '@with_verifier 组合 checkpoint 回退与重试分类', slug: 'verify-reflect-recipe', to: '/docs/v1.0/verify-reflect-recipe'},
       {cat: '核心', title: '自定义执行器', desc: '执行器协议、注册与选项透传', slug: 'custom-executor'},
       {cat: '参考', title: '任务解释', desc: '队列、依赖阻塞、重试与预算诊断', slug: 'task-explanation'},
     ],
@@ -537,7 +557,7 @@ const COPY = {
         icon: 'box' as IconName,
         title: 'Checkpoints and cost tracking',
         kicker: 'checkpoint & cost',
-        desc: 'Long tasks save progress and resume after failure. Tokens, API calls, and duration are aggregated per task.',
+        desc: 'Long tasks save progress, resume and roll back to earlier versions with a reason. Tokens, API calls, and duration are aggregated per task.',
         visual: 'event',
       },
       {
@@ -566,6 +586,20 @@ const COPY = {
         title: 'Cost budget guard',
         kicker: 'budget guard',
         desc: 'Per-task max_cost / max_tokens caps fail with BUDGET_EXCEEDED once strictly exceeded; check remaining_budget() inside handlers to stop early.',
+        visual: 'event',
+      },
+      {
+        icon: 'database' as IconName,
+        title: 'Shared context and Session',
+        kicker: 'blackboard & session',
+        desc: 'Blackboard runs on Memory / SQLite / Redis with scope / TTL / LRU; session_id ties queries, cost and evaluation summaries together.',
+        visual: 'storage',
+      },
+      {
+        icon: 'check' as IconName,
+        title: 'Evals and local quality report',
+        kicker: 'evals & analytics',
+        desc: 'report_evaluation stores the latest score and exposes it in views; neotask analytics aggregates success rate, retries and token cost read-only.',
         visual: 'event',
       },
       {
@@ -681,6 +715,12 @@ const COPY = {
       {cat: 'Core', title: 'Waiting & streaming', desc: 'wait_all / wait_any and streaming result views', slug: 'result-waiting'},
       {cat: 'Core', title: 'Budget guard', desc: 'max_cost / max_tokens caps and cooperative stops', slug: 'budget-guard'},
       {cat: 'Core', title: 'RetryPolicy', desc: 'Fixed / linear / exponential, caps and failure classes', slug: 'retry-policy'},
+      {cat: 'Core', title: 'Shared context (Blackboard)', desc: 'Memory / SQLite / Redis backends, scopes, TTL and LRU', slug: 'blackboard', to: '/en/docs/v1.0/blackboard'},
+      {cat: 'Core', title: 'Session dimension', desc: 'session_id across queries, cost and evaluation summaries', slug: 'session', to: '/en/docs/v1.0/session'},
+      {cat: 'Core', title: 'Evaluation reporting (Evals)', desc: 'report_evaluation and get_evaluation_summary', slug: 'evaluations', to: '/en/docs/v1.0/evaluations'},
+      {cat: 'Reliability', title: 'Read-only Analytics', desc: 'Success rate and cost by task_type / session / group', slug: 'analytics', to: '/en/docs/v1.0/analytics'},
+      {cat: 'Reliability', title: 'SQLite group commit', desc: 'Optional transaction batching and ordered replay', slug: 'sqlite-group-commit', to: '/en/docs/v1.0/sqlite-group-commit'},
+      {cat: 'Start', title: 'Verification / reflection recipe', desc: '@with_verifier combining checkpoint rollback and retry classes', slug: 'verify-reflect-recipe', to: '/en/docs/v1.0/verify-reflect-recipe'},
       {cat: 'Core', title: 'Custom executors', desc: 'Executor protocol, registry and option pass-through', slug: 'custom-executor'},
       {cat: 'Reference', title: 'Task explanation', desc: 'Queue, dependency, retry and budget diagnosis', slug: 'task-explanation'},
     ],
@@ -1214,7 +1254,10 @@ export default function Home(): JSX.Element {
             </div>
             <div className={styles.homeDocGrid}>
               {t.docsLinks.map((doc) => (
-                <Link className={styles.homeDoc} to={`${DOCS}/${doc.slug}`} key={doc.slug}>
+                <Link
+                  className={styles.homeDoc}
+                  to={'to' in doc && doc.to ? doc.to : `${DOCS}/${doc.slug}`}
+                  key={doc.slug}>
                   <span className={styles.homeDocCat}>{doc.cat}</span>
                   <strong>{doc.title}</strong>
                   <span>{doc.desc}</span>

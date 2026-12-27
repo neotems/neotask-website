@@ -6,7 +6,7 @@ sidebar_label: "Persistence"
 sidebar_position: 7
 ---
 
-The storage backend determines whether task records, queues and periodic definitions survive a process exit. NeoTask 1.x provides three implementations — memory, SQLite and Redis — selected with `storage_type`. The durable events added in 1.6 reuse the same backend: once enabled, events and consumer offsets are retained under the same rules described here.
+The storage backend determines whether task records, queues, periodic definitions and shared context survive a process exit. NeoTask 1.x provides three implementations — memory, SQLite and Redis — selected with `storage_type`. Durable events (1.6) reuse the same backend, and since 1.14 the Blackboard also has a matching shared store per backend.
 
 ## Use cases
 
@@ -35,7 +35,7 @@ from neotask import TaskPool, TaskPoolConfig
 pool = TaskPool(executor=handle, config=TaskPoolConfig.memory())
 ```
 
-Tasks, the queue and periodic definitions exist only in the current process. Everything is lost when the process exits, and no heartbeat, reclaimer or dead letter queue is created. The Blackboard shared context is available only on this backend and is likewise not persisted.
+Tasks, the queue and periodic definitions exist only in the current process. Everything is lost when the process exits, and no heartbeat, reclaimer or dead letter queue is created. On the memory backend the Blackboard uses `MemoryBlackboardStore`, which is also in-process and not persisted; use SQLite / Redis when context must survive restarts or be shared (see [Shared context (Blackboard)](./blackboard.md)).
 
 ## SQLite
 
@@ -48,10 +48,11 @@ The database contains four groups of tables:
 
 | Table | Contents |
 | --- | --- |
-| `tasks` | Task data, status, priority, node, retry count, result, progress, failure reason, parent-child links, cost and duration |
+| `tasks` | Task data, status, priority, node, retry count, result, progress, failure reason, parent-child links, cost and duration, `session_id` and `evaluation` (1.14) |
 | `queue` | ID, priority and enqueue time of tasks waiting to execute |
 | `task_checkpoints` | Checkpoint state for resuming, stored by `(task_id, version)` |
 | `periodic_tasks` / `periodic_executions` | Periodic task definitions and execution records (when persistence is enabled) |
+| `blackboard` | 1.14 Blackboard shared context (`scope` / `key` / JSON `value` / `expires_at` / `accessed_at`), created on demand |
 
 With `event_store` enabled, additional event tables are created; when it is disabled they are not created:
 
@@ -69,6 +70,8 @@ With `event_store` enabled, additional event tables are created; when it is disa
 **Concurrent write limits:** SQLite writes on a single connection are already serialized, so concurrent submissions from multiple workers in the same process do not raise `database is locked`. Writes still execute one after another, and additional workers do not produce linear scaling. In the 1.2.1 end-to-end comparison, 1,000 tasks with 4 workers reached 519 tasks/s at P50 1.0 s; the Memory backend measured 4,761 tasks/s on the same path. A single writer is still recommended in production; switch to Redis when you need high-concurrency writes.
 
 :::
+
+Since 1.14 you can opt into [SQLite group commit](../reliability/sqlite-group-commit.md) (`sqlite_group_commit`, off by default) to merge concurrent `run_transaction` calls into fewer `BEGIN/COMMIT` cycles, rolling back a failing batch and replaying it item by item; it reduces commit count without changing the single-writer boundary.
 
 The path must be writable and its directory must already exist. In containers, mount a persistent volume rather than placing the file on the container's ephemeral layer.
 
@@ -95,6 +98,7 @@ Main key spaces:
 | `neotask:node:{node_id}` | Hash | Node information and heartbeat |
 | `neotask:dead_letter` | List | Dead letter queue |
 | `neotask:events:*` | String / Hash / ZSET | 1.6 durable events: sequences, event bodies, indexes, time indexes, consumers and dead letters |
+| `neotask:blackboard*` | Hash / ZSET | 1.14 Blackboard context, LRU order and expiry index (maintained atomically by Lua) |
 | `periodic_task:{id}` | String | Periodic task definition |
 | `periodic_tasks` | Set | Set of periodic task IDs |
 
@@ -108,7 +112,7 @@ All nodes must connect to the same Redis database and use a unique `node_id`. Re
 | Priority queue | Yes (SQLite / Redis) | Tasks not yet dequeued can be recovered |
 | Periodic task definitions | Yes (persistence required) | Except in memory mode |
 | Checkpoints | Yes (SQLite / Redis) | Memory keeps them in-process only; deleted together with the task or when terminal records are cleaned up |
-| Blackboard context | No | Provided only by the memory backend; lost on process exit |
+| Blackboard context | Yes (SQLite / Redis) | Three backends since 1.14; memory is in-process only while SQLite / Redis survive restarts |
 | Delayed heap / time wheel | No | In-process only; waiting tasks are not enqueued automatically after a restart |
 | EventBus real-time events | No | Best effort inside the process; does not survive restarts |
 | Durable events and consumer offsets | Yes (SQLite / Redis, requires `event_store`) | Memory keeps them in-process only; events have their own retention period and are not deleted with the task |
@@ -156,5 +160,6 @@ Durable events have their own pruning loop: lifecycle events follow `terminal_re
 - SQLite writes are serialized, so more workers do not scale linearly; keep a single writer in production and switch to Redis for high write concurrency.
 - With Redis, all nodes must connect to the same database and use a unique `node_id`; when constructing config manually, set `lock_type` to `"redis"` explicitly.
 - A task-level `ttl` is the result retention period, not an execution timeout — use `task_timeout` for the latter; for long-term audit records disable automatic cleanup or raise `terminal_retention_seconds` and archive yourself.
-- The delayed heap, Blackboard, real-time EventBus events and metrics are not persisted; delayed tasks waiting at restart are not re-enqueued automatically.
+- The delayed heap, real-time EventBus events and metrics are not persisted; delayed tasks waiting at restart are not re-enqueued automatically. Blackboard persistence depends on the backend (memory is not persisted; SQLite / Redis are).
+- For heavy SQLite concurrent writes you may enable `sqlite_group_commit` to cut commit count, but transaction bodies must be replayable and deployments should keep a single-writer boundary.
 - Deleting a task or cleaning terminal records never deletes durable events; call `purge_task_events(task_id)` when you need them removed immediately.

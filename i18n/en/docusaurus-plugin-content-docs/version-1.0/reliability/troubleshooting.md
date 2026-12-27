@@ -99,7 +99,7 @@ A rising `queue_depth_by_priority` means under-consumption; a rising `oldest_pen
 | `TaskAlreadyExistsError` | Explicit `task_id` duplicated | Use automatic IDs or query first |
 | `BatchSubmitError` | Some batch entries failed and the batch was rolled back | Read `index` / `cause` and fix that entry |
 | `TimeoutError` | Waiting for a result timed out; the task did not fail | Query status; the task may still be running |
-| `UnsupportedFeatureError` | The backend does not support the feature (for example, Blackboard outside Memory, or the event store not being enabled) | Switch backends or enable the corresponding configuration |
+| `UnsupportedFeatureError` | The current configuration does not support the feature (for example, the event store not being enabled, or an injected custom component lacking support) | Enable the corresponding configuration or switch to a supported component/backend |
 | `EventStoreFullError` | The event store reached its total / per-task / dead letter limit | Raise the capacity, enable `prune_terminal`, or purge dead letters first |
 | `EventCursorExpiredError` | The requested `after_sequence` has already been pruned | Re-read from the exception's `oldest_sequence`; do not reuse the old cursor |
 
@@ -110,7 +110,7 @@ A rising `queue_depth_by_priority` means under-consumption; a rising `oldest_pen
 | All tasks lost after a container restart | Memory backend, or SQLite without a persistent volume | Switch to SQLite and mount `/data`, or use Redis |
 | Duplicate execution after a rolling update | Old container exited without graceful shutdown; tasks were reclaimed | Extend `stop_grace_period`; make business logic idempotent |
 | Periodic jobs fire on every replica | Every replica registered the same periodic job | Keep one scheduler instance, or use Redis persistence and mutual exclusion |
-| SQLite writes slow down or lock | Multiple processes writing one file, or the file sits on a network share | Single writer, local disk; migrate to Redis when needed |
+| SQLite writes slow down or lock | Multiple processes writing one file, or the file sits on a network share | Single writer, local disk; migrate to Redis when needed; with heavy concurrent submits evaluate `sqlite_group_commit` (see [SQLite group commit](./sqlite-group-commit.md)) |
 | Redis memory keeps growing | Terminal records or dead letters are not cleaned up | Check `ttl`, cleanup flags and dead-letter capacity |
 | High CPU from K8s probes | High-frequency probing with `get_stats()` | Use `get_health_status()` and lower the frequency |
 | Process exit hangs | In-flight tasks did not finish within the shutdown timeout | Shorten tasks or raise `shutdown(timeout)`, and extend the orchestrator grace period |
@@ -125,7 +125,7 @@ A rising `queue_depth_by_priority` means under-consumption; a rising `oldest_pen
 3. Check event callback duration; slow callbacks stall event consumption and may trigger drops.
 4. Check storage: SQLite serial writes cap throughput, and Redis is bound by network round trips.
 5. For batches, use `submit_batch()` instead of per-item round trips across the event loop.
-6. With `event_store` enabled, every lifecycle event adds one more write in the same transaction, and SQLite throughput drops noticeably (measured at about 1.8× the elapsed time); keep it disabled when you do not need replay, or enable it only for critical tasks.
+6. With `event_store` enabled, every lifecycle event adds one more write in the same transaction, and SQLite throughput drops noticeably (measured at about 1.8× the elapsed time); keep it disabled when you do not need replay, or enable it only for critical tasks; since 1.14 SQLite deployments with many concurrent submits can evaluate `sqlite_group_commit` (see [SQLite group commit](./sqlite-group-commit.md)).
 
 ### Latency increased
 

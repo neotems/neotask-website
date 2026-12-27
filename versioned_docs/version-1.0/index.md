@@ -30,7 +30,10 @@ NeoTask 是一个 asyncio 原生的轻量任务运行时。本页是 1.x 稳定�
 
 - [任务生命周期](./concepts/task-lifecycle.md)：状态流转、事件与终态查询
 - [优先级与延时任务](./concepts/priority-queue.md)：四级优先级、延迟与调度
-- [任务关联与共享上下文](./concepts/task-context.md)：父子任务、结构化字段与 Blackboard
+- [任务关联与上下文](./concepts/task-context.md)：父子任务、外部 `task_id`、结构化字段与 `current_task`
+- [共享上下文 Blackboard](./concepts/blackboard.md)：Memory / SQLite / Redis 三后端、scope、TTL 与 LRU 上限
+- [Session 会话维度](./concepts/session.md)：`session_id` 贯穿提交、查询、成本与评估聚合
+- [评估上报 Evals](./concepts/evaluations.md)：`report_evaluation` 与 `get_evaluation_summary`
 - [任务依赖与链式提交](./concepts/task-dependencies.md)：单父依赖、失败传播与 `submit_chain`
 - [重试策略 RetryPolicy](./concepts/retry-policy.md)：fixed / linear / exponential 与延迟上限，1.13 失败分类
 - [多任务等待与流式回收](./concepts/result-waiting.md)：1.12 `wait_any` 与完成通知快路径、1.13 流式结果视图
@@ -44,15 +47,18 @@ NeoTask 是一个 asyncio 原生的轻量任务运行时。本页是 1.x 稳定�
 ## 可靠性
 
 - [分布式锁](./reliability/distributed-lock.md)：续期、锁丢失与 fencing
-- [断点续跑](./reliability/checkpoint.md)：长任务保存与恢复
+- [断点续跑](./reliability/checkpoint.md)：长任务保存、历史版本读取与回退
 - [故障恢复](./reliability/failure-recovery.md)：重试、回收与死信
 - [监控与健康检查](./reliability/monitoring.md)：指标快照与推送
 - [可靠持久化事件](./reliability/event-store.md)：原子写入、重放与消费者位点
+- [只读质量报表 Analytics](./reliability/analytics.md)：按 `task_type` / `session` / `group` 聚合成功率、重试率与成本
+- [SQLite 组提交](./reliability/sqlite-group-commit.md)：可选的并发事务合并提交与失败重放
 - [预取与吞吐](./reliability/prefetch.md)：预取模式与批量处理
 - [故障排查](./reliability/troubleshooting.md)：常见问题与诊断路径
 
 ## 参考
 
+- [验证 / 反思配方](./start/verify-reflect-recipe.md)：`@with_verifier` 组合 `submit_chain`、checkpoint 回退与重试分类
 - [API 参考](./reference/api-reference.md)：公开接口、参数与返回语义
 - [任务解释 explain_task](./reference/task-explanation.md)：队列、依赖、重试与建议
 - [Web 操作台](./reference/web-console.md)：单节点任务查看与操作

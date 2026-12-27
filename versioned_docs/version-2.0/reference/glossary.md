@@ -119,6 +119,6 @@ sidebar_position: 4
 
 :::note
 
-**文档版本**：本页对应 NeoTask 2.x 文档线（{{v1.version}} 基线 + {{v2.version}} 执行面接入，{{v2.releasedAt}}）。除标注 2.0 的术语外沿用 1.x 公开 API；规划中的概念会在 [版本路线图](../roadmap.md) 中明确标注。
+**文档版本**：本页对应 NeoTask 2.x 文档线（{{v2.basedOn}} 基线 + {{v2.version}} 执行面接入，{{v2.releasedAt}}）；1.14 新增术语见 [v1.x 术语表](/docs/v1.0/glossary/)。除标注 2.0 的术语外沿用 1.x 公开 API；规划中的概念会在 [版本路线图](../roadmap.md) 中明确标注。
 
 :::

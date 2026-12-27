@@ -65,7 +65,7 @@ unsubscribe = pool.on_metrics(push_snapshot, interval=30)
 | `retry_queue_size` | 等待重试的任务数；持续上涨说明上游不稳定 |
 | `oldest_pending_age_seconds` | 最老待处理任务的等待时长，判断排队恶化最直接 |
 | `storage_backend` / `storage_healthy` | 后端类型与一次轻量健康探测结果 |
-| `checkpoint_count` / `context_key_count` | 断点数量与 Blackboard 键数量；未启用时为 0 |
+| `checkpoint_count` / `context_key_count` | 断点数量与 Blackboard 键数量（1.14 起支持 Memory / SQLite / Redis 后端）；未启用时为 0 |
 
 - 任何底层查询失败时，对应字段退化为 `None`，不会抛异常；用于探针时应显式处理 `None`。
 - `on_metrics(handler, interval=60)` 按固定间隔把快照推给回调，返回取消订阅的函数；适合直接对接 StatsD、日志或自建看板，不需要自己起定时器。

@@ -6,7 +6,9 @@ sidebar_label: "2.0 upgrade guide"
 sidebar_position: 5
 ---
 
-> Applies to: upgrading from NeoTask v{{v1.version}} and any 1.x release to v{{v2.version}} (optional execution plane integration).
+> Applies to: upgrading from NeoTask v{{v2.basedOn}} and any 1.x release to v{{v2.version}} (optional execution plane integration).
+>
+> Note: the core baseline of {{v2.version}} is {{v2.basedOn}} and it does **not** include the 1.14 Blackboard backends / Session / Evals / read-only Analytics / SQLite group commit / checkpoint rollback. If you depend on those capabilities, stay on the 1.x stable release {{v1.version}} until 2.x syncs them.
 >
 > Status: **{{v2.version}} pre-release**, published on PyPI. `pip install neotask` still resolves to the 1.x stable line by default; install the RC explicitly with `neotask=={{v2.version}}` or `pip install --pre "neotask>=2,<3"`.
 >

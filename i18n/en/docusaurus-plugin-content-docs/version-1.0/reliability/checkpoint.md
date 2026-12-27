@@ -1,12 +1,12 @@
 ---
 title: "Checkpoints"
-description: "Save intermediate state and resume from the latest checkpoint on retry or explicit submission."
+description: "Save intermediate state and resume from the latest checkpoint on retry or explicit submission; 1.14 adds history reads and rollback with a reason."
 slug: /checkpoint
 sidebar_label: "Checkpoints"
 sidebar_position: 3
 ---
 
-Since 1.1, NeoTask supports resuming from a checkpoint: while a task runs it writes intermediate state to the checkpoint repository, and when the task is retried or resubmitted the latest state is injected into `data["__checkpoint__"]`, so business code does not have to start over. It suits paged imports, batch processing, long call chains and any task that can be split by progress.
+Since 1.1, NeoTask supports resuming from a checkpoint: while a task runs it writes intermediate state to the checkpoint repository, and when the task is retried or resubmitted the latest state is injected into `data["__checkpoint__"]`, so business code does not have to start over. It suits paged imports, batch processing, long call chains and any task that can be split by progress; since 1.14 you can read/list historical versions and roll a terminal task back to a chosen version with a reason (`rollback_checkpoint`).
 
 ## Overview
 
@@ -14,11 +14,12 @@ Checkpoints lift task progress out of executor memory into persisted task data. 
 
 | Capability | Description |
 | --- | --- |
-| Direct read/write in async/thread executors | `save_checkpoint()` / `load_checkpoint()` (async) and their `_sync` variants |
-| Process executor or external access | `pool.save_checkpoint(task_id, state)` / `pool.load_checkpoint(task_id)` |
+| Direct read/write in async/thread executors | `save_checkpoint()` / `load_checkpoint(version=...)` (async) and their `_sync` variants |
+| Process executor or external access | `pool.save_checkpoint(task_id, state)` / `pool.load_checkpoint(task_id, version=None)` / `pool.list_checkpoints(task_id)` |
 | Three recovery paths | Automatic retry, manual `retry()`, explicit `submit(..., resume_from_checkpoint=True)` |
 | Automatic injection | On recovery the latest state is written into `data["__checkpoint__"]`; handlers can read it directly or call `load_checkpoint()` |
-| Version retention | Keeps the latest 5 versions per task by default; recovery always reads the latest |
+| Version retention | Keeps the latest 5 versions per task by default; recovery reads the latest unless a version / rollback is requested |
+| History and rollback (1.14) | `list_checkpoints()` ascending summaries; `rollback_checkpoint(task_id, version=None, reason=None, delay=0)` rolls a terminal task back to a version and truncates newer versions |
 
 Key boundary: a checkpoint is a **full snapshot**, not an incremental log, and it is **not a transaction**. It saves repeated work; it does not guarantee exactly-once execution.
 
@@ -77,13 +78,15 @@ When no execution context is available (the parent process of the process execut
 ```python
 version = pool.save_checkpoint(task_id, {"cursor": 42})
 state = pool.load_checkpoint(task_id)
+first_state = pool.load_checkpoint(task_id, version=1)
+versions = pool.list_checkpoints(task_id)  # [{"version": 1, "created_at": ...}, ...]
 ```
 
 | Call site | Method | Return value |
 | --- | --- | --- |
-| Async executor | `await save_checkpoint(state)` / `await load_checkpoint()` | `bool` / `dict \| None` |
-| Thread executor | `save_checkpoint_sync(state, timeout=5.0)` / `load_checkpoint_sync(timeout=5.0)` | `bool` / `dict \| None` |
-| Process executor parent process / external call | `pool.save_checkpoint(task_id, state)` / `pool.load_checkpoint(task_id)` | New version number, or 0 on failure / `dict \| None` |
+| Async executor | `await save_checkpoint(state)` / `await load_checkpoint(version=None)` | `bool` / `dict \| None` |
+| Thread executor | `save_checkpoint_sync(state, timeout=5.0)` / `load_checkpoint_sync(timeout=5.0, version=None)` | `bool` / `dict \| None` |
+| Process executor parent process / external call | `pool.save_checkpoint(task_id, state)` / `pool.load_checkpoint(task_id, version=None)` / `pool.list_checkpoints(task_id)` | New version number, or 0 on failure / state or `None` / summary list |
 
 On a resumed execution you can read the injected `data["__checkpoint__"]` directly instead of calling `load_checkpoint()`:
 
@@ -158,9 +161,60 @@ Explicit submission must also provide `task_id`; otherwise `resume_from_checkpoi
 
 :::
 
+## History and rollback (1.14) {#checkpoint-history-rollback}
+
+1.14 exposes checkpoint history reads and rollback, enabling loops such as “generate → verify → roll back and reflect” (see the [verification / reflection recipe](../start/verify-reflect-recipe.md)).
+
+### Reading history
+
+| Method | Description |
+| --- | --- |
+| `pool.load_checkpoint(task_id, version=None)` | `version=None` reads the latest; a positive integer reads that version; returns `None` if the task/version is missing or checkpoints are disabled |
+| `pool.list_checkpoints(task_id)` | Returns ascending summaries `[{"version": n, "created_at": ...}]`; empty list if the task is missing or disabled |
+| In-executor `load_checkpoint(version=None)` / `load_checkpoint_sync(timeout=5.0, version=None)` | Read a specific version inside a handler; otherwise identical to default reading |
+| Async variants | `load_checkpoint_async(task_id, version=None)` / `list_checkpoints_async(task_id)` |
+
+### Rolling back to a version
+
+```python
+ok = pool.rollback_checkpoint(
+    task_id,
+    version=1,                # None means the latest version
+    reason="rubric rejected", # stored in __checkpoint_rollback__
+    delay=0,                  # re-enqueue delay in seconds
+)
+```
+
+Full semantics of `rollback_checkpoint`:
+
+1. **Terminal tasks only**: the task must be `failed` / `cancelled` / `success`; non-terminal states return `False`.
+2. **Target must exist**: `version=None` uses the latest; an explicit `version` must be a positive integer with an existing checkpoint; missing target, invalid version (`<= 0` or `bool`) or disabled checkpoints return `False` without modifying the task.
+3. **Truncate newer versions**: after a successful rollback, checkpoints with version numbers greater than the target are deleted so the target becomes the new head; later saves continue at target + 1.
+4. **Inject state and reason**: the target state goes into `task.data["__checkpoint__"]`, and `data["__checkpoint_rollback__"] = {"version": target, "reason": reason}` (reserved key).
+5. **Reset and re-enqueue**: resets the task to `pending` like a manual retry, clearing terminal error/result and re-enqueueing; the `task.retry` event additionally carries `checkpoint_version` and `rollback_reason`.
+6. **Reason validation**: `reason` is a string (`None` normalizes to `""`) of at most 1024 characters; non-strings or overlong values raise `InvalidTaskFieldError`.
+7. **Persistence**: Memory / SQLite / Redis all support version reads, ascending listing and truncation; SQLite / Redis keep rollback results and truncated history across restarts.
+
+### Running after rollback
+
+Once re-enqueued, the handler still starts from the top of the function but can read rollback state and reason from reserved keys:
+
+```python
+async def handler(data):
+    state = data.get("__checkpoint__") or await load_checkpoint() or {}
+    rollback = data.get("__checkpoint_rollback__") or {}
+    attempt = state.get("attempt", 0) + 1
+    feedback = rollback.get("reason")  # "rubric rejected"
+    ...
+```
+
+- Rollback does not clear historical cost, `retry_count` or recorded evaluations; it only switches the checkpoint branch and re-runs.
+- It returns `True` on success; `False` when the task is missing, non-terminal or the target does not exist.
+- Even a `success` terminal task can be rolled back to an earlier version; persist the current result yourself first if you need to keep it.
+
 ## Versions, events and queries
 
-Every save produces an increasing version number and updates the task record's `checkpoint_version` to the new version. Versions beyond `checkpoint_keep_versions` are trimmed; recovery always reads the latest version.
+Every save produces an increasing version number and updates the task record's `checkpoint_version` to the new version. Versions beyond `checkpoint_keep_versions` are trimmed; default recovery reads the latest, and since 1.14 `load_checkpoint(task_id, version=...)` reads history or `rollback_checkpoint(...)` rolls back.
 
 ```python
 task = pool.get_task(task_id)
@@ -172,7 +226,7 @@ async def on_checkpointed(event):
 pool.event_bus.subscribe("task.checkpointed", on_checkpointed)
 ```
 
-1.1 adds the `task.checkpointed` event, with `event.data` shaped like `{"version": 3}`. It has no `on_checkpointed()` convenience method; subscribe through `event_bus.subscribe()`.
+1.1 adds the `task.checkpointed` event, with `event.data` shaped like `{"version": 3}`. It has no `on_checkpointed()` convenience method; subscribe through `event_bus.subscribe()`. A rollback re-run also emits `task.retry` with `checkpoint_version` and `rollback_reason` in its payload.
 
 ## Lifecycle and cleanup
 
@@ -185,12 +239,14 @@ pool.event_bus.subscribe("task.checkpointed", on_checkpointed)
 
 - `state` must be JSON-serializable, and each save stores a full snapshot rather than an incremental log. Keep state small and avoid writing large results repeatedly; store only the cursor, batch number or idempotency key needed to resume.
 - A checkpoint is not a transaction. A successful save means business progress is persisted, but work done after a save and before the next one still runs again on recovery, so every step must remain idempotent.
-- The reserved key `__checkpoint__` overwrites a business field of the same name in `data`; do not use that key for business data.
-- A business failure (`report_failure`) does not trigger an automatic retry and therefore does not resume automatically; call `retry()` explicitly when you want to continue.
+- The reserved key `__checkpoint__` overwrites a business field of the same name in `data`; do not use that key for business data. Rollback also writes the reserved key `__checkpoint_rollback__`, which business data must not use either.
+- A business failure (`report_failure`) does not trigger an automatic retry and therefore does not resume automatically; call `retry()` or `rollback_checkpoint()` explicitly when you want to continue.
+- `rollback_checkpoint` accepts terminal tasks only; missing target, invalid version, non-terminal task or disabled checkpoints return `False` without modifying the task; rollback truncates versions above the target, so pass `version=` explicitly to keep a specific branch.
+- Historical versions are limited by `checkpoint_keep_versions`; older trimmed versions cannot be read or rolled back to.
 
 :::note
 
-**Related pages:** [Failure recovery](./failure-recovery.md) · [Persistence](../concepts/persistence.md) · [API reference](../reference/api-reference.md) · [Task lifecycle](../concepts/task-lifecycle.md)
+**Related pages:** [Failure recovery](./failure-recovery.md) · [Persistence](../concepts/persistence.md) · [API reference](../reference/api-reference.md) · [Task lifecycle](../concepts/task-lifecycle.md) · [Verification / reflection recipe](../start/verify-reflect-recipe.md)
 
 :::
 
@@ -198,7 +254,8 @@ pool.event_bus.subscribe("task.checkpointed", on_checkpointed)
 
 - `state` must be JSON-serializable, and each save stores a full snapshot rather than an incremental log; keep state small and avoid writing large results repeatedly.
 - A checkpoint is not a transaction: work done after a save and before the next one still runs again on recovery, so every step must remain idempotent.
-- The reserved key `__checkpoint__` overwrites a business field of the same name in `data`; do not use that key for business data.
-- A business failure (`report_failure`) triggers no automatic retry and therefore no automatic resume; call `retry()` explicitly when you want to continue.
+- The reserved key `__checkpoint__` overwrites a business field of the same name in `data`, and rollback writes `__checkpoint_rollback__`; do not use either key for business data.
+- A business failure (`report_failure`) triggers no automatic retry and therefore no automatic resume; call `retry()` or `rollback_checkpoint()` explicitly when you want to continue.
 - In-executor save functions return `False` / `None` without raising when called outside a task context, after the task ended or when checkpoints are disabled; treat that as "no progress to resume" rather than a task failure.
 - Submitting the same `task_id` again while the record exists raises `TaskAlreadyExistsError`; use `retry(task_id)` to resume an existing record, and use `resume_from_checkpoint=True` only when the record was deleted or is first created in another process — with an explicit `task_id`.
+- 1.14 rollback: terminal tasks only; `reason` is at most 1024 characters; after rollback `task.retry` carries `checkpoint_version` / `rollback_reason`, and versions above the target are truncated.

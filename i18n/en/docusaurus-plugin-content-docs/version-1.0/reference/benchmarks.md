@@ -1,6 +1,6 @@
 ---
 title: "Benchmarks"
-description: "Measured v1.2.1 data for submission, completion, prefetch, batching and SQLite boundaries, 1.6 persistent event overhead, 1.12–1.13 wait and write-path optimizations, and the current version scope and reproduction steps."
+description: "Measured v1.2.1 data for submission, completion, prefetch, batching and SQLite boundaries, 1.6 persistent event overhead, 1.12–1.14 wait/write-path optimizations and SQLite group commit benchmarks, and the current version scope and reproduction steps."
 slug: /benchmarks
 sidebar_label: "Benchmarks"
 sidebar_position: 2
@@ -12,7 +12,7 @@ The figures below were measured with the official NeoTask 1.2.1 benchmark script
 
 **Version scope:** the data in the main tables was collected on 1.2.1 (2026-11-22), running on Python 3.13. 1.2.1 fixed prefetch empty-queue backoff, in-memory queue batch write/remove, blocking metric sampling and Redis batch reads, so the throughput and latency figures are not directly comparable with 1.0.x. The [persistent event overhead](#persistent-events) was collected separately from the 1.6.0 acceptance run (2026-12-08) and uses a different task scale and A/B method.
 
-**Current version:** the latest stable release is {{v1.version}}. The main tables below still use the 1.2.1 baseline; 1.8 completion-path copy governance, 1.9 scheduler A/B figures, 1.12 write-path and event-dispatch optimizations, and 1.13 waiting and streaming results are recorded in [incremental measurements for 1.12–1.13](#v112-v113) and their release notes. After upgrading, re-measure in your target environment with `neotask --benchmark` or the repository benchmark scripts.
+**Current version:** the latest stable release is {{v1.version}}. The main tables below still use the 1.2.1 baseline; 1.8 completion-path copy governance, 1.9 scheduler A/B figures, 1.12 write-path and event-dispatch optimizations, 1.13 waiting and streaming results, and 1.14 SQLite group commit are recorded in [incremental measurements for 1.12–1.14](#v112-v114) and their release notes. After upgrading, re-measure in your target environment with `neotask --benchmark` or the repository benchmark scripts.
 
 :::
 
@@ -203,7 +203,7 @@ SQLite shows the largest increase: each task adds on average 3 lifecycle events 
 
 For configuration fields and capacity limits see [Reliable persistent events](../reliability/event-store.md); when re-measuring, keep the same task scale, event toggle and consumer state.
 
-## Incremental measurements for 1.12–1.13 {#v112-v113}
+## Incremental measurements for 1.12–1.14 {#v112-v114}
 
 The numbers below come from acceptance and interleaved A/B runs for each release. They use a different methodology from the main tables and are only meant to show relative changes between versions.
 
@@ -216,7 +216,7 @@ The numbers below come from acceptance and interleaved A/B runs for each release
 | Empty-queue prefetch without backoff, lazy deletion in the memory queue | Fewer spurious wakeups and no full heap rebuild on bulk cancellation |
 | Single `MGET` per state on Redis, psutil sampling moved off the event loop | Fewer round trips and less event-loop blocking from metric sampling |
 
-A SQLite write-path profile shows writes take about 50% of wall time; a B=16 merged-transaction model is projected to lift throughput by 39%–41%; 1.12 does not implement group commit. `production("sqlite")` does not lower concurrency automatically — lower `worker_concurrency` manually for high-concurrency writes or switch to Redis; `submit_many` reduces transactions (900→601) but raised p95 latency from 49ms to 2570ms in the profile, so use it cautiously in latency-sensitive scenarios; `durable_events=True` roughly halves SQLite throughput (100.9→48.9/s).
+A SQLite write-path profile shows writes take about 50% of wall time; a B=16 merged-transaction model is projected to lift throughput by 39%–41%; 1.12 does not implement group commit (1.14 C4b implements it as an optional, off-by-default feature — see below). `production("sqlite")` does not lower concurrency automatically — lower `worker_concurrency` manually for high-concurrency writes or switch to Redis; `submit_many` reduces transactions (900→601) but raised p95 latency from 49ms to 2570ms in the profile, so use it cautiously in latency-sensitive scenarios; `durable_events=True` roughly halves SQLite throughput (100.9→48.9/s).
 
 ### 1.13 waiting and streaming results
 
@@ -239,6 +239,19 @@ Interleaved A/B against 1.12.0 (6 rounds, direction alternated per round, 2,000 
 
 1.13.0 full regression: 1,922 unit / integration / benchmark / manual tests passed, 2 skipped (the 2 skipped Redis cases had no `REDIS_URL`; they pass once set).
 
+### 1.14 SQLite group commit (opt-in, off by default)
+
+Environment: Windows 10 / Python 3.13.15 / SQLite 3.50.4, WAL + `synchronous=NORMAL`. Method: median of 3 interleaved A/B rounds, noop handler, per-task `submit_async`, 300 tasks, 16 workers, 8 concurrent submit coroutines, `max_batch=16`, `window_ms=1.0`.
+
+| Metric | Default (off) | Group commit (on) | Change |
+| --- | ---: | ---: | ---: |
+| Throughput (tasks/s) | 215.70 | 304.16 | **+41.01%** |
+| p95 completion latency (ms) | 232.47 | 151.68 | **−80.79 ms** |
+| Avg transactions per batch | — | 13.37 | — |
+| Success rate | 100% | 100% | — |
+
+With durable events enabled (150 tasks / 16 workers / 8 submitters, single round): throughput 119.5 → 151.3 tasks/s (+26.6%). Group commit only reduces commit count without changing SQLite's single-writer boundary; low-concurrency serial submitters may lose the gain to the 1 ms merge window. See [SQLite group commit](../reliability/sqlite-group-commit.md); data in `benchmarks/sqlite_group_commit_ab.json`.
+
 ## Choosing a configuration
 
 | Scenario | Recommended configuration | Basis |
@@ -248,6 +261,7 @@ Interleaved A/B against 1.12.0 (6 rounds, direction alternated per round, 2,000 
 | Low latency with sparse submission | Disable prefetch or lower `prefetch_size` below 5 | Prefetch off 1.1–2.2 ms, prefetch on 12.2–26.2 ms |
 | CPU-intensive tasks | ProcessExecutor, workers no more than physical cores | Async workers share the GIL, so oversubscription only adds switching overhead |
 | Single machine, low frequency, must recover after restart | SQLite, single writer | 519 tasks/s, P50 1.0 s; writes are serialized |
+| Single host with many concurrent submitters | SQLite + `sqlite_group_commit=True` | 300 tasks/16 workers/8 submitters benchmark: +41.0% throughput, −80.8ms p95; transaction bodies must be replayable |
 | Multiple nodes or high-concurrency writes | Redis, a unique `node_id` | Shared queues, locks, heartbeat and reclamation are only available in Redis mode |
 | Strict priority ordering | Disable prefetch or lower the batch size | Prefetch takes tasks ahead of time, so a high-priority task submitted later may end up behind already-taken low-priority tasks |
 | Event completeness first | Keep the event queue unbounded and make callbacks return quickly | A bounded queue drops events; slow callbacks delay when `task.completed` is observed |

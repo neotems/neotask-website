@@ -1,12 +1,12 @@
 ---
 title: "文档总览"
-description: "NeoTask 2.x 文档入口：{{v2.version}} 预发布（NeoFlow 执行面接入）、1.13 稳定基线与版本路径说明。"
+description: "NeoTask 2.x 文档入口：{{v2.version}} 预发布（NeoFlow 执行面接入）、1.13.1 基线与版本路径说明。"
 slug: /
 sidebar_label: "文档总览"
 sidebar_position: 0
 ---
 
-NeoTask 是一个 asyncio 原生的轻量任务运行时。本页是 **2.x 文档线**的总览：v2.0 在 {{v1.version}} 基线上增量增加 **NeoFlow 执行面接入**，除特别标注 2.0 的内容外，1.x 能力与行为保持不变。
+NeoTask 是一个 asyncio 原生的轻量任务运行时。本页是 **2.x 文档线**的总览：v2.0 在 {{v2.basedOn}} 基线上增量增加 **NeoFlow 执行面接入**，除特别标注 2.0 的内容外，1.13 基线的能力与行为保持不变。1.14 新增的 Blackboard 三后端 / Session / Evals / 只读 Analytics / SQLite 组提交 / Checkpoint 回退目前仅在 [v1.x 稳定版](https://task.helpenx.com/docs/v1.0/)（{{v1.version}}），尚未同步到 2.0.0rc1。
 
 :::warning
 

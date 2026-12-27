@@ -6,7 +6,9 @@ sidebar_label: "2.0 升级指南"
 sidebar_position: 5
 ---
 
-> 适用版本：从 NeoTask v{{v1.version}} 及任意 1.x 升级到 v{{v2.version}}（可选执行面接入）。
+> 适用版本：从 NeoTask v{{v2.basedOn}} 及任意 1.x 升级到 v{{v2.version}}（可选执行面接入）。
+>
+> 注意：{{v2.version}} 的 core 基线为 {{v2.basedOn}}，**未包含** 1.14 新增的 Blackboard 三后端 / Session / Evals / 只读 Analytics / SQLite 组提交 / Checkpoint 回退；依赖这些能力时请继续使用 1.x 稳定版 {{v1.version}}，待 2.x 同步后再升级。
 >
 > 状态：**{{v2.version}} 预发布**，已发布到 PyPI。`pip install neotask` 默认仍解析到 1.x 稳定版；需要试用 RC 请显式安装 `neotask=={{v2.version}}` 或 `pip install --pre "neotask>=2,<3"`。
 >

@@ -27,6 +27,7 @@ pool = TaskPool(executor=handle, config=config)
 - 首次配置 `TaskPoolConfig` 或 `SchedulerConfig` 时查阅字段、默认值与生效范围。
 - 在本地开发、单机持久化、多节点共享队列与低延迟时间轮等常用档位之间选型。
 - 配置分组限流（1.5）与持久化事件（1.6）时确认各字段含义。
+- 配置 1.14 的 Blackboard 容量上限（`blackboard_max_entries`）与 SQLite 组提交（`sqlite_group_commit*`）时确认默认值与生效范围。
 - 排查配置冲突（如启用事件存储时 `running_persist_delay` 必须为 0），或手工构造 Redis 配置时确认 `lock_type`。
 
 ## TaskPoolConfig
@@ -35,6 +36,9 @@ pool = TaskPool(executor=handle, config=config)
 | --- | --- | --- |
 | `storage_type` | `"memory"` | `memory` / `sqlite` / `redis` |
 | `sqlite_path` | `"/data/neotask.db"` | SQLite 数据库路径 |
+| `sqlite_group_commit` | `False` | 1.14 SQLite 组提交开关（默认关闭）；开启后并发 `run_transaction` 合并提交，失败整批回滚并按序逐条重放，详见 [SQLite 组提交](../reliability/sqlite-group-commit.md) |
+| `sqlite_group_commit_max_batch` | `16` | 1.14 单批最多合并事务数；必须为正整数，非法值抛 `ValueError` |
+| `sqlite_group_commit_window_ms` | `1.0` | 1.14 合并窗口（毫秒）；非负有限数，`0` 立即提交 |
 | `redis_url` | `None` | Redis 连接串；使用 Redis 时必填 |
 | `executor_type` | `ExecutorType.ASYNC` | 内置枚举，或 1.8 注册的自定义执行器名称 |
 | `executor_options` | `{}` | 1.8 构造期不透明选项，原样交给执行器工厂；内置执行器忽略 |
@@ -56,6 +60,7 @@ pool = TaskPool(executor=handle, config=config)
 | `retry_delay` | `1.0` | 重试延迟基数；默认线性 `retry_delay × n`，1.11 起可用任务级 `RetryPolicy` 覆盖退避方式与上限 |
 | `enable_checkpoint` | `True` | 启用断点续跑；关闭后 checkpoint 仓储不创建，相关 API 返回 0 / `False` |
 | `checkpoint_keep_versions` | `5` | 单个任务保留的 checkpoint 版本数；0 表示不保留 |
+| `blackboard_max_entries` | `None` | 1.14 Blackboard 全局条目上限（跨全部 scope 的 LRU 淘汰）；`None` 不限制，正整数生效，非法值抛 `ValueError`；自动创建的 Memory / SQLite / Redis 后端使用该值 |
 | `enable_prefetch` | `True` | 启用批量预取 |
 | `prefetch_min_threshold` | `5` | 当前版本未生效，阈值由 `prefetch_size` 推导 |
 | `enable_terminal_cleanup` | `True` | 周期清理成功、失败与取消的终态任务 |
@@ -99,6 +104,8 @@ pool = TaskPool(executor=handle, config=config)
 | --- | --- | --- |
 | `storage_type` | `"memory"` | 与底层 TaskPool 共用 |
 | `sqlite_path` / `redis_url` | 同 TaskPoolConfig | 存储连接参数 |
+| `sqlite_group_commit` / `sqlite_group_commit_max_batch` / `sqlite_group_commit_window_ms` | `False` / `16` / `1.0` | 1.14 SQLite 组提交配置，透传给内部 TaskPool |
+| `blackboard_max_entries` | `None` | 1.14 Blackboard 全局条目上限，透传给内部 TaskPool |
 | `worker_concurrency` | `10` | 同时执行的任务数 |
 | `max_retries` / `retry_delay` | `3` / `1.0` | 失败重试策略 |
 | `enable_checkpoint` / `checkpoint_keep_versions` | `True` / `5` | 断点续跑开关与版本保留数，传入内部 TaskPool |
@@ -122,7 +129,7 @@ pool = TaskPool(executor=handle, config=config)
 
 :::warning
 
-**配置只部分向下传递：**`TaskScheduler` 会把存储、`worker_concurrency`、重试、checkpoint、进度写回、分组限流、等待超时、1.7 的幂等 / metadata 索引 / 错误堆栈字段、1.9 的维护 / 恢复 / 排空字段、1.11 的 `RetryPolicy` 任务参数、事件存储与事件总线字段传给内部 `TaskPool`，并根据存储类型设置锁类型。预取、监控、`task_timeout`、队列容量、死信等参数仍需直接构造 `TaskPool` 或修改底层配置；`SchedulerConfig` 当前没有暴露这些字段。
+**配置只部分向下传递：**`TaskScheduler` 会把存储、`worker_concurrency`、重试、checkpoint、1.14 的 `blackboard_max_entries` 与 `sqlite_group_commit*`、进度写回、分组限流、等待超时、1.7 的幂等 / metadata 索引 / 错误堆栈字段、1.9 的维护 / 恢复 / 排空字段、1.11 的 `RetryPolicy` 任务参数、事件存储与事件总线字段传给内部 `TaskPool`，并根据存储类型设置锁类型。预取、监控、`task_timeout`、队列容量、死信等参数仍需直接构造 `TaskPool` 或修改底层配置；`SchedulerConfig` 当前没有暴露这些字段。
 
 :::
 
@@ -236,12 +243,37 @@ SchedulerConfig.production(
 - 预设只覆盖存储、Redis 锁、持久化事件开关与 `running_persist_delay`；`worker_concurrency`、`max_retries`、`retry_delay`、`idempotency_ttl` 等保持既有默认，不会自动降并发或调优重试。定制请用 `dataclasses.replace(config, ...)` 或赋值。
 - `durable_events=True` 有明显写入开销（SQLite 下吞吐约减半），按需开启；生产预设不改变既有 `memory()` / `sqlite()` / `redis()` 工厂行为。
 
+## Blackboard 与 SQLite 组提交（1.14）
+
+```python
+from neotask import TaskPoolConfig
+
+config = TaskPoolConfig.sqlite("/var/lib/neotask.db")
+# Blackboard 全局 LRU 上限（跨全部 scope，自动创建的 Memory/SQLite/Redis 后端生效）
+config.blackboard_max_entries = 10_000
+# SQLite 可选组提交（默认关闭；并发提交多时再开启）
+config.sqlite_group_commit = True
+config.sqlite_group_commit_max_batch = 16
+config.sqlite_group_commit_window_ms = 1.0
+```
+
+| 配置 | 适用场景 | 说明 |
+| --- | --- | --- |
+| `blackboard_max_entries=None` | 默认不限制 | 需要防止 Blackboard 无限增长时设置为正整数（建议先从 1000–10000 评估）；注入自定义 `blackboard_store` 时该字段不再应用 |
+| `sqlite_group_commit=False` | 默认逐事务提交 | 并发提交协程多、`worker_concurrency` 较高或开启持久化事件时可开启；事务体必须可重放 |
+| `sqlite_group_commit_window_ms=1.0` | 默认 1ms 合并窗口 | 低并发串行提交可调小或设为 `0`，避免等待窗口抵消收益 |
+
+- Blackboard 后端依赖：base 包含 Memory / SQLite；Redis 后端需安装 `neotask[memory-redis]`（`neotask[memory-sqlite]` 为显式声明别名），详见 [共享上下文 Blackboard](../concepts/blackboard.md)。
+- SQLite 组提交的配置也可通过 `StorageConfig.sqlite(..., group_commit=True, group_commit_max_batch=16, group_commit_window_ms=1.0)` 传入；`EngineConfig` 同样提供 `sqlite_group_commit*` 字段。
+- 详细语义、基准与失败隔离见 [SQLite 组提交](../reliability/sqlite-group-commit.md)。
+
 ## 常用档位
 
 | 场景 | 配置 |
 | --- | --- |
 | 本地开发 | `TaskPoolConfig.memory()` |
 | 单机持久化 | `TaskPoolConfig.sqlite("/var/lib/neotask.db")`；写入已串行化，仍建议单写入者 |
+| 单机并发写较多 | SQLite + `sqlite_group_commit=True`（默认 `max_batch=16`、`window_ms=1.0`）；事务体须可重放 |
 | 多节点共享队列 | `TaskPoolConfig.redis("redis://host:6379/0", node_id="worker-1")` |
 | 生产起点（1.12） | `TaskPoolConfig.production("sqlite", sqlite_path=...)` 或 `production("redis", redis_url=...)`；按需 `durable_events=True` |
 | 定时任务 | `SchedulerConfig.redis("redis://host:6379/0")` 或 `SchedulerConfig.sqlite(path)`；生产可用 `SchedulerConfig.production(...)` |
@@ -260,4 +292,6 @@ SchedulerConfig.production(
 - 启用事件存储时 `running_persist_delay` 必须为 `0`，否则构造配置时抛 `ValueError`。
 - `priority_levels` 当前实现固定为四级；`queue_max_size` 满时提交抛出 `QueueFullError`。
 - `prefetch_size` 同时决定本地队列容量（5 倍），其余预取参数由它推导而无法单独设置。
-- 长任务除 `task_timeout` 外还需调大任务级 `ttl`；SQLite 写入已串行化，仍建议单写入者。
+- 长任务除 `task_timeout` 外还需调大任务级 `ttl`；SQLite 写入已串行化，仍建议单写入者，并发提交多时可评估开启 `sqlite_group_commit`。
+- `blackboard_max_entries` 必须是正整数或 `None`（拒绝 `bool`）；`sqlite_group_commit_max_batch` 必须 ≥ 1，`sqlite_group_commit_window_ms` 必须为非负有限数，非法值在配置构造时抛 `ValueError`。
+- 注入自定义 `blackboard_store` 时，`blackboard_max_entries` 由自定义实现自行处理；默认自动创建的 Blackboard 后端按存储类型选择 Memory / SQLite / Redis。

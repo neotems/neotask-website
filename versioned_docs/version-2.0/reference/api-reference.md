@@ -6,7 +6,7 @@ sidebar_label: "API 参考"
 sidebar_position: 1
 ---
 
-公开入口为 `TaskPool` 与 `TaskScheduler`。除特别标注外，每个同步方法都有一个同名的 `_async` 版本，参数与返回值一致。当前文档基线为 {{v1.version}}；表格中的版本标注表示该能力从哪个版本开始提供。2.0 在 {{v1.version}} 基线上增量增加**执行面接入**（{{v2.version}} 预发布）与任务级暂停/恢复，入口见文末 [2.0 执行面接入 API](#flow-api)。
+公开入口为 `TaskPool` 与 `TaskScheduler`。除特别标注外，每个同步方法都有一个同名的 `_async` 版本，参数与返回值一致。当前 2.x 文档基线为 {{v2.basedOn}}（1.13.1）；表格中的版本标注表示该能力从哪个版本开始提供。2.0 在 {{v2.basedOn}} 基线上增量增加**执行面接入**（{{v2.version}} 预发布）与任务级暂停/恢复，入口见文末 [2.0 执行面接入 API](#flow-api)。1.14 新增的 Blackboard 三后端 / Session / Evals / Analytics / Checkpoint 回退 / 组提交 API 仅在 1.x 稳定线，尚未同步到本线，详见 [v1.x API 参考](/docs/v1.0/api-reference/)。
 
 ```python
 from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig, TaskQuery

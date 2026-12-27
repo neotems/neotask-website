@@ -24,7 +24,7 @@ Every version and capability on this site is labeled with one of the three state
 | Planned | Scope is defined but implementation has not started | Use it to evaluate direction only; it is not a release commitment |
 | Deferred or out of scope | Postponed, or explicitly owned by the upper service | Do not expect these capabilities on 1.x today |
 
-**Current status:** the latest stable release is **{{v1.version}}** ({{v1.releasedAt}}), the license is **Apache-2.0**, and the minimum Python version is **3.10** (validated on 3.10–3.13). 1.8–1.13 are all released; the optional sandbox component is planned. 2.0 has a separate documentation line; see the [v2.x docs](/en/docs/v2.0/).
+**Current status:** the latest stable release is **{{v1.version}}** ({{v1.releasedAt}}), the license is **Apache-2.0**, and the minimum Python version is **3.10** (validated on 3.10–3.13). 1.8–1.14 are all released; the optional sandbox component is planned. 2.0 has a separate documentation line; see the [v2.x docs](/en/docs/v2.0/). The 2.0.0rc1 core baseline is 1.13.1; the 1.14 Blackboard / Session / Evals / Analytics / group commit / Checkpoint rollback currently live only on the 1.x stable line.
 
 ## Version overview
 
@@ -46,13 +46,14 @@ Every version and capability on this site is labeled with one of the three state
 | 1.12.0 | Production preset, wait enhancements and extension recipes | Released (2026-12-18) |
 | 1.13.0 | Streaming results, budget guard, failure classes and agent practices | Released (2026-12-20) |
 | 1.13.1 | Embedded Shared Contracts, 1.x compatibility boundary and documentation links | Released (2026-12-27) |
+| 1.14.0 | 1.x local digital-employee base (Blackboard backends, Session, Evals, Checkpoint rollback, read-only Analytics, SQLite group commit) | Released (2026-12-27) |
 | neotask-sandbox 1.0 / 1.1 | Sandbox resource core and pooled reuse as an optional companion component | Planned (started on demand) |
 
 ## Maintenance policy
 
 - `releases/release_1.x` maintains only the **latest 1.x minor**; patch releases follow `always-bump-patch`.
 - When a new minor (such as 1.8.0) ships, the maintenance line moves to it and the previous minor (such as 1.7.x) stops receiving patches.
-- Hotfixes released from the maintenance line must be merged back into `main` / `dev`. 1.8–1.13 are all 1.x releases and do not get separate maintenance branches.
+- Hotfixes released from the maintenance line must be merged back into `main` / `dev`. 1.8–1.14 are all 1.x releases and do not get separate maintenance branches.
 
 ## 1.x capability boundaries (current baseline {{v1.minor}})
 
@@ -71,11 +72,11 @@ Every version and capability on this site is labeled with one of the three state
 | Structured errors | Released (1.7) | `error_info` carries `code`, `exception_type`, `retryable` and a truncated `traceback` |
 | Parallel waiting with `wait_all` | Released (1.7) | Returns a list of result views in input order with a shared deadline; raises `WaitAllTimeoutError` on timeout |
 | Lock reliability and fencing | Released (1.7.1) | Renewal failure classification, abort on lock loss, Redis fencing tokens and CAS on terminal writes |
-| Checkpoint resume | Released (1.1) | `save_checkpoint()` / `load_checkpoint()`; both automatic and manual retries inject the latest checkpoint |
+| Checkpoint resume | Released (1.1) | `save_checkpoint()` / `load_checkpoint()`; both automatic and manual retries inject the latest checkpoint; 1.14 adds history reads and `rollback_checkpoint()` with a reason |
 | Business failure reporting | Released (1.1) | `report_failure()` records `failure_reason` and skips automatic retry |
 | Cost and duration collection | Released (1.1) | `report_cost()`, `get_cost_summary()` and `queue_wait_ms` / `duration_ms` |
 | Parent/child tasks and external IDs | Released (1.1) | `parent_task_id`, `get_children()` / `get_parent()`; links only, no aggregation |
-| In-process shared context | Released (1.1) | Blackboard is memory-only; values do not cross processes and are not persisted |
+| Shared context (Blackboard) | Released (1.1; three backends since 1.14) | `BlackboardStore` supports Memory / SQLite / Redis, `scope` / `ttl` / `blackboard_max_entries` LRU and custom injection |
 | Automatic SQLite schema upgrade | Released (1.1.1) | Columns and tables are added at startup; since 1.7 this includes structured fields and the lock fence column |
 | Lightweight monitoring snapshot | Released (1.2) | `get_metrics()` and `on_metrics()`, without loading task entities |
 | Human-in-the-loop: waiting and signals | Released (1.3) | `wait_for_signal()` / `signal()`; the `waiting` state releases its concurrency slot |
@@ -102,6 +103,11 @@ Every version and capability on this site is labeled with one of the three state
 | Streaming results (1.13) | Released | `iter_results_async()` / `as_completed()` yield result views in completion order; timeout raises `WaitStreamTimeoutError`; internal `get_many` batch reads |
 | Budget guard (1.13) | Released | Per-task `max_cost` / `max_tokens` (strictly exceeding triggers `BUDGET_EXCEEDED`, no retry, no dead letter); `remaining_budget()` and `explain_task().budget` |
 | Failure classes (1.13) | Released | `NonRetryableError` skips retries and dead letters; `report_failure(..., retryable=True)` re-enters the existing retry / dead-letter path |
+| Checkpoint history and rollback (1.14) | Released | `load_checkpoint(version=...)` / `list_checkpoints()` / `rollback_checkpoint()`; terminal tasks only, truncates newer versions and records `__checkpoint_rollback__` |
+| Session dimension (1.14) | Released | Optional `session_id` (≤ 128 chars) across submit, structured queries, cost aggregation and evaluation summaries |
+| Evaluation reporting and summary (1.14) | Released | `report_evaluation()` / `get_evaluation_summary()` and `task.evaluation_reported`; scores are not interpreted and never affect scheduling or budgets |
+| Read-only quality report (1.14) | Released | `neotask analytics` and `build_quality_report()` aggregate success rate, retry rate and token cost by `task_type` / `session` / `group` |
+| SQLite group commit (1.14, opt-in) | Released | `sqlite_group_commit` off by default; merges concurrent transaction commits and replays a failing batch in order |
 | CLI and lightweight benchmarks | Released | `neotask --benchmark`, `--version`, `--help` and `neotask events` |
 | DAG workflows and conditional branches | Out of scope | Handled by the NeoFlow orchestration service; NeoTask executes individual tasks only |
 | Multi-tenancy and a dedicated admin console | Out of scope | Provided by the platform or orchestration service above |
@@ -124,7 +130,10 @@ Capabilities outside the library can usually be composed from the existing primi
 | Human approval / external callback | Suspend the task with `wait_for_signal()` and wake it from outside with `signal()` | After a wake the executor reruns the task, so earlier steps must be idempotent; the wait timeout must be configured |
 | Scheduled orchestration | Define periodic tasks separately with `TaskScheduler` | Duplicate triggering across instances; each periodic definition should have exactly one scheduler |
 | Business-level rate limiting | Configure group concurrency and rate with `GroupLimit` | Single-node scope; not aggregated across nodes |
-| Querying tasks by business dimension | `task_type` / `batch_id` / `tags` / `metadata` together with `query_tasks()` (1.7) | Only `metadata` keys registered in `metadata_index_keys` can be queried |
+| Querying tasks by business dimension | `task_type` / `batch_id` / `session_id` / `tags` / `metadata` together with `query_tasks()` (1.7 / 1.14) | Only `metadata` keys registered in `metadata_index_keys` can be queried; `session_id` is an equality filter |
+| Sharing temporary state across tasks | Use Blackboard `context_set` / `context_get` (three backends since 1.14) with `task:` / `group:` / `session:` scopes | No cross-key transactions or atomic counters; set `ttl` and `blackboard_max_entries` to bound growth |
+| Per-session cost and quality | Pass `session_id` at submit and aggregate with `get_cost_summary(session_id=...)`, `get_evaluation_summary(session_id=...)` and `neotask analytics` | Summaries only cover tasks and durable events currently retained; cleaned history is excluded |
+| Evaluating output quality | Write `{score, labels, evaluator}` via `report_evaluation()` and aggregate as needed | Score meaning and pass criteria belong to the business; NeoTask neither interprets nor auto-reruns |
 | Event auditing / compensation | Enable durable events, register a consumer or query with `list_events()` | At-least-once delivery, so the business must be idempotent by `event_id` |
 | Multi-tenancy | Not in the library; deploy a separate TaskPool and storage per tenant from the upper platform | Resource quotas, unified authentication and cross-tenant statistics |
 | Visual management | Inspect and operate tasks with the `neotask[ui]` console, or consume `get_metrics()` and build your own | Orchestration views and operations consoles belong to the upper service |
@@ -133,6 +142,8 @@ Capabilities outside the library can usually be composed from the existing primi
 
 | Version | Date | Highlights |
 | --- | --- | --- |
+| 1.14.0 | 2026-12-27 | 1.x local digital-employee base: Blackboard backends, Session, Evals, checkpoint history/rollback, read-only Analytics, SQLite group commit; includes the Redis blocking connection pool fix |
+| 1.13.1 | 2026-12-27 | Embedded Shared Contracts 0.4.0, explicit 1.x rejection of `PAUSED` and cross-version compatibility tests |
 | 1.7.1 | 2026-12-11 | Distributed lock reliability hardening: renewal failure classification, abort on lock loss, fencing tokens with CAS on terminal writes, lock metrics |
 | 1.7.0 | 2026-12-09 | Idempotent submission, structured task fields and queries, per-task retry overrides, structured errors, `wait_all` result views |
 | 1.6.0 | 2026-12-08 | Reliable durable events: atomic writes, query/replay, consumer offsets, event dead letters, a read-only HTTP interface and `neotask events`; minimum Python raised to 3.10 |
@@ -324,6 +335,24 @@ See [Configuration reference](./start/configuration.md#production-preset), [Mult
 
 See [Multi-task waiting and streaming](./concepts/result-waiting.md), [Budget guard](./concepts/budget-guard.md), [RetryPolicy](./concepts/retry-policy.md) and [Agent embedding](./start/agent-embedding.md).
 
+## Released: v1.14
+
+### v1.14: 1.x local digital-employee base (released)
+
+1.14.0 was released on 2026-12-27, focusing on local digital-employee capabilities within the 1.x standalone SDK without `PAUSED` or `neotask.flow` control-plane features; the wire protocol only receives additive optional fields:
+
+- **Blackboard port and three backends**: `BlackboardStore` unifies Memory / SQLite / Redis; `context_set` / `context_get` / `context_delete` (and `_async`) support `scope` namespaces (`task:` / `group:` / `session:`), `ttl` and a global `blackboard_max_entries` LRU cap; custom stores can be injected via `blackboard_store=`; the Redis backend uses `neotask[memory-redis]`;
+- **Session dimension**: optional `session_id` (≤ 128 chars) across `submit` / batch / chain / scheduler entries; `list_tasks`, `TaskQuery`, `get_cost_summary` and `get_evaluation_summary` filter by session; old SQLite databases add the column automatically;
+- **Evals write/read path**: `report_evaluation(task_id, score, labels=None, evaluator="")` stores the latest `{score, labels, evaluator}` (terminal tasks accepted) and emits `task.evaluation_reported`; task JSON, result views and `explain_task` expose it, and `get_evaluation_summary` aggregates by task/session; scores are not interpreted and never affect scheduling or budgets;
+- **Checkpoint history and rollback**: `load_checkpoint(version=...)`, `list_checkpoints()` and `rollback_checkpoint(version=None, reason=None, delay=0)`; terminal tasks only, the target becomes the head and newer versions are truncated, the reason goes to `__checkpoint_rollback__`, and `task.retry` carries `checkpoint_version` / `rollback_reason`;
+- **Read-only Analytics**: `neotask.contrib.analytics.build_quality_report` and the `neotask analytics` CLI scan durable events read-only and aggregate success rate, retry rate, token cost and `cold_start` (20 samples by default) by `task_type` / `session` / `group`; since 1.14 `task.cost_reported` persists in the same transaction as cost writes;
+- **SQLite group commit (opt-in, off by default)**: `sqlite_group_commit` (`max_batch=16`, `window_ms=1.0`) merges concurrent `run_transaction` commits; a failing batch rolls back and replays item by item, keeping per-transaction failure isolation and visibility; interleaved A/B benchmark +41.01% throughput and −80.79ms p95; transaction bodies must be replayable;
+- **Verification / reflection recipe**: host-side `@with_verifier` docs and example `examples/40_verify_reflect_recipe.py` combining `submit_chain`, checkpoint rollback, `NonRetryableError` and `report_failure(..., retryable=True)`;
+- **Stability fixes**: the Redis client moved to `BlockingConnectionPool` (redis-py 7.x waits for a free connection instead of immediately raising `MaxConnectionsError`); examples `01` / `03` / `07` / `99` were fixed for the list result-view contract;
+- **Boundaries**: vector memory, HITL wait metadata, agent identity metadata, session/chain budget inheritance, MCP extras, DAG / multi-parent fan-in and cross-process rate limits are out of scope; the 2.x docs line (2.0.0rc1) has not yet merged 1.14 core.
+
+See [Shared context (Blackboard)](./concepts/blackboard.md), [Session dimension](./concepts/session.md), [Evaluation reporting (Evals)](./concepts/evaluations.md), [Checkpoints](./reliability/checkpoint.md#checkpoint-history-rollback), [Read-only quality report](./reliability/analytics.md), [SQLite group commit](./reliability/sqlite-group-commit.md) and [Verification / reflection recipe](./start/verify-reflect-recipe.md).
+
 ## Planned
 
 The versions below have not started implementation; their scope only serves to evaluate direction and is not a release commitment. Design documents and acceptance criteria are added when work is kicked off.
@@ -347,6 +376,8 @@ See `docs/neotask-sandbox-plan.md` in the source repository; this component is n
 - 1.11 keeps children `pending` without a queue slot until the parent succeeds; delayed / periodic / batch entry points reject dependency parameters, and the `submit_chain()` idempotency key applies to the first step only.
 - 1.12 production presets accept only sqlite / redis and reject memory; `durable_events=True` adds noticeable write cost on SQLite, so enable it on demand; wait API semantics are unchanged and need no migration.
 - 1.13 adds task fields `max_cost` / `max_tokens`, and legacy SQLite DBs gain the columns at startup; `report_failure()` defaults are unchanged (`retryable=False`); streaming and budget features are additive APIs with no breaking change.
+- 1.14 adds task fields `session_id` / `evaluation`; legacy SQLite DBs gain the columns automatically and old tasks read as `""` / `None`; Blackboard supports Memory / SQLite / Redis with `scope` / `ttl`, and old `context_*` calls without `scope` stay compatible; `sqlite_group_commit` is off by default; `report_evaluation` / `rollback_checkpoint` / `analytics` are additive APIs with no breaking change.
+- 1.14 requires `pip install "neotask[memory-redis]"` for the Blackboard Redis backend; after upgrading to 1.14, pin the 1.x line with `neotask>=1.14,<2`.
 - The minimum supported Python version is 3.10 (validated on 3.10–3.13; 3.8 / 3.9 are EOL); confirm the runtime environment before upgrading.
 - Persistent events in 1.6 are off by default and behavior matches 1.5.x when off; when enabled, only `running_persist_delay=0` is supported.
 - 1.7's `wait_all()` returns a list instead of a dictionary; search for and migrate callers that depend on the old shape before upgrading.
@@ -367,6 +398,6 @@ Whichever 1.x release you run, use `/docs/latest/` for the newest documentation 
 
 :::note
 
-**Versioning policy:** 1.0–1.13 share the `/docs/v1.0/` line; `/docs/v2.0/` is the separate 2.0 documentation line, while `/docs/v1.0/` keeps the 1.x stable snapshot.
+**Versioning policy:** 1.0–1.14 share the `/docs/v1.0/` line; `/docs/v2.0/` is the separate 2.0 documentation line (2.0.0rc1 is based on 1.13.1 core and 1.14 capabilities are pending sync), while `/docs/v1.0/` keeps the 1.x stable snapshot.
 
 :::

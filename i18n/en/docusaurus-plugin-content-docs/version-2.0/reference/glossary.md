@@ -119,6 +119,6 @@ This page unifies the task, queue, scheduling and reliability terms that recur t
 
 :::note
 
-**Doc version:** this page covers the NeoTask 2.x documentation line ({{v1.version}} baseline + {{v2.version}} execution plane integration, {{v2.releasedAt}}). Terms follow the public 1.x API unless marked 2.0; planned concepts are marked as such in the [roadmap](../roadmap.md).
+**Doc version:** this page covers the NeoTask 2.x documentation line ({{v2.basedOn}} baseline + {{v2.version}} execution plane integration, {{v2.releasedAt}}); see the [v1.x glossary](/en/docs/v1.0/glossary/) for 1.14 terms. Terms follow the public 1.x API unless marked 2.0; planned concepts are marked as such in the [roadmap](../roadmap.md).
 
 :::

@@ -25,7 +25,7 @@ Every version and capability on this site is labeled with one of the states belo
 | Planned | Scope is defined but implementation has not started | Use it to evaluate direction only; it is not a release commitment |
 | Deferred or out of scope | Postponed, or explicitly owned by the upper service | Do not expect these capabilities on 1.x today |
 
-**Current status:** the latest stable release is **{{v1.version}}** ({{v1.releasedAt}}), the license is **Apache-2.0**, and the minimum Python version is **3.10** (validated on 3.10–3.13). 1.8–1.13 are all released; **{{v2.version}} pre-release is published on PyPI** ({{v2.releasedAt}}, including NeoFlow execution plane integration, HTTPS Webhook and multi-target outbound, task-level pause/resume and observability); the optional sandbox component is planned. This page is the roadmap for the 2.x documentation line; for 1.x stable guidance see the [v1.x docs](/en/docs/v1.0/).
+**Current status:** the latest stable release is **{{v1.version}}** ({{v1.releasedAt}}), the license is **Apache-2.0**, and the minimum Python version is **3.10** (validated on 3.10–3.13). 1.8–1.14 are all released (1.14 belongs to the 1.x stable line); **{{v2.version}} pre-release is published on PyPI** ({{v2.releasedAt}}, including NeoFlow execution plane integration, HTTPS Webhook and multi-target outbound, task-level pause/resume and observability); the optional sandbox component is planned. This page is the roadmap for the 2.x documentation line; for 1.x stable guidance see the [v1.x docs](/en/docs/v1.0/).
 
 ## Version overview
 
@@ -47,6 +47,7 @@ Every version and capability on this site is labeled with one of the states belo
 | 1.12.0 | Production preset, wait enhancements and extension recipes | Released (2026-12-18) |
 | 1.13.0 | Streaming results, budget guard, failure classes and agent practices | Released (2026-12-20) |
 | 1.13.1 | Embedded Shared Contracts, 1.x compatibility boundary and documentation links | Released (2026-12-27) |
+| 1.14.0 | 1.x local digital-employee base (1.x stable line only; not merged into 2.0.0rc1) | Released (2026-12-27, see v1.x docs) |
 | 2.0.0 | NeoFlow execution-plane integration (four ports, delivery semantics, Webhook and multi-target outbound, execution coordination, observability) | {{v2.version}} pre-release ({{v2.releasedAt}}) |
 | neotask-sandbox 1.0 / 1.1 | Sandbox resource core and pooled reuse as an optional companion component | Planned (started on demand) |
 
@@ -54,9 +55,11 @@ Every version and capability on this site is labeled with one of the states belo
 
 - `releases/release_1.x` maintains only the **latest 1.x minor**; patch releases follow `always-bump-patch`.
 - When a new minor (such as 1.8.0) ships, the maintenance line moves to it and the previous minor (such as 1.7.x) stops receiving patches.
-- Hotfixes released from the maintenance line must be merged back into `main` / `dev`. 1.8–1.13 are all 1.x releases and do not get separate maintenance branches.
+- Hotfixes released from the maintenance line must be merged back into `main` / `dev`. 1.8–1.14 are all 1.x releases and do not get separate maintenance branches.
 
-## Capability boundaries (1.13 baseline + 2.0 additions)
+## Capability boundaries ({{v2.basedOn}} baseline + 2.0 additions)
+
+> The core baseline of 2.0.0rc1 is {{v2.basedOn}}; the 1.14 Blackboard backends, Session, Evals, read-only Analytics, SQLite group commit and checkpoint rollback belong to the 1.x stable line and are not yet synced to 2.x — see the [v1.x docs](/en/docs/v1.0/).
 
 | Capability | Status | Notes |
 | --- | --- | --- |
@@ -333,7 +336,7 @@ The versions below are published as PyPI pre-releases for validation and feedbac
 
 ### v2.0: NeoFlow execution plane integration ({{v2.version}})
 
-2.0 adds execution plane integration incrementally on top of the {{v1.version}} baseline with no breaking changes; the goal is to run NeoTask as the execution plane of NeoFlow. {{v2.version}} was published to PyPI on {{v2.releasedAt}} and must be installed explicitly with `neotask=={{v2.version}}` or `pip install --pre "neotask>=2,<3"`.
+2.0 adds execution plane integration incrementally on top of the {{v2.basedOn}} baseline with no breaking changes; the goal is to run NeoTask as the execution plane of NeoFlow. {{v2.version}} was published to PyPI on {{v2.releasedAt}} and must be installed explicitly with `neotask=={{v2.version}}` or `pip install --pre "neotask>=2,<3"`.
 
 **Implemented in {{v2.version}}**:
 
@@ -397,6 +400,6 @@ Whichever 1.x release you run, use `/docs/latest/` for the newest docs or `/docs
 
 :::note
 
-**Versioning policy:** 1.0–1.13 share the `/docs/v1.0/` line; `/docs/v2.0/` and `/docs/latest/` currently point to the 2.x documentation line ({{v2.version}} pre-release), while `/docs/v1.0/` keeps the 1.x stable snapshot. Once stable 2.0.0 ships, the roadmap status and version number will be updated.
+**Versioning policy:** 1.0–1.14 share the `/docs/v1.0/` line; `/docs/v2.0/` and `/docs/latest/` point to the 2.x documentation line ({{v2.version}} pre-release, core baseline {{v2.basedOn}}, 1.14 capabilities pending sync), while `/docs/v1.0/` keeps the 1.x stable snapshot ({{v1.version}}). Once stable 2.0.0 ships, the roadmap status and version number will be updated.
 
 :::

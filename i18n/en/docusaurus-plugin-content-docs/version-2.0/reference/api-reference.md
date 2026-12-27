@@ -6,7 +6,7 @@ sidebar_label: "API reference"
 sidebar_position: 1
 ---
 
-The public entry points are `TaskPool` and `TaskScheduler`. Unless noted otherwise, every synchronous method has an `_async` counterpart with the same parameters and return value. This documentation is based on {{v1.version}}; version markers in the tables indicate the release in which a capability became available. 2.0 adds **execution plane integration** ({{v2.version}} pre-release) and task-level pause/resume on top of {{v1.version}}; the entry points are in [2.0 execution plane API](#flow-api) at the end of this page.
+The public entry points are `TaskPool` and `TaskScheduler`. Unless noted otherwise, every synchronous method has an `_async` counterpart with the same parameters and return value. The baseline for this 2.x documentation is {{v2.basedOn}} (1.13.1); version markers in the tables indicate the release in which a capability became available. 2.0 adds **execution plane integration** ({{v2.version}} pre-release) and task-level pause/resume on top of {{v2.basedOn}}; the entry points are in [2.0 execution plane API](#flow-api) at the end of this page. The 1.14 Blackboard / Session / Evals / Analytics / checkpoint rollback / group commit APIs live only on the 1.x stable line and are not yet synced here — see the [v1.x API reference](/en/docs/v1.0/api-reference/).
 
 ```python
 from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig, TaskQuery

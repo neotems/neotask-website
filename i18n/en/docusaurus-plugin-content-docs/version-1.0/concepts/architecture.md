@@ -1,6 +1,6 @@
 ---
 title: "Architecture overview"
-description: "How TaskPool, TaskScheduler, queues, workers, and storage layers fit together, including 1.12–1.13 waiting, streaming results, budget guard and failure classes."
+description: "How TaskPool, TaskScheduler, queues, workers, and storage layers fit together, including 1.12–1.14 waiting, streaming results, budget guard, failure classes and the local digital-employee base."
 slug: /architecture
 sidebar_label: "Architecture overview"
 sidebar_position: 1
@@ -24,10 +24,11 @@ flowchart LR
     QS["QueueScheduler<br/>PriorityQueue · DelayedQueue<br/>4 priority levels · min-heap"]
     WP["WorkerPool<br/>Executor · Prefetcher · Supervisor<br/>async / thread / process / class"]
     LM["TaskLifecycleManager<br/>Task / Queue / Checkpoint<br/>Repository"]
-    EB["EventBus<br/>on_created · started · completed<br/>failed · cancelled · progress<br/>reclaimed · checkpointed · cost_reported"]
+    EB["EventBus<br/>on_created · started · completed<br/>failed · cancelled · progress<br/>reclaimed · checkpointed · cost_reported<br/>evaluation_reported (1.14)"]
     DE["EventRepository + DurableEventDispatcher<br/>sequence · consumer offsets · dead letter (1.6)"]
     CO["Event consumer<br/>handler(record) · at-least-once"]
-    MC["MemoryContextStore<br/>Blackboard (memory backend only)"]
+    BB["BlackboardStore (1.14)<br/>Memory / SQLite / Redis<br/>scope · TTL · max_entries LRU"]
+    AN["contrib.analytics<br/>read-only quality report (1.14)"]
     LK["LockManager<br/>MemoryLock / RedisLock<br/>+ WatchDog"]
     RD["Redis-mode components<br/>NodeManager · HeartbeatManager<br/>TaskReclaimer · DeadLetterQueue<br/>Coordinator"]
     TP --> TD
@@ -37,9 +38,10 @@ flowchart LR
     LM -. "same transaction" .-> DE
     LM --> EB
     DE --> CO
+    DE -. "read-only scan" .-> AN
     TP --> EB
     TP --> DE
-    TP --> MC
+    TP --> BB
     TP --> LK
     TP --> RD
 ```
@@ -51,11 +53,12 @@ flowchart LR
 | `WorkerPool` | Consumes tasks according to `worker_concurrency`; prefetch is driven by local queue consumption progress and woken by enqueue events when idle |
 | `TaskLifecycleManager` | Maintains the state machine, results, progress and waiter notifications; periodically cleans up expired terminal tasks |
 | `TaskRepository` | Persists task records; Memory / SQLite / Redis implementations |
-| `CheckpointRepository` | Stores intermediate task state, pruned by version; Memory / SQLite / Redis implementations, used for recovery from automatic and manual retries |
-| `EventRepository` | 1.6 durable event repository: allocates `sequence`, queries, prunes and dead-letters events; an optional fourth storage component |
+| `CheckpointRepository` | Stores intermediate task state, pruned by version, with history reads and truncation (1.14 rollback); Memory / SQLite / Redis implementations, used for recovery from automatic retries, manual retries and rollback |
+| `EventRepository` | 1.6 durable event repository: allocates `sequence`, queries, prunes and dead-letters events; an optional fourth storage component; since 1.14 `task.cost_reported` persists in the same transaction as cost writes |
 | `DurableEventDispatcher` | 1.6 pulls and delivers events per consumer offset; failed deliveries are retried and then move to the event dead letter |
-| `MemoryContextStore` | In-process Blackboard key-value space; created only with the memory storage backend |
-| `EventBus` | Asynchronous event queue; optional bounded dropping and slow-callback warnings, and dispatch never blocks the main task path |
+| `BlackboardStore` | 1.14 unified shared context port: Memory / SQLite / Redis implementations; scope, TTL, `max_entries` LRU and custom injection |
+| `contrib.analytics` | 1.14 read-only quality report: consumes durable events and aggregates success rate, retry rate and cost by `task_type` / `session` / `group`; writes no events and does not advance offsets |
+| `EventBus` | Asynchronous event queue; optional bounded dropping and slow-callback warnings, and dispatch never blocks the main task path; 1.14 adds `task.evaluation_reported` |
 | `TaskReclaimer` | Redis mode only: reclaims timed-out tasks, orphan tasks and zombie locks |
 
 ## 1.8–1.9 execution extensions and single-host multiprocessing
@@ -107,6 +110,19 @@ Dependency release and propagation work through shared storage and therefore wor
 | Failure classes (1.13) | `NonRetryableError` skips retries and dead letters; `report_failure(..., retryable=True)` follows the existing retry / dead-letter path |
 
 Waiting and streaming only observe terminal states without changing them; the budget guard is cooperative and only acts on cost reporting or terminal persistence, never interrupting in-flight execution.
+
+## v1.14 local digital-employee base
+
+| Capability | Description |
+| --- | --- |
+| Blackboard backends | `BlackboardStore` unifies Memory / SQLite / Redis; `context_*` supports `scope` / `ttl` / `blackboard_max_entries` and custom store injection |
+| Session dimension | Optional `session_id` across submit, structured queries, cost and evaluation aggregation; not auto-linked to Blackboard — pair with `scope=f"session:{session_id}"` |
+| Evals | `report_evaluation` stores the latest `{score, labels, evaluator}` and emits `task.evaluation_reported`; `get_evaluation_summary` aggregates; scores are not interpreted and never affect scheduling |
+| Read-only Analytics | `neotask.contrib.analytics.build_quality_report` and `neotask analytics` consume durable events read-only and output `cold_start` markers and multi-dimension quality metrics |
+| Checkpoint history and rollback | `load_checkpoint(version=...)` / `list_checkpoints()` / `rollback_checkpoint()`: terminal-task rollback, truncating newer versions and recording the reason |
+| SQLite group commit | Opt-in merging of `run_transaction` commits (off by default); a failing batch rolls back and replays item by item without changing semantics or the single-writer boundary |
+
+All of these are 1.x-compatible increments without new core task states or error codes; see the dedicated pages for full semantics.
 
 ## Task execution path
 

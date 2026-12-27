@@ -1,6 +1,6 @@
 ---
 title: "架构概览"
-description: "TaskPool、TaskScheduler 与队列、Worker、存储层的组件关系，含 1.12–1.13 等待、流式回收、预算护栏与重试分类。"
+description: "TaskPool、TaskScheduler 与队列、Worker、存储层的组件关系，含 1.12–1.14 等待、流式回收、预算护栏、重试分类与本地数字员工底座。"
 slug: /architecture
 sidebar_label: "架构概览"
 sidebar_position: 1
@@ -24,10 +24,11 @@ flowchart LR
     QS["QueueScheduler<br/>PriorityQueue · DelayedQueue<br/>4 级优先级 · 最小堆"]
     WP["WorkerPool<br/>Executor · Prefetcher · Supervisor<br/>async / thread / process / class"]
     LM["TaskLifecycleManager<br/>Task / Queue / Checkpoint<br/>Repository"]
-    EB["EventBus<br/>on_created · started · completed<br/>failed · cancelled · progress<br/>reclaimed · checkpointed · cost_reported"]
+    EB["EventBus<br/>on_created · started · completed<br/>failed · cancelled · progress<br/>reclaimed · checkpointed · cost_reported<br/>evaluation_reported（1.14）"]
     DE["EventRepository + DurableEventDispatcher<br/>sequence · 消费者位点 · 死信（1.6）"]
     CO["事件消费者<br/>handler(record) · 至少一次"]
-    MC["MemoryContextStore<br/>Blackboard（仅 memory 后端）"]
+    BB["BlackboardStore（1.14）<br/>Memory / SQLite / Redis<br/>scope · TTL · max_entries LRU"]
+    AN["contrib.analytics<br/>只读质量报表（1.14）"]
     LK["LockManager<br/>MemoryLock / RedisLock<br/>+ WatchDog"]
     RD["Redis 模式附加组件<br/>NodeManager · HeartbeatManager<br/>TaskReclaimer · DeadLetterQueue<br/>Coordinator"]
     TP --> TD
@@ -37,9 +38,10 @@ flowchart LR
     LM -. "同事务写入" .-> DE
     LM --> EB
     DE --> CO
+    DE -. "只读消费" .-> AN
     TP --> EB
     TP --> DE
-    TP --> MC
+    TP --> BB
     TP --> LK
     TP --> RD
 ```
@@ -51,11 +53,12 @@ flowchart LR
 | `WorkerPool` | 按 `worker_concurrency` 消费任务；预取由本地队列消费进度驱动，空闲时由入队事件唤醒 |
 | `TaskLifecycleManager` | 维护状态机、结果、进度与等待者通知；周期清理过期终态任务 |
 | `TaskRepository` | 任务记录持久化；Memory / SQLite / Redis 三种实现 |
-| `CheckpointRepository` | 保存任务中间状态，按版本裁剪；Memory / SQLite / Redis 三种实现，供自动重试与手动重试恢复 |
-| `EventRepository` | 1.6 持久化事件仓储：分配 `sequence`、查询、裁剪与死信；可选的第四类存储组件 |
+| `CheckpointRepository` | 保存任务中间状态，按版本裁剪并支持历史读取 / 截断（1.14 回退）；Memory / SQLite / Redis 三种实现，供自动重试、手动重试与回退恢复 |
+| `EventRepository` | 1.6 持久化事件仓储：分配 `sequence`、查询、裁剪与死信；可选的第四类存储组件；1.14 起 `task.cost_reported` 随成本写入同事务持久化 |
 | `DurableEventDispatcher` | 1.6 按消费者位点拉取并投递事件，失败重试后进入事件死信 |
-| `MemoryContextStore` | 进程内 Blackboard 键值空间；仅 memory 存储后端创建 |
-| `EventBus` | 异步事件队列；可选有界丢弃、慢回调告警，派发不阻塞任务主链路 |
+| `BlackboardStore` | 1.14 统一共享上下文端口：Memory / SQLite / Redis 三实现；支持 scope、TTL、`max_entries` LRU 与自定义注入 |
+| `contrib.analytics` | 1.14 只读质量报表：消费持久化事件，按 `task_type` / `session` / `group` 聚合成功率、重试率与成本；不写事件、不推进位点 |
+| `EventBus` | 异步事件队列；可选有界丢弃、慢回调告警，派发不阻塞任务主链路；1.14 新增 `task.evaluation_reported` |
 | `TaskReclaimer` | 仅 Redis 模式：回收超时、孤儿任务与僵尸锁 |
 
 ## 1.8–1.9 执行扩展与单机多进程
@@ -107,6 +110,19 @@ flowchart LR
 | 重试分类（1.13） | `NonRetryableError` 零重试零死信；`report_failure(..., retryable=True)` 走既有重试 / 死信链路 |
 
 等待与流式回收只观察终态，不改变任务状态；预算护栏是协作式的，只在成本上报或任务收尾落库时生效，不中断在途执行。
+
+## v1.14 本地数字员工底座
+
+| 能力 | 说明 |
+| --- | --- |
+| Blackboard 三后端 | `BlackboardStore` 端口统一 Memory / SQLite / Redis 实现；`context_*` 支持 `scope` / `ttl` / `blackboard_max_entries`，可注入自定义 store |
+| Session 维度 | 任务可选 `session_id`，贯穿提交、结构化查询、成本与评估聚合；不自动绑定 Blackboard，约定用 `scope=f"session:{session_id}"` 配合 |
+| Evals | `report_evaluation` 写入最新 `{score, labels, evaluator}` 并发布 `task.evaluation_reported`；`get_evaluation_summary` 聚合；不解释分数、不改调度 |
+| 只读 Analytics | `neotask.contrib.analytics.build_quality_report` 与 `neotask analytics` 只读消费持久化事件，输出 `cold_start` 标记与多维质量指标 |
+| Checkpoint 历史与回退 | `load_checkpoint(version=...)` / `list_checkpoints()` / `rollback_checkpoint()`：终态回退、截断高版本并记录回退原因 |
+| SQLite 组提交 | 可选的 `run_transaction` 合并提交（默认关闭）；批内失败整批回滚并按序逐条重放，不改变语义与单写入者边界 |
+
+上述能力均为 1.x 兼容增量，不新增核心任务状态或错误码；Blackboard / Session / Evals / Analytics / 组提交的完整语义见对应专题页。
 
 ## 任务执行路径
 
@@ -175,7 +191,7 @@ Redis 模式下所有节点消费同一个队列，没有主节点、选主或�
 
 :::note
 
-**相关页面：**[任务生命周期](./task-lifecycle.md) · [优先级队列](./priority-queue.md) · [分布式部署](./distributed.md) · [持久化存储](./persistence.md)
+**相关页面：**[任务生命周期](./task-lifecycle.md) · [优先级队列](./priority-queue.md) · [分布式部署](./distributed.md) · [持久化存储](./persistence.md) · [共享上下文 Blackboard](./blackboard.md) · [只读质量报表](../reliability/analytics.md)
 
 :::
 

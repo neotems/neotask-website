@@ -11,7 +11,7 @@ const EN_DOCS_VERSION_SEGMENT = `/en${LATEST_DOCS_PATH}`;
 
 type ReleaseVersions = {
   v1: {version: string; releasedAt: string};
-  v2: {version: string; releasedAt: string};
+  v2: {version: string; releasedAt: string; basedOn: string};
   contracts: {version: string};
 };
 const releaseVersions: ReleaseVersions = require('./src/constants/release-versions.json');
@@ -23,6 +23,7 @@ const RELEASE_TOKENS: Record<string, string> = {
   'v2.version': releaseVersions.v2.version,
   'v2.releasedAt': releaseVersions.v2.releasedAt,
   'v2.minor': minorOf(releaseVersions.v2.version),
+  'v2.basedOn': releaseVersions.v2.basedOn,
   'contracts.version': releaseVersions.contracts.version,
 };
 const RELEASE_TOKEN_RE = /\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g;

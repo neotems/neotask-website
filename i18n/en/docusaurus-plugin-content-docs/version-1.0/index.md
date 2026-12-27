@@ -30,7 +30,10 @@ Current docs baseline: **{{v1.version}}** ({{v1.releasedAt}}) · Python **≥ 3.
 
 - [Task lifecycle](./concepts/task-lifecycle.md): states, events and terminal queries
 - [Priority and delayed tasks](./concepts/priority-queue.md): four priority levels, delays and scheduling
-- [Task context](./concepts/task-context.md): parent/child links, structured fields and the Blackboard
+- [Task links and context](./concepts/task-context.md): parent/child links, external `task_id`, structured fields and `current_task`
+- [Shared context (Blackboard)](./concepts/blackboard.md): Memory / SQLite / Redis backends, scopes, TTL and LRU cap
+- [Session dimension](./concepts/session.md): `session_id` across submit, queries, cost and evaluation aggregation
+- [Evaluation reporting (Evals)](./concepts/evaluations.md): `report_evaluation` and `get_evaluation_summary`
 - [Task dependencies and chains](./concepts/task-dependencies.md): single-parent dependencies, failure propagation and `submit_chain`
 - [RetryPolicy](./concepts/retry-policy.md): fixed / linear / exponential backoff and delay caps, plus 1.13 failure classes
 - [Multi-task waiting and streaming](./concepts/result-waiting.md): 1.12 `wait_any` and completion notifications, 1.13 streaming result views
@@ -44,15 +47,18 @@ Current docs baseline: **{{v1.version}}** ({{v1.releasedAt}}) · Python **≥ 3.
 ## Reliability
 
 - [Distributed locks](./reliability/distributed-lock.md): renewal, lock loss and fencing
-- [Checkpoints](./reliability/checkpoint.md): save and resume long tasks
+- [Checkpoints](./reliability/checkpoint.md): save, resume, read history and roll back
 - [Failure recovery](./reliability/failure-recovery.md): retries, recovery and dead letters
 - [Monitoring](./reliability/monitoring.md): metric snapshots and pushes
 - [Durable events](./reliability/event-store.md): atomic writes, replay and consumer offsets
+- [Read-only quality report (Analytics)](./reliability/analytics.md): success rate, retry rate and cost by `task_type` / `session` / `group`
+- [SQLite group commit](./reliability/sqlite-group-commit.md): optional concurrent transaction batching with ordered replay
 - [Prefetch and throughput](./reliability/prefetch.md): prefetch mode and batching
 - [Troubleshooting](./reliability/troubleshooting.md): common issues and diagnostics
 
 ## Reference
 
+- [Verification / reflection recipe](./start/verify-reflect-recipe.md): `@with_verifier` combining `submit_chain`, checkpoint rollback and retry classes
 - [API reference](./reference/api-reference.md): public APIs, parameters and return semantics
 - [Task explanation explain_task](./reference/task-explanation.md): queue, dependency, retry and suggestions
 - [Web console](./reference/web-console.md): inspect and drive tasks on a single node

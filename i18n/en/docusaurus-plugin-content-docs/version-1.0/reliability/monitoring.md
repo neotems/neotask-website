@@ -65,7 +65,7 @@ unsubscribe = pool.on_metrics(push_snapshot, interval=30)
 | `retry_queue_size` | Tasks waiting to retry; a sustained rise indicates an unstable upstream |
 | `oldest_pending_age_seconds` | Wait time of the oldest pending task, the most direct signal of queue degradation |
 | `storage_backend` / `storage_healthy` | Backend type and the result of a lightweight health probe |
-| `checkpoint_count` / `context_key_count` | Number of checkpoints and Blackboard keys; 0 when the feature is disabled |
+| `checkpoint_count` / `context_key_count` | Number of checkpoints and Blackboard keys (since 1.14 on Memory / SQLite / Redis backends); 0 when the feature is disabled |
 
 - If any underlying query fails, the corresponding field degrades to `None` instead of raising; handle `None` explicitly when the snapshot feeds a probe.
 - `on_metrics(handler, interval=60)` pushes snapshots to the callback at a fixed interval and returns an unsubscribe function; it connects directly to StatsD, logs or your own dashboard without a custom timer.

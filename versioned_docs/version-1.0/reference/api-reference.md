@@ -1,6 +1,6 @@
 ---
 title: "API 参考"
-description: "TaskPool 与 TaskScheduler 的公开方法、1.12–1.13 等待/流式/预算/重试分类 API、参数默认值与返回语义。"
+description: "TaskPool 与 TaskScheduler 的公开方法、1.12–1.14 等待/流式/预算/重试分类/Blackboard/Session/Evals/Checkpoint 回退/Analytics API、参数默认值与返回语义。"
 slug: /api-reference
 sidebar_label: "API 参考"
 sidebar_position: 1
@@ -15,17 +15,17 @@ from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig, Ta
 ## 使用场景
 
 - 查阅 `TaskPool` 与 `TaskScheduler` 的公开方法、参数默认值与返回语义。
-- 需要 1.11 的依赖、重试策略、任务解释与优先级调整，以及 1.12–1.13 的等待、流式、预算与重试分类 API 时作为速查。
+- 需要 1.11 的依赖、重试策略、任务解释与优先级调整，1.12–1.13 的等待、流式、预算与重试分类，以及 1.14 的 Blackboard / Session / Evals / Analytics / Checkpoint 回退 API 时作为速查。
 - 对照异常表与错误码定位调用失败原因。
 - 编写宿主或运维脚本前确认导出项与导入路径。
 
 ## TaskPool
 
 ```python
-TaskPool(executor=None, config=None)
+TaskPool(executor=None, config=None, checkpoint_repo=None, *, blackboard_store=None)
 ```
 
-`executor` 可以是普通函数、协程函数或 `TaskExecutor` 实例；为 `None` 时使用返回固定结果的默认执行器。
+`executor` 可以是普通函数、协程函数或 `TaskExecutor` 实例；为 `None` 时使用返回固定结果的默认执行器。`blackboard_store`（1.14）可注入自定义 `BlackboardStore`，省略时按存储类型自动创建 Memory / SQLite / Redis 后端；`TaskScheduler` 支持同样的 `checkpoint_repo` 与 `blackboard_store` 关键字参数。
 
 ### 生命周期与提交
 
@@ -34,8 +34,8 @@ TaskPool(executor=None, config=None)
 | `start()` | 显式启动；首次提交也会自动启动 |
 | `shutdown(graceful=True, timeout=30)` | 停止接收新任务，等待队列清空后关闭 |
 | `submit(data, task_id=None, priority=NORMAL, delay=0, ttl=3600, parent_task_id=None, resume_from_checkpoint=False, group=None, ...)` | 提交任务，返回任务 ID；`resume_from_checkpoint` 需配合显式 `task_id`；`group`（1.5）参与分组限流；1.7 新增结构化字段、重试覆盖与幂等参数，见下方[提交参数（1.7）](#submit-params) |
-| `submit_many(tasks, priority=NORMAL, ttl=3600, group=None)` | 1.1 批量提交，创建与入队各一次批量写入；返回 ID 列表 |
-| `submit_batch(tasks, priority=NORMAL, ttl=3600, partial_on_error=False, group=None)` | 全有或全无的批量提交；`partial_on_error=True` 返回 `BatchSubmitResult` |
+| `submit_many(tasks, priority=NORMAL, ttl=3600, group=None, *, session_id=None)` | 1.1 批量提交，创建与入队各一次批量写入；返回 ID 列表；1.14 支持批次 `session_id` |
+| `submit_batch(tasks, priority=NORMAL, ttl=3600, partial_on_error=False, group=None, *, session_id=None)` | 全有或全无的批量提交；`partial_on_error=True` 返回 `BatchSubmitResult`；条目可传 `session_id` 覆盖批次默认 |
 | `create_pending_task(data, task_id=None, priority=NORMAL, ttl=3600, resume_from_checkpoint=False, group=None)` | 只创建记录，不入队 |
 | `enqueue_task(task_id)` | 把 `pending` 任务入队；非 `pending` 返回 `False` |
 
@@ -58,8 +58,9 @@ TaskPool(executor=None, config=None)
 | `executor_options` | 1.8 逐任务透传选项，不透明 JSON（≤ 64 KiB），随任务落库并交给自定义执行器 |
 | `max_cost` | 1.13 成本上限（非负有限金额）；严格大于时以 `BUDGET_EXCEEDED` 非重试终结 |
 | `max_tokens` | 1.13 Token 上限（非负整数，累计 `tokens_in + tokens_out`）；严格大于时以 `BUDGET_EXCEEDED` 非重试终结 |
+| `session_id` | 1.14 可选会话维度（≤ 128 字符，`None` 归一化为 `""`）；任务 JSON / 结果视图返回，支持按会话查询、成本与评估聚合；不传时幂等摘要保持不变 |
 
-超时仍使用逐任务 `ttl`，1.7 没有新增独立的超时字段。幂等记录与任务 TTL 解耦，过期后同一键可按新请求重新提交。
+超时仍使用逐任务 `ttl`，1.7 没有新增独立的超时字段。幂等记录与任务 TTL 解耦，过期后同一键可按新请求重新提交；1.14 起非空 `session_id` 参与幂等摘要。
 
 ### 依赖与执行策略（1.11）
 
@@ -72,7 +73,7 @@ TaskPool(executor=None, config=None)
 | `explain_task(task_id)` / `explain_task_async(task_id)` | 只读解释 schema v1；任务不存在返回 `None` |
 | `update_priority(task_id, priority)` / `update_priority_async(...)` | 仅 `pending` 任务与用户优先级 `0–3`；非法值抛 `InvalidPriorityError` |
 
-`submit_chain` 的每一步支持 `data`、`priority`、`ttl`、`max_retries`、`retry_delay`、`retry_policy`、`tags`、`metadata` 与 `executor_options`。依赖、链与阻塞错误码见 [任务依赖与链式提交](../concepts/task-dependencies.md)；退避公式见 [重试策略](../concepts/retry-policy.md)；解释字段见 [任务解释](./task-explanation.md)。
+`submit_chain` 的每一步支持 `data`、`priority`、`ttl`、`max_retries`、`retry_delay`、`retry_policy`、`tags`、`metadata`、`executor_options`、`max_cost`、`max_tokens` 与 `session_id`（1.14，步骤未提供时继承链级值）。依赖、链与阻塞错误码见 [任务依赖与链式提交](../concepts/task-dependencies.md)；退避公式见 [重试策略](../concepts/retry-policy.md)；解释字段见 [任务解释](./task-explanation.md)。
 
 ### 等待与查询
 
@@ -87,11 +88,11 @@ TaskPool(executor=None, config=None)
 | `get_result(task_id)` | 结果摘要字典或 `None` |
 | `get_task(task_id)` | 完整任务字典或 `None` |
 | `task_exists(task_id)` | 任务是否存在 |
-| `list_tasks(status=None, limit=100, offset=0)` | 按状态分页列出任务；`status` 可传 `TaskStatus` 或小写状态名，传 `"waiting"` 可查等待中任务 |
+| `list_tasks(status=None, limit=100, offset=0, *, session_id=None)` | 按状态分页列出任务；`status` 可传 `TaskStatus` 或小写状态名，传 `"waiting"` 可查等待中任务；1.14 起 `session_id` 非空时只返回该会话任务 |
 
 ### 结构化查询与幂等记录（1.7）
 
-`TaskQuery` 提供有限 AND 组合条件，字段为 `task_type`、`batch_id`、`tags`、`status`、`task_group` 与 `metadata`；单次查询上限 1000 条，排序复用 1.4 的稳定顺序契约。
+`TaskQuery` 提供有限 AND 组合条件，字段为 `task_type`、`batch_id`、`session_id`（1.14）、`tags`、`status`、`task_group` 与 `metadata`；单次查询上限 1000 条，排序复用 1.4 的稳定顺序契约。
 
 | 方法 | 说明 |
 | --- | --- |
@@ -131,9 +132,11 @@ print(result)  # {'matched': 120, 'deleted': 120, 'skipped_non_terminal': 0}
 | 方法 | 说明 |
 | --- | --- |
 | `save_checkpoint(task_id, state)` | 保存完整状态快照，返回新版本号；任务不存在或未启用时返回 `0` |
-| `load_checkpoint(task_id)` | 读取最近一次 checkpoint；没有或未启用时返回 `None` |
+| `load_checkpoint(task_id, version=None)` | 1.14 `version=None` 读取最新，指定正整数读取对应版本；没有、版本不存在或未启用时返回 `None` |
+| `list_checkpoints(task_id)` | 1.14 按版本升序返回历史摘要 `[{"version": n, "created_at": ...}]` |
+| `rollback_checkpoint(task_id, version=None, reason=None, delay=0)` | 1.14 将终态任务回退到指定 checkpoint 版本（`None` 为最新），截断更高版本、注入状态并在 `data["__checkpoint_rollback__"]` 记录 `{version, reason}` 后重新入队；目标不存在/非法版本/非终态/未启用返回 `False`；`reason` 最长 1024 字符，非法抛 `InvalidTaskFieldError` |
 
-执行器内部使用模块级函数：异步任务用 `await save_checkpoint(state)` / `await load_checkpoint()`，线程任务用 `save_checkpoint_sync()` / `load_checkpoint_sync()`；进程执行器由父进程调用上表方法。详见 [断点续跑](../reliability/checkpoint.md)。
+执行器内部使用模块级函数：异步任务用 `await save_checkpoint(state)` / `await load_checkpoint(version=None)`，线程任务用 `save_checkpoint_sync()` / `load_checkpoint_sync(timeout=5.0, version=None)`；进程执行器由父进程调用上表方法。回退重跑会发布带 `checkpoint_version` / `rollback_reason` 的 `task.retry`。详见 [断点续跑](../reliability/checkpoint.md#checkpoint-history-rollback)。
 
 ### 成本、失败与关联（1.1）
 
@@ -143,7 +146,7 @@ print(result)  # {'matched': 120, 'deleted': 120, 'skipped_non_terminal': 0}
 | `get_parent(task_id)` | 返回父任务 ID，没有时返回 `None` |
 | `report_failure(task_id, reason, detail="")` | 外部终结业务失败任务；仅 `running` 状态生效，不进入自动重试；1.13 起不提供 `retryable` 参数（父进程无法保证执行器状态与锁语义） |
 | `report_cost(task_id, tokens_in=0, tokens_out=0, api_calls=0, estimated_cost=None, currency=None)` | 累加任务成本；终态任务也可追加 |
-| `get_cost_summary(task_ids=None)` | 聚合成本，返回任务数、token、API 次数、金额与币种；`None` 表示全部任务 |
+| `get_cost_summary(task_ids=None, *, session_id=None)` | 聚合成本，返回任务数、token、API 次数、金额与币种；`task_ids=None` 表示全部任务；1.14 起 `session_id` 仅统计该会话（与 `task_ids` 同时给出取交集） |
 
 执行器内部使用 `report_failure(reason, detail="", *, retryable=False)` 与 `report_cost(...)`，两者都是同步函数。详见 [故障恢复](../reliability/failure-recovery.md) 与 [成本与耗时](../reliability/cost-tracking.md)。
 
@@ -169,15 +172,25 @@ print(result)  # {'matched': 120, 'deleted': 120, 'skipped_non_terminal': 0}
 
 `wait_for_signal` 与 `report_failure` 一样是模块级函数，从 `neotask` 直接导入，不是 `TaskPool` 方法。超时默认取自 `waiting_timeout`，`timeout` 参数优先；唤醒后执行器从头重跑，副作用需要幂等。详见 [人工介入](../concepts/human-in-the-loop.md)。
 
-### Blackboard（1.1，仅 memory）
+### Blackboard 共享上下文（1.1；1.14 三后端）
 
 | 方法 | 说明 |
 | --- | --- |
-| `context_set(key, value, ttl=None)` | 写入进程内共享上下文；`ttl` 为秒，`None` 表示不过期 |
-| `context_get(key)` | 读取；不存在或过期返回 `None` |
-| `context_delete(key)` | 删除；返回是否命中 |
+| `context_set(key, value, ttl=None, *, scope=None)` | 写入或覆盖共享上下文；`ttl` 为秒，`None` 表示不过期；`scope` 为 `None` 或非空字符串；同步返回 `None` |
+| `context_get(key, *, scope=None)` | 读取；不存在或已过期返回 `None` |
+| `context_delete(key, *, scope=None)` | 删除；命中返回 `True`，否则 `False` |
+| `context_set_async` / `context_get_async` / `context_delete_async` | 异步版本；任务执行体内必须使用异步版本 |
 
-非 memory 后端调用时抛 `UnsupportedFeatureError`。作用域为当前 `TaskPool` 实例，不跨进程、不持久化。详见 [任务关联与共享上下文](../concepts/task-context.md)。
+1.14 起 Memory / SQLite / Redis 三后端统一可用：Memory 支持任意可深拷贝值与任务内同步调用；SQLite / Redis 要求 JSON 可序列化值，且外部后端的同步 API 不能在池事件循环线程内调用。空 `key` / 空 `scope` 抛 `ValueError`；全局容量由 `blackboard_max_entries` 控制（跨 scope 的 LRU 淘汰）。可注入自定义 `BlackboardStore`；Redis 后端需要 `neotask[memory-redis]`。详见 [共享上下文 Blackboard](../concepts/blackboard.md)。
+
+### 评估上报与汇总（1.14）
+
+| 方法 | 说明 |
+| --- | --- |
+| `report_evaluation(task_id, score, labels=None, evaluator="")` | 写入最新评估 `{score, labels, evaluator}`，成功返回 `True`，任务不存在返回 `False`；`score` 为有限数字（拒绝 `bool` / `NaN` / `Inf`），`labels` ≤16 个且单个 ≤64 字符、去空白去重保首次顺序，`evaluator` ≤128 字符；终态任务同样接受；非法值抛 `InvalidTaskFieldError` 且不写入；提供 `_async` 版本 |
+| `get_evaluation_summary(task_ids=None, *, session_id=None)` | 聚合评估结果：`{task_count, evaluated_count, average_score, min_score, max_score, label_counts, evaluator_counts}`；无评估时分数为 `None`；支持 `task_ids` 与 `session_id`（交集）过滤；提供 `_async` 版本 |
+
+评估写入不改任务状态、重试、死信或预算，成功后发布 `task.evaluation_reported` 事件；任务 JSON、结果视图与 `explain_task()` 的 `evaluation` 字段同步最新值。详见 [评估上报 Evals](../concepts/evaluations.md)。
 
 ### 统计与健康
 
@@ -216,9 +229,10 @@ print(result)  # {'matched': 120, 'deleted': 120, 'skipped_non_terminal': 0}
 | `on_progress(handler)` | `task.progress` |
 | `on_reclaimed(handler)` | `task.reclaimed` |
 | `event_bus.subscribe("task.checkpointed", handler)` | `task.checkpointed`（1.1），`data` 为 `{"version": n}` |
-| `event_bus.subscribe("task.cost_reported", handler)` | `task.cost_reported`（1.1），`data` 为本次上报明细 |
+| `event_bus.subscribe("task.cost_reported", handler)` | `task.cost_reported`（1.1），`data` 为本次上报明细；1.14 起随成本写入同事务持久化（启用 `event_store` 时） |
+| `event_bus.subscribe("task.evaluation_reported", handler)` | `task.evaluation_reported`（1.14），`data` 为 `{score, labels, evaluator}`；仅走 EventBus |
 
-1.1 新增的两个事件没有 `on_*` 便捷方法，只能通过 `event_bus.subscribe()` 订阅。
+1.1 新增的 `task.checkpointed` / `task.cost_reported` 与 1.14 的 `task.evaluation_reported` 没有 `on_*` 便捷方法，只能通过 `event_bus.subscribe()` 订阅。
 
 ### 持久化事件（1.6）
 
@@ -271,15 +285,15 @@ TaskScheduler(executor=None, config=None)
 
 | 方法 | 说明 |
 | --- | --- |
-| `submit(...)` / `submit_async(...)` | 同 TaskPool；1.7 结构化字段、1.11 依赖/重试参数与 1.13 `max_cost` / `max_tokens` 同样可用 |
-| `submit_chain(...)` / `explain_task(...)` / `update_priority(...)` | 同 TaskPool（1.11）；`submit_chain` 1.13 支持 `max_cost` / `max_tokens` |
-| `submit_delayed(...)` / `submit_at(...)` | 1.13 支持 `max_cost` / `max_tokens` |
+| `submit(...)` / `submit_async(...)` | 同 TaskPool；1.7 结构化字段、1.11 依赖/重试参数、1.13 `max_cost` / `max_tokens` 与 1.14 `session_id` 同样可用 |
+| `submit_chain(...)` / `explain_task(...)` / `update_priority(...)` | 同 TaskPool（1.11）；`submit_chain` 1.13 支持 `max_cost` / `max_tokens`，1.14 支持 `session_id` |
+| `submit_delayed(...)` / `submit_at(...)` | 1.13 支持 `max_cost` / `max_tokens`；1.14 支持 `session_id` |
 | `snapshot(...)` / `purge_completed(...)` | 同 TaskPool（1.10） |
-| `submit_many(...)` | 同 TaskPool；1.13 支持 `max_cost` / `max_tokens`；批量入口不支持 1.7 的单任务字段与幂等键，需要时逐条 `submit()` |
+| `submit_many(...)` | 同 TaskPool；1.13 支持 `max_cost` / `max_tokens`，1.14 支持 `session_id`；批量入口不支持 1.7 的单任务字段与幂等键，需要时逐条 `submit()` |
 | `wait_for_result(...)` | 同 TaskPool |
 | `wait_all(...)` / `wait_any(...)` | 同 TaskPool（1.7 / 1.12）；1.12 起转发完成通知快路径 |
 | `iter_results_async(...)` / `as_completed(...)` | 同 TaskPool（1.13） |
-| `get_status` / `get_result` / `get_task` / `task_exists` / `list_tasks` | 同 TaskPool |
+| `get_status` / `get_result` / `get_task` / `task_exists` / `list_tasks` | 同 TaskPool；`list_tasks` 1.14 支持 `session_id` 过滤 |
 | `cancel` / `delete` / `retry` | 先尝试周期任务，再操作普通任务 |
 | `signal` / `cleanup_expired_waiting` | 同 TaskPool（1.3） |
 | `list_task_events` / `list_events` / `get_event` / `latest_event_sequence` / `purge_task_events` | 同 TaskPool（1.6） |
@@ -288,9 +302,10 @@ TaskScheduler(executor=None, config=None)
 | `event_bus` | 返回内部 TaskPool 的 EventBus |
 | `pause` / `resume` / `clear_queue` | 同 TaskPool |
 | `get_children` / `get_parent` | 同 TaskPool |
-| `report_failure` / `report_cost` / `get_cost_summary` | 同 TaskPool |
-| `save_checkpoint` / `load_checkpoint` | 同 TaskPool |
-| `context_set` / `context_get` / `context_delete` | 同 TaskPool；仅 memory 后端 |
+| `report_failure` / `report_cost` / `get_cost_summary` | 同 TaskPool；`get_cost_summary` 1.14 支持 `session_id` |
+| `report_evaluation` / `get_evaluation_summary` | 同 TaskPool（1.14） |
+| `save_checkpoint` / `load_checkpoint` / `list_checkpoints` / `rollback_checkpoint` | 同 TaskPool（1.1 / 1.14） |
+| `context_set` / `context_get` / `context_delete` | 同 TaskPool（1.14 起 Memory / SQLite / Redis 三后端可用，支持 `scope` / `ttl` / `_async`） |
 | `on_created` 等 6 个回调 | 同 TaskPool；无 `on_reclaimed` |
 
 事件死信管理（`list_dead_letters` / `replay_dead_letter` / `purge_dead_letters`）未在 `TaskScheduler` 上委托，需要时使用 `TaskPool` 实例操作。结构化查询（`query_tasks` / `count_tasks` / `purge_tasks`）与幂等记录 API（`get_idempotency_record` / `purge_idempotency_records`）也只在 `TaskPool` 上提供。
@@ -319,7 +334,11 @@ TaskScheduler(executor=None, config=None)
 | `get_status` / `get_result` / `get_task` | 对应数据 | `None` |
 | `cancel` / `retry` / `delete` | `True` | `False` |
 | `save_checkpoint` | 新版本号 | `0`（任务不存在或未启用） |
-| `load_checkpoint` | 状态字典 | `None` |
+| `load_checkpoint` / `list_checkpoints` | 状态字典 / 摘要列表 | `None` / 空列表 |
+| `rollback_checkpoint` | `True` | `False`（任务不存在、非终态、目标版本不存在/非法或未启用）；`reason` 非法抛 `InvalidTaskFieldError` |
+| `report_evaluation` | `True` | `False`（任务不存在）；非法字段抛 `InvalidTaskFieldError` |
+| `get_evaluation_summary` | 聚合字典（含 `task_count` / `evaluated_count` / 分数统计 / 标签与评估器计数） | 无评估任务时分数为 `None`，计数为空 |
+| `context_set` / `context_get` / `context_delete` | `None` / 值或 `None` / `True` | 空键或空 scope 抛 `ValueError`；外部后端同步 API 在池循环线程内抛 `RuntimeError` |
 | `report_failure` / `report_cost` | `True` | `False`（状态不符或任务不存在） |
 | `get_children` / `get_parent` | ID 列表 / 父 ID | 空列表 / `None` |
 | `get_cost_summary` | 聚合字典 | 零值字典（未知 ID 被忽略） |
@@ -344,7 +363,7 @@ TaskScheduler(executor=None, config=None)
 | `InvalidTaskFieldError` | 1.7 结构化字段或幂等键不合法；继承自 `ValueError` |
 | `IdempotencyConflictError` | 1.7 同一 `idempotency_key` 使用了不同提交参数；携带 `idempotency_key` |
 | `UnsupportedQueryError` | 1.7 `metadata` 查询使用了未登记在 `metadata_index_keys` 的键 |
-| `UnsupportedFeatureError` | 当前存储后端不支持该能力，例如非 memory 后端调用 Blackboard，或未启用持久化事件 |
+| `UnsupportedFeatureError` | 当前配置不支持该能力，例如未启用持久化事件；1.14 起 Blackboard 已支持 Memory / SQLite / Redis 三后端（自定义注入组件除外） |
 | `ParentTaskNotFoundError` | 1.11 依赖父任务不存在 |
 | `ParentTaskNotSuccessError` | 1.11 依赖父任务已失败或取消 |
 | `InvalidPriorityError` | 1.11 `update_priority` 收到 `0–3` 以外的优先级 |
@@ -395,13 +414,33 @@ neotask events --storage redis --redis-url redis://127.0.0.1:6379/0 \
 | `--limit` | 最多返回条数，默认 100 |
 | `--json` | 输出 JSON |
 
+### 只读质量报表（1.14）
+
+`neotask analytics` 与 `neotask.contrib.analytics.build_quality_report()` 只读消费持久化事件，按 `task_type` / `session` / `group` 聚合成功率、重试率与 token 成本；需要先开启 `event_store`。完整字段与窗口语义见 [只读质量报表](../reliability/analytics.md)。
+
+```bash
+neotask analytics --storage sqlite --sqlite-path tasks.db --min-samples 20
+neotask analytics --storage sqlite --sqlite-path tasks.db --min-samples 20 --json
+neotask analytics --storage redis --redis-url redis://127.0.0.1:6379/0 --after 100
+```
+
+| 参数 | 说明 |
+| --- | --- |
+| `--storage sqlite\|redis` | 事件存储后端，默认 `sqlite` |
+| `--sqlite-path` / `--redis-url` | 对应后端的连接参数；必填 |
+| `--min-samples N` | 冷启动阈值（终态任务数），默认 20；≥ 1 |
+| `--after N` | 只统计 `sequence > N` 的事件；默认从最旧保留事件开始；≥ 0 |
+| `--json` | 输出 JSON 报表 |
+
+退出码：`0` 成功；`2` 参数错误；`3` 显式游标已过期（`EventCursorExpiredError`）；`1` 其他失败。Python 入口：`build_quality_report(repository, *, min_samples=20, after_sequence=None, batch_size=500)`。
+
 ## 其他导出
 
 `neotask` 还导出执行器、存储、队列、锁、监控与分布式组件：`AsyncExecutor`、`ThreadExecutor`、`ProcessExecutor`、`MemoryTaskRepository`、`SQLiteTaskRepository`、`RedisTaskRepository`、`MemoryCheckpointRepository`、`SQLiteCheckpointRepository`、`RedisCheckpointRepository`、`PriorityQueue`、`DelayedQueue`、`MemoryLock`、`RedisLock`、`WatchDog`、`MetricsCollector`、`HealthChecker`、`NodeManager`、`Coordinator` 等。
 
 1.1 新增的执行器内函数 `report_failure`、`report_cost`、`save_checkpoint`、`load_checkpoint` 与同步版本 `save_checkpoint_sync`、`load_checkpoint_sync` 也直接导出。
 
-1.3–1.7 新增的导出：`wait_for_signal` / `wait_for_signal_sync`、`GroupLimit`、`EventStoreConfig`、`EventRecord`、`TaskQuery`，以及异常 `UnknownGroupError`、`EventStoreFullError`、`EventCursorExpiredError`、`WaitAllTimeoutError`、`InvalidTaskFieldError`、`IdempotencyConflictError`、`UnsupportedQueryError`。1.8 新增执行器扩展接口 `neotask.executor.TaskExecutor`、`get_registry` 与 `ExecutorNotFoundError`（注册名通过 `config.executor_type` 引用）；1.11 新增 `RetryPolicy`、`ParentTaskNotFoundError`、`ParentTaskNotSuccessError` 与 `InvalidPriorityError`；1.13 新增 `remaining_budget`、`NonRetryableError`、`WaitAnyTimeoutError` 与 `WaitStreamTimeoutError`。操作台 `WebUIServer` 不在一级导出，需从 `neotask.web.server` 导入。完整列表见 `neotask.__all__`。
+1.3–1.7 新增的导出：`wait_for_signal` / `wait_for_signal_sync`、`GroupLimit`、`EventStoreConfig`、`EventRecord`、`TaskQuery`，以及异常 `UnknownGroupError`、`EventStoreFullError`、`EventCursorExpiredError`、`WaitAllTimeoutError`、`InvalidTaskFieldError`、`IdempotencyConflictError`、`UnsupportedQueryError`。1.8 新增执行器扩展接口 `neotask.executor.TaskExecutor`、`get_registry` 与 `ExecutorNotFoundError`（注册名通过 `config.executor_type` 引用）；1.11 新增 `RetryPolicy`、`ParentTaskNotFoundError`、`ParentTaskNotSuccessError` 与 `InvalidPriorityError`；1.13 新增 `remaining_budget`、`NonRetryableError`、`WaitAnyTimeoutError` 与 `WaitStreamTimeoutError`；1.14 新增 `BlackboardStore`、`MemoryBlackboardStore`、`SQLiteBlackboardStore`、`RedisBlackboardStore` 与 `EventType.EVALUATION_REPORTED`，并从 `neotask.contrib.analytics` 导出 `build_quality_report`（不属于一级导出）。操作台 `WebUIServer` 不在一级导出，需从 `neotask.web.server` 导入。完整列表见 `neotask.__all__`。
 
 ## 注意事项与建议
 
@@ -412,5 +451,8 @@ neotask events --storage redis --redis-url redis://127.0.0.1:6379/0 \
 - 流式 `iter_results_async()` / `as_completed()` 提前退出时务必关闭流释放完成监听器；同步 `as_completed()` 不能在 `TaskPool` 事件循环线程（handler 内）调用，否则抛 `RuntimeError`。
 - 预算判定是严格大于上限，等于上限不触发；`remaining_budget()` 在无预算或进程执行器中返回 `None`，进程执行器改用 `pool.report_cost(task_id, ...)`。
 - `report_failure(reason, detail)` 与 `TaskPool.report_failure(task_id, ...)` 参数不同：执行体内 1.13 支持 `retryable=True` 进入重试，公开 `pool.report_failure` 不提供 `retryable` 参数；`NonRetryableError` 直接失败、零重试零死信。
+- 1.14 的 `context_set` / `context_get` / `context_delete` 在 Memory / SQLite / Redis 三后端可用；外部后端在 handler 内请使用 `_async` 版本，同步版本在池事件循环线程内会抛 `RuntimeError`。
+- 1.14 的 `rollback_checkpoint` 仅接受终态任务，非法 `version`（非正整数 / bool）或不存在目标返回 `False`；`reason` 非字符串或超过 1024 字符抛 `InvalidTaskFieldError`。
+- `report_evaluation` 只保存有限数字分数，不解释范围、不参与调度 / 重试 / 预算；`task.evaluation_reported` 仅走 EventBus，不进入持久化事件集合。
 - `wait_for_signal` / `wait_for_signal_sync` 是模块级函数而非 `TaskPool` 方法。
 - `get_health_status()` 缓存 5 秒；`get_metrics()` 只读取计数与聚合查询，需要任务明细时改用 `get_stats()` 或 `get_task()`。

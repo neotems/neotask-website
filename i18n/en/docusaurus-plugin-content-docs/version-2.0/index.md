@@ -1,12 +1,12 @@
 ---
 title: "Documentation"
-description: "NeoTask 2.x documentation entry point: {{v2.version}} pre-release (NeoFlow execution plane integration), 1.13 stable baseline and version paths."
+description: "NeoTask 2.x documentation entry point: {{v2.version}} pre-release (NeoFlow execution plane integration), 1.13.1 baseline and version paths."
 slug: /
 sidebar_label: "Documentation"
 sidebar_position: 0
 ---
 
-NeoTask is a lightweight, asyncio-native task runtime. This page is the entry point to the **2.x documentation line**: v2.0 incrementally adds **NeoFlow execution plane integration** on top of the {{v1.version}} baseline. Everything else keeps its 1.x behavior unless marked as 2.0.
+NeoTask is a lightweight, asyncio-native task runtime. This page is the entry point to the **2.x documentation line**: v2.0 incrementally adds **NeoFlow execution plane integration** on top of the {{v2.basedOn}} baseline. Everything else keeps its 1.13 baseline behavior unless marked as 2.0. The 1.14 Blackboard backends / Session / Evals / read-only Analytics / SQLite group commit / checkpoint rollback currently live only on the [1.x stable line](https://task.helpenx.com/en/docs/v1.0/) ({{v1.version}}) and have not been synced into 2.0.0rc1.
 
 :::warning
 

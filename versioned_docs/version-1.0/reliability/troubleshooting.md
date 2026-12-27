@@ -99,7 +99,7 @@ print(json.dumps(pool.get_health_status(), ensure_ascii=False, indent=2))
 | `TaskAlreadyExistsError` | 显式 `task_id` 重复 | 改用自动 ID 或先查询 |
 | `BatchSubmitError` | 批量提交存在失败项且已回滚 | 读取 `index` / `cause` 修复该条数据 |
 | `TimeoutError` | 等待结果超时，不代表任务失败 | 查询状态；任务可能仍在执行 |
-| `UnsupportedFeatureError` | 后端不支持该能力（如非 Memory 用 Blackboard，或事件存储未启用） | 切换后端或开启对应配置 |
+| `UnsupportedFeatureError` | 后端不支持该能力（如事件存储未启用，或注入了不支持该能力的自定义组件） | 开启对应配置或切换支持的组件/后端 |
 | `EventStoreFullError` | 事件存储达到总量 / 单任务 / 死信上限 | 调大容量、开启 `prune_terminal` 或先清理死信 |
 | `EventCursorExpiredError` | 请求的 `after_sequence` 已被清理 | 用异常的 `oldest_sequence` 重新拉取；不要复用旧游标 |
 
@@ -110,7 +110,7 @@ print(json.dumps(pool.get_health_status(), ensure_ascii=False, indent=2))
 | 容器重启后任务全丢 | 使用 Memory 后端，或 SQLite 未挂载持久卷 | 切换 SQLite 并挂载 `/data`，或使用 Redis |
 | 滚动更新后出现重复执行 | 旧容器未优雅退出，任务被回收重排 | 延长 `stop_grace_period`；业务幂等 |
 | 多副本周期任务重复触发 | 每个副本都注册了周期任务 | 只保留一个调度实例，或使用 Redis 持久化与互斥 |
-| SQLite 写入变慢 / 报锁 | 多进程写同一文件，或落在网络盘 | 单写入者；本地磁盘；必要时迁 Redis |
+| SQLite 写入变慢 / 报锁 | 多进程写同一文件，或落在网络盘 | 单写入者；本地磁盘；必要时迁 Redis；并发提交多时可在 SQLite 上评估开启 `sqlite_group_commit`（见 [SQLite 组提交](./sqlite-group-commit.md)） |
 | Redis 内存持续增长 | 终态记录或死信未清理 | 检查 `ttl`、清理开关与死信容量 |
 | K8s 探针导致 CPU 偏高 | 用 `get_stats()` 高频探针 | 改用 `get_health_status()` 并降低频率 |
 | 进程退出卡住 | 执行中任务未在关闭超时内完成 | 缩短任务或调大 `shutdown(timeout)`，并让编排宽限期更长 |
@@ -125,7 +125,7 @@ print(json.dumps(pool.get_health_status(), ensure_ascii=False, indent=2))
 3. 检查事件回调耗时；慢回调会拖慢事件消费并可能触发丢弃。
 4. 检查存储：SQLite 串行写入吞吐有限，Redis 受网络往返影响。
 5. 批量场景改用 `submit_batch()`，避免逐条跨事件循环往返。
-6. 开启 `event_store` 后每条生命周期事件多一次同事务写入，SQLite 吞吐会明显下降（实测约 1.8 倍耗时）；不需要重放时保持关闭，或只对关键任务开启。
+6. 开启 `event_store` 后每条生命周期事件多一次同事务写入，SQLite 吞吐会明显下降（实测约 1.8 倍耗时）；不需要重放时保持关闭，或只对关键任务开启；1.14 起并发提交多的 SQLite 场景可评估开启 `sqlite_group_commit`（参考 [SQLite 组提交](./sqlite-group-commit.md)）。
 
 ### 延迟变高
 

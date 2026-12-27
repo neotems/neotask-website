@@ -6,7 +6,7 @@ sidebar_label: "持久化存储"
 sidebar_position: 7
 ---
 
-存储后端决定任务记录、队列和周期定义在进程退出后是否保留。NeoTask 1.x 提供 memory、SQLite、Redis 三种实现，通过 `storage_type` 选择；1.6 的持久化事件复用同一后端，开启后事件与位点也按这里的规则保留。
+存储后端决定任务记录、队列、周期定义和共享上下文在进程退出后是否保留。NeoTask 1.x 提供 memory、SQLite、Redis 三种实现，通过 `storage_type` 选择；1.6 的持久化事件复用同一后端，1.14 起 Blackboard 也按后端提供对应的共享存储实现。
 
 ## 使用场景
 
@@ -35,7 +35,7 @@ from neotask import TaskPool, TaskPoolConfig
 pool = TaskPool(executor=handle, config=TaskPoolConfig.memory())
 ```
 
-任务、队列、周期定义都只存在当前进程。进程退出后全部丢失，也不会创建心跳、回收器或死信队列。Blackboard 共享上下文仅在此后端可用，同样不持久化。
+任务、队列、周期定义都只存在当前进程。进程退出后全部丢失，也不会创建心跳、回收器或死信队列。memory 后端的 Blackboard 使用 `MemoryBlackboardStore`，同样只存在进程内、不持久化；需要跨重启或跨进程共享请使用 SQLite / Redis 后端（详见 [共享上下文 Blackboard](./blackboard.md)）。
 
 ## SQLite
 
@@ -48,10 +48,11 @@ pool = TaskPool(executor=handle, config=config)
 
 | 表 | 内容 |
 | --- | --- |
-| `tasks` | 任务数据、状态、优先级、节点、重试次数、结果、进度、失败原因、父子关联、成本与耗时 |
+| `tasks` | 任务数据、状态、优先级、节点、重试次数、结果、进度、失败原因、父子关联、成本与耗时、`session_id`、`evaluation`（1.14） |
 | `queue` | 待执行任务的 ID、优先级、入队时间 |
 | `task_checkpoints` | 断点续跑状态，按 `(task_id, version)` 保存 |
 | `periodic_tasks` / `periodic_executions` | 周期任务定义与执行记录（启用持久化时） |
+| `blackboard` | 1.14 Blackboard 共享上下文（`scope` / `key` / JSON `value` / `expires_at` / `accessed_at`），按需自动建表 |
 
 开启 `event_store` 后额外创建事件表，关闭时不会创建：
 
@@ -69,6 +70,8 @@ pool = TaskPool(executor=handle, config=config)
 **并发写入限制**：SQLite 单连接写入已串行化，同一进程内的多个 Worker 并发提交不会报 `database is locked`，但写入仍是一个接一个执行，多 Worker 不会带来线性扩展。1.2.1 端到端对照中，1,000 任务、4 Worker 为 519 tasks/s、P50 1.0 s；Memory 同路径为 4,761 tasks/s。生产环境仍建议单写入者；需要高并发写入时改用 Redis。
 
 :::
+
+1.14 起可在 SQLite 上显式开启[组提交](../reliability/sqlite-group-commit.md)（`sqlite_group_commit`，默认关闭），把并发 `run_transaction` 合并为更少的 `BEGIN/COMMIT`，并在批内失败时整批回滚后按序逐条重放；它只降低提交次数，不改变单写入者边界。
 
 路径必须可写，目录需提前存在。容器中建议挂载持久卷，不要放在容器临时层。
 
@@ -95,6 +98,7 @@ pool = TaskPool(executor=handle, config=config)
 | `neotask:node:{node_id}` | Hash | 节点信息与心跳 |
 | `neotask:dead_letter` | List | 死信队列 |
 | `neotask:events:*` | String / Hash / ZSET | 1.6 持久化事件：序号、事件体、索引、时间索引、消费者与死信 |
+| `neotask:blackboard*` | Hash / ZSET | 1.14 Blackboard 共享上下文、LRU 访问序与过期索引（由 Lua 脚本原子维护） |
 | `periodic_task:{id}` | String | 周期任务定义 |
 | `periodic_tasks` | Set | 周期任务 ID 集合 |
 
@@ -108,7 +112,7 @@ pool = TaskPool(executor=handle, config=config)
 | 优先队列 | 是（SQLite / Redis） | 未出队任务可恢复 |
 | 周期任务定义 | 是（需启用持久化） | memory 模式除外 |
 | Checkpoint | 是（SQLite / Redis） | memory 仅进程内；任务删除或终态清理时一并删除 |
-| Blackboard 上下文 | 否 | 仅 memory 后端提供，进程退出即丢失 |
+| Blackboard 上下文 | 是（SQLite / Redis） | 1.14 起三后端各自存储；memory 仅进程内，SQLite / Redis 跨重启保留 |
 | 延时堆 / 时间轮 | 否 | 仅进程内，重启后等待中的任务不会自动入队 |
 | EventBus 实时事件 | 否 | 进程内尽力而为，不跨重启 |
 | 持久化事件与消费者位点 | 是（SQLite / Redis，需启用 `event_store`） | memory 仅进程内；事件有独立保留期，不随任务删除 |
@@ -156,5 +160,6 @@ pool.purge_completed(
 - SQLite 写入已串行化，多 Worker 不会线性扩展；生产环境建议单写入者，需要高并发写入时改用 Redis。
 - 使用 Redis 时所有节点必须连接同一数据库并使用唯一 `node_id`；手工构造配置时需显式把 `lock_type` 设为 `"redis"`。
 - 任务级 `ttl` 是结果保留期而不是执行超时，执行超时由 `task_timeout` 控制；长期保留审计记录需关闭自动清理或调大 `terminal_retention_seconds` 并自行归档。
-- 延时堆、Blackboard、EventBus 实时事件与指标不持久化，重启后等待中的延时任务不会自动重新入队。
+- 延时堆、EventBus 实时事件与指标不持久化，重启后等待中的延时任务不会自动重新入队；Blackboard 是否持久化取决于后端（memory 不持久化，SQLite / Redis 保留）。
+- SQLite 并发写明显时可显式开启 `sqlite_group_commit` 减少提交次数，但事务体必须可重放，且仍需保持单写入者部署边界。
 - 删除任务或终态清理不会删除持久化事件，需要立即移除时调用 `purge_task_events(task_id)`。
