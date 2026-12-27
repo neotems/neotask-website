@@ -408,7 +408,7 @@ const COPY = {
     benchLink: '查看完整基准与方法',
     docsEyebrow: '文档',
     docsTitle: '从安装到多节点，一条路径走完',
-    docsLede: '文档同时提供版本路径与 latest 别名：/docs/latest/ 始终指向最新版本（当前 1.13.0），/docs/v1.0/ 保留该版本快照，升级无需更换收藏或外部链接。',
+    docsLede: '文档同时提供版本路径与 latest 别名：/docs/latest/ 始终指向最新文档线（当前 v2.x，2.0 开发中），/docs/v1.0/ 保留 1.13.0 稳定版快照，/docs/v2.0/ 为 2.x 快照；生产使用请固定 /docs/v1.0/。',
     docsLinks: [
       {cat: '开始', title: '快速开始', desc: '安装、校验与第一个任务', slug: 'quickstart'},
       {cat: '开始', title: '配置参考', desc: '并发、超时、存储与重试参数', slug: 'configuration'},
@@ -661,7 +661,7 @@ const COPY = {
     benchLink: 'Read the full benchmark',
     docsEyebrow: 'Documentation',
     docsTitle: 'From install to multi-node, one path',
-    docsLede: 'Docs offer both version paths and a latest alias: /docs/latest/ always points to the newest version (currently 1.13.0), while /docs/v1.0/ keeps that version snapshot, so bookmarks and external links survive upgrades.',
+    docsLede: 'Docs offer both version paths and a latest alias: /docs/latest/ always points to the newest documentation line (currently v2.x, with 2.0 in development), /docs/v1.0/ keeps the 1.13.0 stable snapshot, and /docs/v2.0/ keeps the 2.x snapshot; pin /docs/v1.0/ for production.',
     docsLinks: [
       {cat: 'Start', title: 'Quickstart', desc: 'Install, verify, first task', slug: 'quickstart'},
       {cat: 'Start', title: 'Configuration', desc: 'Concurrency, timeouts, storage, retries', slug: 'configuration'},
