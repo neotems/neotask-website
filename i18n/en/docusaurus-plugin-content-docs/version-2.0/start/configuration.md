@@ -262,12 +262,19 @@ This version does not read environment variables; all configuration is passed in
 - `prefetch_size` also determines the local queue capacity (5×), and the remaining prefetch parameters are derived from it and cannot be set separately.
 - Long tasks need a larger task-level `ttl` in addition to `task_timeout`; SQLite writes are serialized, so keep a single writer.
 
-## 2.0 execution plane configuration (in development) {#flow-integration}
+## 2.0 execution plane configuration (2.0.0rc1) {#flow-integration}
 
 2.0 leaves existing `TaskPoolConfig` / `SchedulerConfig` fields and defaults unchanged; execution plane integration is enabled through a separate `FlowConfig` attached to the task pool lifecycle before `pool.start()`:
 
 ```python
-from neotask.flow import FlowConfig, FlowIntegration, InboundConfig, OutboundConfig, RegistryConfig
+from neotask.flow import (
+    ExecutionConfig,
+    FlowConfig,
+    FlowIntegration,
+    InboundConfig,
+    OutboundConfig,
+    RegistryConfig,
+)
 
 FlowIntegration.attach(
     pool,
@@ -275,6 +282,8 @@ FlowIntegration.attach(
         inbound=InboundConfig(source=task_source, block_seconds=0.1),
         outbound=OutboundConfig(sink=event_sink),
         registry=RegistryConfig(transport=instance_registry),
+        execution=ExecutionConfig(transport=execution_channel),
+        # extra_outbounds=(OutboundConfig(sink=audit_sink, target_id="audit"),)
     ),
 )
 pool.start()
@@ -285,6 +294,8 @@ pool.start()
 | `InboundConfig` | Inbound tasks and control messages | Requires `TaskSource`; TaskPool must use SQLite / Redis storage (`memory` raises `ValueError`) |
 | `OutboundConfig` | Event outbound, batching and delivery retries | Requires `EventSink`; requires `EventStoreConfig.enabled=True` by default, no fallback |
 | `RegistryConfig` | Instance capability / resource / heartbeat registration | No storage backend restriction; resource fields are omitted when `psutil` is missing |
+| `ExecutionConfig` | Active lease renewal, checkpoint and inventory reporting | Requires an `ExecutionChannel` implementation (such as `NeoFlowExecutionChannel`) |
+| `FlowConfig.extra_outbounds` | Add multiple outbound targets | Every target `target_id` must be unique; each gets independent Delivery State, retries and dead-letter space |
 | `FlowIntegration.attach` | Mounts lifecycle components | Must be called before `pool.start()`; only `TaskPool` / `TaskScheduler`; attaching while running or twice raises `RuntimeError` |
 
-See [Execution plane configuration](../flow/configuration.md) for all fields, defaults and `NeoFlowAdapterConfig`. 2.0 is not on PyPI yet; do not depend on it in production.
+See [Execution plane configuration](../flow/configuration.md) for all fields, defaults, `WebhookConfig` and `NeoFlowAdapterConfig`. 2.0.0rc1 is a pre-release; keep using the 1.13.0 stable release in production. See the [2.0 upgrade guide](../flow/upgrade-guide.md) for RC installation and upgrading.

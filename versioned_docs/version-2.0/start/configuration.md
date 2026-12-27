@@ -262,12 +262,19 @@ SchedulerConfig.production(
 - `prefetch_size` 同时决定本地队列容量（5 倍），其余预取参数由它推导而无法单独设置。
 - 长任务除 `task_timeout` 外还需调大任务级 `ttl`；SQLite 写入已串行化，仍建议单写入者。
 
-## 2.0 执行面接入配置（开发中） {#flow-integration}
+## 2.0 执行面接入配置（2.0.0rc1） {#flow-integration}
 
 2.0 不修改 `TaskPoolConfig` / `SchedulerConfig` 的既有字段与默认值；执行面接入通过独立的 `FlowConfig` 启用，并在 `pool.start()` 之前挂载到任务池生命周期：
 
 ```python
-from neotask.flow import FlowConfig, FlowIntegration, InboundConfig, OutboundConfig, RegistryConfig
+from neotask.flow import (
+    ExecutionConfig,
+    FlowConfig,
+    FlowIntegration,
+    InboundConfig,
+    OutboundConfig,
+    RegistryConfig,
+)
 
 FlowIntegration.attach(
     pool,
@@ -275,6 +282,8 @@ FlowIntegration.attach(
         inbound=InboundConfig(source=task_source, block_seconds=0.1),
         outbound=OutboundConfig(sink=event_sink),
         registry=RegistryConfig(transport=instance_registry),
+        execution=ExecutionConfig(transport=execution_channel),
+        # extra_outbounds=(OutboundConfig(sink=audit_sink, target_id="audit"),)
     ),
 )
 pool.start()
@@ -285,6 +294,8 @@ pool.start()
 | `InboundConfig` | 入站任务与控制消息 | 需要 `TaskSource`；TaskPool 必须使用 SQLite / Redis 存储（memory 抛 `ValueError`） |
 | `OutboundConfig` | 事件出站、批量与投递重试 | 需要 `EventSink`；默认要求 `EventStoreConfig.enabled=True`，不降级 |
 | `RegistryConfig` | 实例能力 / 资源 / 心跳注册 | 无存储后端限制；缺少 `psutil` 时忽略资源字段 |
+| `ExecutionConfig` | Lease 续期、Checkpoint 与 Inventory 主动上报 | 需要 `ExecutionChannel` 实现（如 `NeoFlowExecutionChannel`） |
+| `FlowConfig.extra_outbounds` | 追加多个出站目标 | 每个目标 `target_id` 必须唯一，独立 Delivery State、重试与死信空间 |
 | `FlowIntegration.attach` | 挂载生命周期组件 | 必须在 `pool.start()` 前调用；仅支持 `TaskPool` / `TaskScheduler`；运行中或重复 attach 抛 `RuntimeError` |
 
-以上字段、默认值与 `NeoFlowAdapterConfig` 见 [执行面配置参考](../flow/configuration.md)。2.0 尚未发布 PyPI，请勿写入生产依赖。
+以上字段、默认值、`WebhookConfig` 与 `NeoFlowAdapterConfig` 见 [执行面配置参考](../flow/configuration.md)。2.0.0rc1 为预发布版本，生产环境请继续使用 1.13.0 稳定版；RC 安装与升级见 [2.0 升级指南](../flow/upgrade-guide.md)。

@@ -6,7 +6,7 @@ sidebar_label: "Documentation"
 sidebar_position: 0
 ---
 
-NeoTask is a lightweight, asyncio-native task runtime. This page is the entry point to the 1.x stable documentation: `/docs/v1.0/` keeps the 1.x stable snapshot, while `/docs/latest/` always points to the newest documentation line (currently the [v2.x docs](/en/docs/v2.0/), where 2.0 is in development and not yet released).
+NeoTask is a lightweight, asyncio-native task runtime. This page is the entry point to the 1.x stable documentation: `/docs/v1.0/` keeps the 1.x stable snapshot, while `/docs/latest/` always points to the newest documentation line; see the [v2.x docs](/en/docs/v2.0/) for the 2.0 documentation line.
 
 :::note
 
@@ -59,11 +59,11 @@ Current docs baseline: **1.13.0** (2026-12-20) · Python **≥ 3.10** (validated
 - [Benchmarks](./reference/benchmarks.md): throughput, latency and reproduction
 - [Glossary](./reference/glossary.md): shared terminology
 - [Developer guide](./reference/developer-guide.md): local development, testing and release
-- [Roadmap](./roadmap.md): released, in development, planned and deferred
+- [Roadmap](./roadmap.md): released, planned and deferred
 - [Best practices](./start/best-practices.md): idempotency, retries and observability in production
 
 :::tip
 
-Docs offer both version paths and a latest alias: `/docs/latest/quickstart`, `/docs/latest/configuration` and the rest always point to the newest documentation line (currently v2.x, with 2.0 in development), while `/docs/v1.0/` keeps the 1.x stable snapshot and `/docs/v2.0/` keeps the 2.x snapshot. Pin `/docs/v1.0/` for production; upgrades never require changing bookmarks or external links.
+Docs offer both version paths and a latest alias: `/docs/latest/` always points to the newest documentation line (currently the v2.x line), while `/docs/v1.0/` keeps the 1.x stable snapshot and `/docs/v2.0/` keeps the 2.x snapshot. Pin `/docs/v1.0/` for production; upgrades never require changing bookmarks or external links.
 
 :::

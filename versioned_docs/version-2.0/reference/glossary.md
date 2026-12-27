@@ -80,23 +80,27 @@ sidebar_position: 4
 | EventBus vs 持久化事件 | 前者进程内、尽力而为、可丢弃；后者与状态同事务、跨重启保留、至少一次。 |
 | 锁 vs fencing token | 锁只保证同一时刻一个持有者；fencing token 进一步拒绝旧持有者的迟到写入，但不回滚已发生的副作用。 |
 
-## 2.0 执行面接入术语（开发中） {#flow-terms}
+## 2.0 执行面接入术语（2.0.0rc1） {#flow-terms}
 
 | 术语 | 英文 / 标识 | 定义 |
 | --- | --- | --- |
 | 执行面接入 | Flow integration | 2.0 将 NeoTask 作为 NeoFlow 执行面接入的能力，入口为 `neotask.flow.FlowIntegration` |
-| 三端口 | TaskSource / EventSink / EventSource / InstanceRegistry | 传输无关的入站、出站、注册协议；首个实现为 Redis Streams |
+| 四端口 | TaskSource / EventSink / EventSource / InstanceRegistry / ExecutionChannel | 传输无关的入站、出站、注册与执行协调协议；提供 Redis Streams 与 HTTPS Webhook 适配器，可混合使用 |
 | TaskSource | TaskSource | 入站端口：接收任务与控制消息，提供 `ack` / `retry` / `dead_letter` 与死信重放 |
 | EventSink | EventSink | 出站端口：批量发布事件并返回 `PublishResult` |
 | EventSource | EventSource | 可合并的事件源：核心 EventStore 或沙箱独立事件流（D5） |
 | InstanceRegistry | InstanceRegistry | 注册端口：上报实例能力、资源、用量与心跳 |
+| ExecutionChannel | ExecutionChannel | 执行协调主动端口：上报 Lease 续期、Checkpoint 与 Inventory，并接收响应 |
 | 投递状态 | Delivery State | 按 `(target_id, event_id)` 独立记录的出站投递状态：`PENDING` / `INFLIGHT` / `ACKED` / `DEAD` |
+| 多目标出站 | Multi-target outbound | 通过 `FlowConfig.extra_outbounds` 追加目标；每个目标独立 Delivery State、重试与死信空间 |
 | 转发租约 | Relay lease | 多进程转发时领取事件记录的租约，默认 30 秒（D7），过期后可被接管 |
 | 执行面信封 | `data.__helpenx__` | 平台写入任务 `data` 的执行上下文（`execution_id`、`assignment_id`、`assignment_generation`、`fencing_token`、租约与工作流字段等） |
 | 代次字段 | assignment_id / assignment_generation | D11 约定的成对字段；出站事件与结果视图回传，控制面拒绝旧代次 |
 | 入站死信 | Inbound dead letter | 无法交付给执行面的消息快照（`SCHEMA_INVALID`、`CAPACITY_REJECTED`、`CONTROL_UNKNOWN_TASK` 等），可查询重放 |
-| 实例级暂停 / 恢复 | Instance pause / resume | D9 约定的 `pause` / `resume` 语义：仅影响本地拉取与准入，不针对单个任务 |
+| 任务级暂停 / 恢复 | Task pause / resume | 携带 `task_id` 的 `pause` / `resume`：任务进入非终态 `PAUSED`，保存/复用检查点并中断执行；恢复后回到 `PENDING` 从检查点继续 |
+| 实例级暂停 / 恢复 | Instance pause / resume | 省略 `task_id` 的 `pause` / `resume`：仅影响本地拉取与准入，不针对单个任务 |
 | 实例注册心跳 | Runtime heartbeat | `RegistryReporter` 周期上报，配合注册 TTL 让控制面判定实例可用性 |
+| 执行协调上报 | Execution report | `ExecutionReporter` 发送 Lease 续期、`execution.checkpoint.persisted` 与 `execution.inventory.reported` |
 
 ## 继续阅读
 
@@ -111,10 +115,10 @@ sidebar_position: 4
 - 事件重放与游标见 [可靠持久化事件](../reliability/event-store.md)；
 - 监控字段见 [监控与健康检查](../reliability/monitoring.md)；
 - 性能口径见 [性能基准](./benchmarks.md)；
-- 2.0 执行面接入见 [NeoFlow 执行面接入](../flow/neoflow-integration.md)、[投递语义与三端口模型](../flow/delivery-semantics.md)、[执行面配置参考](../flow/configuration.md) 与 [端口协议与错误码](../flow/ports-and-errors.md)。
+- 2.0 执行面接入见 [2.0 升级指南](../flow/upgrade-guide.md)、[NeoFlow 执行面接入](../flow/neoflow-integration.md)、[投递语义与三端口模型](../flow/delivery-semantics.md)、[执行面配置参考](../flow/configuration.md) 与 [端口协议与错误码](../flow/ports-and-errors.md)。
 
 :::note
 
-**文档版本**：本页对应 NeoTask 2.x 文档线（1.13.0 基线 + 2.0 执行面接入，开发中，2026-12-26）。除标注 2.0 的术语外沿用 1.x 公开 API；规划中的概念会在 [版本路线图](../roadmap.md) 中明确标注。
+**文档版本**：本页对应 NeoTask 2.x 文档线（1.13.0 基线 + 2.0.0rc1 执行面接入，2026-12-26）。除标注 2.0 的术语外沿用 1.x 公开 API；规划中的概念会在 [版本路线图](../roadmap.md) 中明确标注。
 
 :::

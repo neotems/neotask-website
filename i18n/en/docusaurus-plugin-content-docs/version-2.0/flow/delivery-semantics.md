@@ -6,15 +6,15 @@ sidebar_label: "Delivery semantics"
 sidebar_position: 2
 ---
 
-> Status: **2.0 in development (not released on PyPI)**
+> Status: **2.0.0rc1 pre-release (published on PyPI)**
 >
-> This page describes the execution plane semantics already implemented on the 2.x branch and validated against real NeoFlow 0.3 (C1–C5 core components + Redis Streams adapter). HTTPS webhook outbound, lease renewal / checkpoint / inventory active ports and C6 hardening remain for follow-up phases; interfaces may change.
+> This page describes the execution plane semantics implemented in 2.0.0rc1: three ports plus the `ExecutionChannel` active port, Redis Streams and HTTPS Webhook adapters, multi-target outbound, task-level pause/resume, observability and chaos / performance validation. See the [2.0 upgrade guide](./upgrade-guide.md) for upgrade and installation.
 
 The core questions behind execution plane integration are: **execute each task once, deliver events at least once, and never corrupt state through crashes or redispatch**. 2.0 decouples transport details from the core scheduler through three ports and constrains inbound, outbound and registration behavior with a set of invariants. For setup, see [NeoFlow execution plane integration](./neoflow-integration.md).
 
 ## The three-port model {#three-ports}
 
-All ports are `@runtime_checkable` `Protocol`s and transport-agnostic. The first 2.0 implementation is Redis Streams (inbound / outbound / registry); HTTPS webhook outbound is left to a follow-up phase.
+All ports are `@runtime_checkable` `Protocol`s and transport-agnostic. 2.0.0rc1 provides Redis Streams adapters (inbound / outbound / registry / execution coordination) and HTTPS Webhook adapters (outbound and registry); the four ports can mix transports.
 
 | Port | Direction | Key methods | Notes |
 | --- | --- | --- | --- |
@@ -22,6 +22,7 @@ All ports are `@runtime_checkable` `Protocol`s and transport-agnostic. The first
 | `EventSink` | Outbound | `start` / `stop` / `publish(events, target_id)` | Publishes events in batches and returns `PublishResult` |
 | `EventSource` | Outbound | `list_after(after_sequence, limit)` / `latest_sequence()` | Mergeable event source: the core EventStore or a sandbox event stream (D5) |
 | `InstanceRegistry` | Registry | `start` / `stop` / `report(payload)` | Reports capability, resources, usage and heartbeats |
+| `ExecutionChannel` | Active reporting | `publish_lease_renewal` / `publish_checkpoint` / `publish_inventory` / `receive_responses` / `ack_response` / `dead_letter_response` | Lease renewal, checkpoint and inventory reporting plus response acknowledgements |
 
 Core DTOs:
 
@@ -43,7 +44,8 @@ Core DTOs:
 | Independent delivery state | Per-target Delivery State is separate from the event source and consumer offsets; one target's dead letter does not affect other targets |
 | Per-task ordering | Events of the same task carry a monotonic `sequence`; no global ordering across tasks |
 | Three-layer separation | Capability (what can run), Resource (what is available) and Usage (what is consumed) are reported separately, never collapsed into one status |
-| Port isolation | Inbound, outbound and registry do not block each other; a single port failing or degrading does not take down the others |
+| Port isolation | Inbound, outbound, registry and execution coordination do not block each other; a single port failing or degrading does not take down the others |
+| Active coordination | Leases renew at about 2/3 of validity; checkpoints are reported after save and retried until acknowledged; inventory covers active and recently terminal tasks |
 
 ## Inbound semantics {#inbound}
 
@@ -83,7 +85,7 @@ Principle: business failure is a task-level event, not a message nack; message-l
 ### Control messages
 
 - `control.cancel`: applies only to `pending` / `running` / `waiting`, with the same semantics as `pool.cancel()`; redelivery for a terminal task returns success and aligns state without side effects.
-- `control.pause` / `control.resume`: instance-level only per D9, affecting local polling and admission without cancelling in-flight tasks and requiring no `task_id`; a message carrying `task_id` is treated as an unsupported control message.
+- `control.pause` / `control.resume`: when carrying `task_id`, use task-level semantics: persist the task as `PAUSED`, ensure a resumable checkpoint exists and interrupt current execution; resume injects the latest checkpoint, returns the task to `PENDING` and requeues it with an internal high priority. Without `task_id` they keep instance-level queue pause/resume semantics, affecting only local polling and admission without cancelling in-flight tasks. Task-level control validates the generation with `assignment_id + fencing_token`.
 - Idempotency key is `message_id`; duplicate deliveries do not re-execute.
 - Per-task control messages arriving early (task not yet present): bounded backoff retries (5 attempts within a 60-second window by default), then control dead letter with an alert (`CONTROL_UNKNOWN_TASK`); no tombstone is pre-written.
 - Unsupported control messages are ACKed then alerted (`CONTROL_UNSUPPORTED`); they are neither retried nor dead-lettered.
@@ -179,13 +181,13 @@ Defaults (D10, configurable per target): batch `batch_max_events=50`, `batch_max
 | --- | --- |
 | D1 | Persist before ACK; ACK does not mean completion, and execution holds no message lease |
 | D2 | The first inbound adapter is Redis Stream (consumer group + PEL + XACK); ports stay transport-agnostic |
-| D3 | The first outbound adapter is HTTPS webhook (TLS validation, SSRF prevention, no credentials in payload) — implemented in a follow-up phase |
+| D3 | Outbound adapters include HTTPS webhook (TLS validation, SSRF prevention, no credentials in payload) and Redis Streams, and can be mixed |
 | D4 | Early-arriving control messages: bounded backoff (5 attempts / 60 seconds by default) + control dead letter (`CONTROL_UNKNOWN_TASK`); no tombstone |
 | D5 | Sandbox events use option A: the companion's durable event stream is merged into `EventReporter` via `EventSource`; the core EventStore stays task-only |
 | D6 | `task.reclaimed` joins the EventStore durable lifecycle set (same transaction as state, additive only; 1.x behavior unchanged when EventStore is off) |
 | D7 | Multi-process relaying shards by `target_id`, reusing Redis lock primitives + fence, 30-second lease by default; SQLite has a single writer and single forwarder |
 | D8 | Shared multi-node execution requires shared Redis; SQLite is single-node only; Memory is in-process / test only |
-| D9 | `pause` / `resume` are instance-level only; task-level pause is not defined |
+| D9 | `pause` / `resume` support both instance-level and task-level: with `task_id` the task enters the non-terminal `PAUSED` state; without it the command is instance-level queue pause/resume |
 | D10 | Batching, compression and retry defaults as listed above |
 | D11 | `data.__helpenx__.assignment_id` (1–255 chars) and `assignment_generation` (int ≥ 1) appear in pairs; outbound envelopes and result views echo them, the control plane rejects stale generations, and locally `task_id` remains unique |
 
@@ -204,6 +206,24 @@ Defaults (D10, configurable per target): batch `batch_max_events=50`, `batch_max
 - **Usage**: occupied / committed usage, reported separately from Resource.
 - **Heartbeat**: registration on startup + periodic heartbeats; `draining` / `stopped` on shutdown. Registration carries a TTL (`RegistryConfig.resources_ttl_seconds`, 30 seconds by default); heartbeats renew registration validity so the control plane does not misjudge liveness.
 
+## Active execution coordination port {#execution}
+
+`ExecutionReporter` reports actively through `ExecutionChannel` (NeoFlow Redis Streams provides `NeoFlowExecutionChannel`; `ExecutionConfig` controls intervals and batch sizes):
+
+| Report | Trigger and retry | Notes |
+| --- | --- | --- |
+| Lease renewal | Sent at about 2/3 of the local task lease validity; retries keep the same `renewal_id` with a new envelope `message_id` | A rejected response or expired lease updates local state and alerts; `PAUSED` tasks continue renewing |
+| Checkpoint report | After a new checkpoint version is saved, report `execution.checkpoint.persisted` and retry periodically until acknowledged | `message_id` serves as `report_id`; acknowledgement advances the reported version |
+| Inventory report | Sent immediately after startup, then periodically per `inventory_interval_seconds` | Covers `PENDING / RUNNING / WAITING / PAUSED` plus recently terminal tasks |
+
+`ExecutionReporter` starts and stops with `TaskConsumer` / `EventReporter` / `RegistryReporter` within the component lifecycle; response handling failures are recorded or dead-lettered per channel contract without affecting local task execution. See [Execution plane configuration](./configuration.md#config-models) for fields and defaults.
+
+## Multi-target outbound and mixed transport {#mixed-transport}
+
+- `FlowConfig.outbound` is the primary target; `extra_outbounds` adds more targets and every `target_id` must be unique. Each target has its own `EventReporter`, Delivery State and dead-letter space, so a single target failure does not affect other targets or local execution.
+- Ports are not bound to one transport: inbound can use Redis Streams, outbound and registry can use HTTPS Webhook, and execution coordination can use NeoFlow Redis Streams or another `ExecutionChannel`.
+- HTTPS Webhook allows HTTPS only by default, validates the certificate chain and hostname, rejects private/loopback/link-local/reserved/multicast addresses, pins the connection to the validated address after DNS resolution, does not follow 3xx redirects and keeps credentials in request headers only. See [NeoFlow execution plane integration](./neoflow-integration.md#adapters).
+
 ## Deployment modes {#deployment}
 
 D8 defines deployment boundaries for each storage backend:
@@ -216,8 +236,8 @@ D8 defines deployment boundaries for each storage backend:
 
 ## Notes and recommendations
 
-- 2.0 is not on PyPI yet; the semantics above describe what is implemented on the 2.x branch. Do not treat planned HTTPS webhook or active ports as available capabilities.
+- 2.0.0rc1 is a pre-release: keep using the 1.13.0 stable release in production; RC defaults and boundaries may change based on feedback.
 - Handlers must be idempotent: redispatch and recovery of the original node can both cause duplicate execution; fence and assignment generation only reject stale results, never roll back side effects.
 - Outbound is at least once: receivers deduplicate by `event_id` and advance state by `task_id` + monotonic `sequence`; do not rely on arrival order.
-- Control commands validate `assignment_id + fencing_token`; instance-level pause/resume is not per-task.
-- For detailed fields, defaults and error codes, see [Execution plane configuration](./configuration.md) and [Ports and error codes](./ports-and-errors.md).
+- Control commands validate `assignment_id + fencing_token`; task-level pause/resume persists `PAUSED` for a single task, while instance-level pause/resume without `task_id` affects only local polling and admission.
+- For detailed fields, defaults and error codes, see [Execution plane configuration](./configuration.md) and [Ports and error codes](./ports-and-errors.md); see the [2.0 upgrade guide](./upgrade-guide.md) for security and rollback.

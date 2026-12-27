@@ -147,14 +147,14 @@ if all(v is not None and v["status"] == "success" for v in views):
     child_id = pool.submit({"sources": parent_ids})
 ```
 
-- In-process only: no restart recovery and no multi-process / multi-instance consistency; use `submit_chain()` for durable single-parent chains, and leave true DAG / multi-parent fan-in to 2.0 or upper-layer orchestration.
+- In-process only: no restart recovery and no multi-process / multi-instance consistency; use `submit_chain()` for durable single-parent chains, and leave true DAG / multi-parent fan-in to an upper-layer orchestrator.
 - To handle upstream completions one by one, use the 1.13 streaming `iter_results_async()` / `as_completed()`; see [Multi-task waiting and streaming](./result-waiting.md).
 - See `examples/36_local_fan_in.py` in the repository.
 
 ## Boundaries
 
 - Single parent, linear, same store: works across processes sharing Redis on one host, not across hosts; Memory is process-local and SQLite has a single writer.
-- Not a DAG: multi-parent fan-in, conditional edges and cross-node dependencies belong to the upper orchestration layer or 2.0.
+- Not a DAG: multi-parent fan-in, conditional edges and cross-node dependencies belong to an upper-layer orchestrator.
 - Delayed, periodic and batch entry points reject dependencies; periodic task instances cannot be parent dependencies.
 - Keep the number of blocked children per parent reasonable; release walks the parent index one by one.
 

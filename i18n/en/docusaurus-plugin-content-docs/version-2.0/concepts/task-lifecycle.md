@@ -11,6 +11,7 @@ A task passes through only a small set of states between submission and completi
 ## Use cases
 
 - Understand the transitions from `pending` to terminal states (`success` / `failed` / `cancelled`) and what triggers them.
+- Understand 2.0 task-level pause/resume (`paused`) and the `task.paused` / `task.resumed` events.
 - Wait for results with `wait_for_result` / `wait_all` and subscribe to state events with `on_*`.
 - Bound history with `terminal_retention_seconds` and terminal cleanup.
 
@@ -21,6 +22,7 @@ A task passes through only a small set of states between submission and completi
 | `pending` | Created and waiting for a worker to dequeue it | No |
 | `running` | Claimed by a node and executing | No |
 | `waiting` | Added in 1.3: suspended during execution while waiting for an external `signal()`; does not occupy a worker slot | No |
+| `paused` | 2.0 task-level pause: saves/reuses a checkpoint and interrupts current execution; occupies no queue or worker slot and remains in execution plane inventory and lease renewal | No |
 | `success` | Execution finished and the return value is saved | Yes |
 | `failed` | Execution failed and retries are exhausted, the reclaimer judged it failed, the wait timed out, or the executor reported a business failure | Yes |
 | `cancelled` | Explicitly cancelled | Yes |
@@ -42,6 +44,11 @@ stateDiagram-v2
     pending --> cancelled: cancelled before start
     running --> cancelled: cancelled while running
     waiting --> cancelled: cancelled while waiting
+    pending --> paused: pause_task() (2.0)
+    running --> paused: pause_task() (2.0)
+    waiting --> paused: pause_task() (2.0)
+    paused --> pending: resume_task() injects checkpoint and requeues (2.0)
+    paused --> cancelled: cancel paused task (2.0)
     success --> [*]
     cancelled --> [*]
 ```
@@ -80,16 +87,18 @@ Callbacks must be async functions with the signature `async def handler(event: T
 | `event_bus.subscribe("task.waiting", handler)` | `task.waiting` (1.3) | Wait key and expiry time |
 | `event_bus.subscribe("task.signal_received", handler)` | `task.signal_received` (1.3) | Wake-up payload |
 | `event_bus.subscribe("task.signal_reverted", handler)` | `task.signal_reverted` (1.3) | Rollback reason when the re-enqueue after wake-up fails |
+| `event_bus.subscribe("task.paused", handler)` | `task.paused` (2.0) | `{"old_status": "running"}` |
+| `event_bus.subscribe("task.resumed", handler)` | `task.resumed` (2.0) | `{"old_status": "paused"}` |
 | `event_bus.subscribe("task.checkpointed", handler)` | `task.checkpointed` | `{"version": 3}` |
 | `event_bus.subscribe("task.cost_reported", handler)` | `task.cost_reported` | Cost details of this report |
 
 :::note
 
-**The 1.1 / 1.3 events have no convenience methods:** `task.checkpointed`, `task.cost_reported`, `task.waiting`, `task.signal_received` and `task.signal_reverted` can only be subscribed through `pool.event_bus.subscribe("event_name", handler)`.
+**The 1.1 / 1.3 / 2.0 events have no convenience methods:** `task.checkpointed`, `task.cost_reported`, `task.waiting`, `task.signal_received`, `task.signal_reverted`, `task.paused` and `task.resumed` can only be subscribed through `pool.event_bus.subscribe("event_name", handler)`.
 
 :::
 
-With [durable events](../reliability/event-store.md) enabled, the state-transition events in the table above are written to the event store in the same transaction as the task state: `created`, `started`, `waiting`, `signal_received`, `signal_reverted`, `completed`, `failed`, `cancelled`, `retry` and `deleted` can be queried and replayed, while `reclaimed`, `progress` (by default), `checkpointed` and `cost_reported` are outside the durable scope.
+With [durable events](../reliability/event-store.md) enabled, the state-transition events in the table above are written to the event store in the same transaction as the task state: `created`, `started`, `waiting`, `signal_received`, `signal_reverted`, `completed`, `failed`, `cancelled`, `retry`, `deleted` and the 2.0 additions `paused` / `resumed` / `reclaimed` can be queried and replayed, while `progress` (by default), `checkpointed` and `cost_reported` are outside the durable scope.
 
 ```python
 import asyncio
@@ -174,8 +183,10 @@ The process executor runs in a separate process and cannot share the progress co
 
 | Operation | Behavior | Restriction |
 | --- | --- | --- |
-| `cancel(task_id)` | Removes the task from the queue and sets it to `cancelled` | Only `pending` / `running` / `waiting` tasks can be cancelled; running business code is not forcibly terminated |
+| `cancel(task_id)` | Removes the task from the queue and sets it to `cancelled` | Only `pending` / `running` / `waiting` / `paused` tasks can be cancelled; running business code is not forcibly terminated |
 | `retry(task_id, delay=0)` | Resets a terminal task to `pending`, re-enqueues it and injects the latest checkpoint | Only `failed` / `cancelled` tasks can be retried; `retry_count` is preserved |
+| `pause_task(task_id)` (2.0) | Persists a `pending` / `running` / `waiting` task as `paused`, saves/reuses a checkpoint and interrupts current execution; emits `task.paused` | Only the non-terminal states above apply; thread / process executors only support cooperative interruption |
+| `resume_task(task_id)` (2.0) | Restores a `paused` task to `pending`, injects the latest checkpoint and requeues it with an internal high priority; emits `task.resumed` | The task must be `paused`; it may re-run from the checkpoint, so side effects must be idempotent |
 | `delete(task_id)` | Deletes the task record and clears waiters | Does not stop code that has already started |
 
 :::note
@@ -194,7 +205,8 @@ The process executor runs in a separate process and cannot share the progress co
 
 ## Notes and best practices
 
-- Cancel, retry and delete never force-stop business code that has already started: `cancel()` only applies to `pending` / `running` / `waiting`, and `delete()` does not stop in-flight code either.
+- Cancel, retry and delete never force-stop business code that has already started: `cancel()` only applies to `pending` / `running` / `waiting` / `paused`, and `delete()` does not stop in-flight code either.
+- `TaskPool.pause()` / `resume()` are instance-level queue pause/resume; use `pause_task(task_id)` / `resume_task(task_id)` (sync and `_async` variants) for per-task pause/resume. With 2.0 execution plane integration attached, `paused` tasks continue lease renewal and inventory reporting.
 - Both automatic and manual retries inject the latest checkpoint; `retry()` only applies to `failed` / `cancelled` tasks and keeps the existing `retry_count`.
 - The process executor shares no progress context and `report_progress()` returns `False`; switch to the async or thread executor when you need progress reporting.
 - With a bounded event queue, dropped events do not change task state but can make monitoring or follow-up flows miss a notification; inspect `event_bus.get_stats()` for dropped events and slow handler counts.

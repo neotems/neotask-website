@@ -1,22 +1,21 @@
 ---
 title: "执行面配置参考（2.0）"
-description: "NeoTask 2.0 执行面接入的 FlowConfig、InboundConfig、OutboundConfig、RegistryConfig 与 NeoFlowAdapterConfig 字段、默认值、校验规则与生命周期钩子。"
+description: "NeoTask 2.0.0rc1 执行面接入的 FlowConfig、InboundConfig、OutboundConfig、RegistryConfig、ExecutionConfig、WebhookConfig 与 NeoFlowAdapterConfig 字段、默认值、校验规则与生命周期钩子。"
 slug: /flow-configuration
 sidebar_label: "执行面配置参考"
 sidebar_position: 3
 ---
 
-> 状态：**2.0 开发中（未发布 PyPI）**
->
-> 2.x 分支已实现本页所述的配置模型与默认值；版本号尚未升级为 2.x，安装包未发布。字段与默认值仍可能调整。
+> 状态：**2.0.0rc1 预发布（已发布 PyPI）**。本页字段与默认值对应 2.0.0rc1；RC 期间接口仍可能根据反馈调整。升级与安装说明见 [2.0 升级指南](./upgrade-guide.md)。
 
 ## 安装与依赖 {#installation}
 
-2.x 分支在 `pyproject.toml` 中为执行面接入新增可选依赖 extra：
-
 ```bash
-# 2.x 分支源码/发行包使用（PyPI 尚未发布 2.0）
-pip install "neotask[flow]"
+# 安装 2.0.0rc1 的执行面接入（RC 需显式指定版本）
+pip install "neotask[flow]==2.0.0rc1"
+
+# 或允许预发布并约束 2.x
+pip install --pre "neotask[flow]>=2,<3"
 ```
 
 | 项 | 说明 |
@@ -24,7 +23,8 @@ pip install "neotask[flow]"
 | extra 名称 | `neotask[flow]`，依赖 `redis>=4.5.0,<8` |
 | 组合 extra | `full` 包含 `ui,redis,sqlite,monitor,color,metrics,flow` |
 | 模块入口 | `neotask.flow`（适配器在 `neotask.flow.adapters`）；**不从** `neotask/__init__.py` 导出 |
-| 零开销 | 未调用 `FlowIntegration.attach` 时不启动任何后台循环、不建立 Redis 连接 |
+| Webhook 依赖 | 仅 Python 标准库（`http.client` / `ssl` / `socket` / `asyncio`），无新增第三方依赖 |
+| 零开销 | 未调用 `FlowIntegration.attach` 时不启动任何后台循环、不建立外部连接 |
 
 ## 启用约束与生命周期 {#lifecycle}
 
@@ -34,16 +34,17 @@ pip install "neotask[flow]"
 | --- | --- |
 | 支持对象 | 仅 `TaskPool` 或 `TaskScheduler`；`TaskEngine` 不支持（E3） |
 | 调用时机 | 必须在 `pool.start()` 之前 attach；运行中或重复 attach 抛 `RuntimeError` |
-| 空配置 | `FlowConfig` 的 `inbound` / `outbound` / `registry` 全为 `None` 时抛 `ValueError` |
+| 空配置 | `FlowConfig` 的 `inbound` / `outbound` / `registry` / `execution` / `extra_outbounds` 全未启用时抛 `ValueError` |
+| 多目标出站 | `outbound` 与 `extra_outbounds` 的 `target_id` 必须唯一，重复抛 `ValueError` |
 | 入站存储 | 仅支持 SQLite / Redis；`memory` 抛 `ValueError` |
 | 出站事件存储 | 默认要求 `EventStoreConfig.enabled=True`（E6 fail-fast，不做降级） |
 | 注册后端 | 无存储后端限制 |
 | 资源采集 | `collect_resources=True` 且缺少 `psutil` 时忽略 resources 字段，不阻塞注册 |
-| 端口校验 | attach 时校验端口方法齐备：入站需 `start/stop/receive/ack/retry/dead_letter/list_dead_letters/replay_dead_letter`，出站 sink 需 `start/stop/publish`，注册需 `start/stop/report` |
+| 端口校验 | attach 时校验端口方法齐备：入站需 `start/stop/receive/ack/retry/dead_letter/list_dead_letters/replay_dead_letter`，出站 sink 需 `start/stop/publish`，注册需 `start/stop/report`，执行通道需 `start/stop/publish_lease_renewal/publish_checkpoint/publish_inventory/receive_responses/ack_response/dead_letter_response` |
 
 生命周期钩子（E4）：`TaskPool.add_pool_component(component)` 提供三阶段钩子 `on_start`、`on_shutdown_begin`、`on_stop`；按注册顺序启动、逆序停止。`FlowIntegration` 作为组件挂载：
 
-1. `on_start`：启动物理端口，再构建并启动 `TaskConsumer`、`EventReporter`、`RegistryReporter`；任一步失败执行回滚。
+1. `on_start`：启动物理端口，再构建并启动 `TaskConsumer`、`EventReporter`、`RegistryReporter` 与 `ExecutionReporter`；任一步失败执行回滚。
 2. `on_shutdown_begin`：通知开始停机。
 3. `on_stop`：按与启动相反的顺序停止各组件与端口。
 
@@ -62,10 +63,12 @@ Delivery State 仓储按 `TaskPool` 存储类型自动选择：
 | 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `inbound` | `InboundConfig \| None` | `None` | 入站任务与控制消息 |
-| `outbound` | `OutboundConfig \| None` | `None` | 出站事件上报 |
+| `outbound` | `OutboundConfig \| None` | `None` | 主出站事件上报目标 |
 | `registry` | `RegistryConfig \| None` | `None` | 实例注册与心跳 |
+| `execution` | `ExecutionConfig \| None` | `None` | 执行协调主动端口（Lease / Checkpoint / Inventory） |
+| `extra_outbounds` | `tuple[OutboundConfig, ...]` | `()` | 追加出站目标；与主目标共享事件源但状态、重试与死信独立 |
 
-三者至少启用一个，全为 `None` 抛 `ValueError`。
+至少启用 `inbound` / `outbound` / `registry` / `execution` / `extra_outbounds` 之一；全部未启用抛 `ValueError`。`outbound` 与 `extra_outbounds` 中所有 `target_id` 必须唯一。
 
 ### InboundConfig
 
@@ -106,9 +109,40 @@ Delivery State 仓储按 `TaskPool` 存储类型自动选择：
 | `labels` | `{}` | 实例标签 |
 | `collect_resources` | `True` | 是否采集本机资源画像 |
 
+### ExecutionConfig
+
+| 字段 | 默认值 | 说明 |
+| --- | --- | --- |
+| `transport` | 必填 | `ExecutionChannel` 实现（如 `NeoFlowExecutionChannel`） |
+| `poll_interval_seconds` | `0.5` | 扫描活动任务与处理响应的间隔 |
+| `response_batch_size` | `10` | 单次处理响应消息上限 |
+| `response_block_seconds` | `0.0` | 响应拉取阻塞时长 |
+| `inventory_interval_seconds` | `30.0` | Inventory 周期上报间隔 |
+| `lease_retry_seconds` | `1.0` | Lease 续期重试基础间隔 |
+| `checkpoint_retry_seconds` | `2.0` | Checkpoint 上报重试基础间隔 |
+| `max_scan_tasks` | `1000` | 单轮扫描活动任务上限 |
+| `max_inventory_entries` | `1000` | 单次 Inventory 上报条目上限 |
+| `terminal_inventory_window_seconds` | `300.0` | Inventory 中包含窗口内终态任务的时长 |
+
+### WebhookConfig
+
+`WebhookEventSink` / `WebhookInstanceRegistry` 可直接传关键字参数，也可传 `WebhookConfig`（二选一，同时传 `url` 与 `config` 抛 `ValueError`）：
+
+| 字段 | 默认值 | 说明 |
+| --- | --- | --- |
+| `url` | 必填 | 目标 HTTPS 地址 |
+| `headers` | `{}` | 请求头（如 `Authorization`）；不写入载荷与日志 |
+| `timeout_seconds` | `10.0` | 单次请求超时 |
+| `ca_bundle` | `None` | 自定义 CA 证书路径 |
+| `allow_insecure_http` | `False` | 仅本地示例 / 测试允许 HTTP |
+| `allow_private_networks` | `False` | 仅本地示例 / 测试允许私网地址 |
+| `allowed_hosts` | `()` | 出口主机白名单；空表示不额外限制 |
+| `max_response_bytes` | `65536` | 响应体读取上限 |
+| `schema_version` | `1` | 出站信封结构版本 |
+
 ## NeoFlow 适配器配置 {#neoflow-adapter}
 
-`NeoFlowAdapter(NeoFlowAdapterConfig(...))` 一次构造 `task_source`、`event_sink`、`instance_registry` 三个端口，共享同一 Redis Streams 传输并以引用计数启停。
+`NeoFlowAdapter(NeoFlowAdapterConfig(...))` 一次构造 `task_source`、`event_sink`、`instance_registry` 与 `execution_channel` 四个端口，共享同一 Redis Streams 传输并以引用计数启停。
 
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -133,11 +167,18 @@ Delivery State 仓储按 `TaskPool` 存储类型自动选择：
 | `registration_expires_seconds` | `None` | 注册过期时间；缺省由控制面/协议决定 |
 | `advertised_replay_safety` | `None` | 对外声明的重放安全性 |
 
-## 最小接入示例
+## 最小接入示例 {#minimal-example}
 
 ```python
 from neotask import TaskPool, TaskPoolConfig
-from neotask.flow import FlowConfig, FlowIntegration, InboundConfig, OutboundConfig, RegistryConfig
+from neotask.flow import (
+    ExecutionConfig,
+    FlowConfig,
+    FlowIntegration,
+    InboundConfig,
+    OutboundConfig,
+    RegistryConfig,
+)
 from neotask.flow.adapters import NeoFlowAdapter, NeoFlowAdapterConfig
 
 adapter = NeoFlowAdapter(
@@ -169,19 +210,21 @@ FlowIntegration.attach(
             transport=adapter.instance_registry,
             heartbeat_interval_seconds=10.0,
         ),
+        execution=ExecutionConfig(transport=adapter.execution_channel),
     ),
 )
 
 pool.start()  # attach 必须在 start 之前
 ```
 
-消息主题、入站校验与联调命令见 [NeoFlow 执行面接入](./neoflow-integration.md)。
+消息主题、入站校验与联调命令见 [NeoFlow 执行面接入](./neoflow-integration.md)；多目标出站与混合传输示例见 [2.0 升级指南](./upgrade-guide.md#mixed-transport)。
 
 ## 注意事项与建议
 
-- 2.0 尚未发布到 PyPI：不要把 `neotask[flow]` 写入生产依赖，也不要依赖当前默认值不会变化。
+- 2.0.0rc1 为预发布版本：生产环境请继续使用 1.13.0 稳定版，不要依赖 RC 默认值不会变化。
 - attach 必须在 `pool.start()` 前完成；attach 之后修改 `FlowConfig` 不会重新生效。
 - 入站要求 SQLite / Redis；若使用 Memory 仅可用于不含入站的本地调试，且不承诺崩溃恢复。
 - 出站默认要求开启持久化事件；`durable_events=True` 在 SQLite 下写入开销明显，按吞吐需求评估。
-- 多节点共享执行必须使用 Redis（D8）；SQLite 单节点场景下控制面重派依赖 `assignment_generation`。
+- 多目标出站使用 `extra_outbounds` 时，确保每个目标 `target_id` 唯一；每个目标拥有独立 Delivery State 与死信空间。
+- Webhook 生产环境保持默认安全值：只允许 HTTPS、拒绝私网地址、不跟随 3xx；`allow_insecure_http` / `allow_private_networks` 仅用于本地示例与测试。
 - 其他 `TaskPoolConfig` / `SchedulerConfig` 字段见 [配置参考](../start/configuration.md)。

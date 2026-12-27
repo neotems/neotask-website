@@ -6,7 +6,7 @@ sidebar_label: "API reference"
 sidebar_position: 1
 ---
 
-The public entry points are `TaskPool` and `TaskScheduler`. Unless noted otherwise, every synchronous method has an `_async` counterpart with the same parameters and return value. This documentation is based on 1.13.0; version markers in the tables indicate the release in which a capability became available. 2.0 adds **execution plane integration** on top of 1.13.0 (in development, unreleased); the entry points are in [2.0 execution plane API](#flow-api) at the end of this page.
+The public entry points are `TaskPool` and `TaskScheduler`. Unless noted otherwise, every synchronous method has an `_async` counterpart with the same parameters and return value. This documentation is based on 1.13.0; version markers in the tables indicate the release in which a capability became available. 2.0 adds **execution plane integration** (2.0.0rc1 pre-release) and task-level pause/resume on top of 1.13.0; the entry points are in [2.0 execution plane API](#flow-api) at the end of this page.
 
 ```python
 from neotask import TaskPool, TaskScheduler, TaskPoolConfig, SchedulerConfig, TaskQuery
@@ -403,15 +403,16 @@ The executor-scoped functions added in 1.1, `report_failure`, `report_cost`, `sa
 
 Exports added in 1.3–1.7: `wait_for_signal` / `wait_for_signal_sync`, `GroupLimit`, `EventStoreConfig`, `EventRecord`, `TaskQuery`, and the exceptions `UnknownGroupError`, `EventStoreFullError`, `EventCursorExpiredError`, `WaitAllTimeoutError`, `InvalidTaskFieldError`, `IdempotencyConflictError` and `UnsupportedQueryError`. 1.8 adds the executor extension interfaces `neotask.executor.TaskExecutor`, `get_registry` and `ExecutorNotFoundError` (a registered name is referenced through `config.executor_type`); 1.11 adds `RetryPolicy`, `ParentTaskNotFoundError`, `ParentTaskNotSuccessError` and `InvalidPriorityError`; 1.13 adds `remaining_budget`, `NonRetryableError`, `WaitAnyTimeoutError` and `WaitStreamTimeoutError`. The `WebUIServer` console is not a top-level export; import it from `neotask.web.server`. See `neotask.__all__` for the complete list.
 
-## 2.0 execution plane API (in development) {#flow-api}
+## 2.0 execution plane API (2.0.0rc1) {#flow-api}
 
-> Status: **2.0 in development (not released on PyPI)**. The 2.x branch implements the public entry points and core runtime components below and passed real NeoFlow 0.3 end-to-end validation on 2026-12-21; interfaces may still change. For complete fields and semantics, see [NeoFlow execution plane integration](../flow/neoflow-integration.md), [Delivery semantics and the three-port model](../flow/delivery-semantics.md), [Execution plane configuration](../flow/configuration.md) and [Ports and error codes](../flow/ports-and-errors.md).
+> Status: **2.0.0rc1 pre-release (published on PyPI)**. 2.0.0rc1 includes the public entry points and core runtime components below and has passed real NeoFlow 0.3 end-to-end validation; RC interfaces and defaults may be refined from feedback. For complete fields and semantics, see the [2.0 upgrade guide](../flow/upgrade-guide.md), [NeoFlow execution plane integration](../flow/neoflow-integration.md), [Delivery semantics and the three-port model](../flow/delivery-semantics.md), [Execution plane configuration](../flow/configuration.md) and [Ports and error codes](../flow/ports-and-errors.md).
 
-`neotask.flow` is a separate subpackage and is **not** exported from `neotask/__init__.py`; without attach there are no background loops or connection overhead. Dependencies come from the `neotask[flow]` extra (`redis>=4.5.0,<8`).
+`neotask.flow` is a separate subpackage and is **not** exported from `neotask/__init__.py`; without attach there are no background loops or connection overhead. Dependencies come from the `neotask[flow]` extra (`redis>=4.5.0,<8`); install the RC with `pip install "neotask[flow]==2.0.0rc1"`.
 
 ```python
 from neotask import TaskPool, TaskPoolConfig
 from neotask.flow import (
+    ExecutionConfig,
     FlowConfig,
     FlowIntegration,
     InboundConfig,
@@ -420,25 +421,35 @@ from neotask.flow import (
     TaskConsumer,
     EventReporter,
     RegistryReporter,
+    ExecutionReporter,
 )
-from neotask.flow.adapters import NeoFlowAdapter, NeoFlowAdapterConfig
+from neotask.flow.adapters import (
+    NeoFlowAdapter,
+    NeoFlowAdapterConfig,
+    WebhookConfig,
+    WebhookEventSink,
+    WebhookInstanceRegistry,
+)
 ```
 
 | Entry point | Notes |
 | --- | --- |
-| `FlowIntegration.attach(target, config)` | Mounts execution plane components. `target` supports only `TaskPool` or `TaskScheduler` (not `TaskEngine`); must be called before `start()`, and attaching while running or twice raises `RuntimeError`; an all-`None` `FlowConfig` raises `ValueError` |
+| `FlowIntegration.attach(target, config)` | Mounts execution plane components. `target` supports only `TaskPool` or `TaskScheduler` (not `TaskEngine`); must be called before `start()`, and attaching while running or twice raises `RuntimeError`; a `FlowConfig` without any enabled port raises `ValueError` |
+| `FlowIntegration.collect_metrics()` / `render_metrics()` | Async methods returning a four-port metrics snapshot dict / Prometheus text |
 | `TaskPool.add_pool_component(component)` | Task pool component lifecycle hooks (E4): `on_start` / `on_shutdown_begin` / `on_stop`; started in registration order, stopped in reverse |
-| `FlowConfig(inbound=None, outbound=None, registry=None)` | Top-level execution plane config; each port can be enabled independently |
-| `InboundConfig` / `OutboundConfig` / `RegistryConfig` | Inbound, outbound and registry config; defaults in [Execution plane configuration](../flow/configuration.md#config-models) |
-| `TaskConsumer` / `EventReporter` / `RegistryReporter` | Runtime components; `EventReporter` exposes `list_dead()` and `requeue_dead(event_id)` for outbound dead letters |
-| `NeoFlowAdapter` / `NeoFlowAdapterConfig` | NeoFlow Redis Streams three-port adapter sharing one transport with reference-counted start/stop |
-| `TaskSource` / `EventSink` / `EventSource` / `InstanceRegistry` | Four transport-agnostic `Protocol` ports; default implementations and error codes in [Ports and error codes](../flow/ports-and-errors.md) |
+| `FlowConfig(inbound=None, outbound=None, registry=None, execution=None, extra_outbounds=())` | Top-level execution plane config; each port can be enabled independently, and `extra_outbounds` adds multi-target outbound (`target_id` must be unique) |
+| `InboundConfig` / `OutboundConfig` / `RegistryConfig` / `ExecutionConfig` | Inbound, outbound, registry and execution coordination config; defaults in [Execution plane configuration](../flow/configuration.md#config-models) |
+| `TaskConsumer` / `EventReporter` / `RegistryReporter` / `ExecutionReporter` | Runtime components; `EventReporter` exposes `list_dead()` and `requeue_dead(event_id)` for outbound dead letters |
+| `NeoFlowAdapter` / `NeoFlowAdapterConfig` | NeoFlow Redis Streams four-port adapter (including `execution_channel`) sharing one transport with reference-counted start/stop |
+| `WebhookEventSink` / `WebhookInstanceRegistry` / `WebhookConfig` | Stdlib HTTPS Webhook outbound and registry adapters; HTTPS only by default, certificate/hostname validation, private addresses rejected, 3xx not followed |
+| `TaskSource` / `EventSink` / `EventSource` / `InstanceRegistry` / `ExecutionChannel` | Transport-agnostic `Protocol` ports; default implementations and error codes in [Ports and error codes](../flow/ports-and-errors.md) |
 
 Additive effects of 2.0 on the 1.13 API (no breaking changes):
 
 - **D6 `task.reclaimed` persistence**: with EventStore enabled, `task.reclaimed` is written to the event store in the same transaction as the state change; without EventStore behavior matches 1.13.
 - **D11 generation echo**: when task `data.__helpenx__` carries `assignment_id` and `assignment_generation`, the `build_result_view` result view echoes both fields unchanged.
-- **D9 control boundary**: `pause` / `resume` are instance-level only; no task-level pause/resume API is added.
+- **Task-level pause/resume**: adds `TaskStatus.PAUSED`, `TaskPool.pause_task()` / `pause_task_async()` and `resume_task()` / `resume_task_async()`; pause saves/reuses a checkpoint and interrupts current execution, while resume injects the latest checkpoint, returns the task to `PENDING` and requeues it with an internal high priority, emitting `task.paused` / `task.resumed` events. `TaskPool.pause()` / `resume()` remain instance-level queue pause/resume.
+- **D9 control boundary**: inbound `pause` / `resume` with `task_id` use task-level semantics; without `task_id` they are instance-level queue pause/resume.
 - **E3 object boundary**: `TaskEngine` does not support execution plane integration; inbound requires SQLite / Redis storage and outbound requires durable events by default (fail-fast, no fallback).
 
 ## Notes and best practices

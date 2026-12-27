@@ -1,6 +1,6 @@
 ---
 title: "HelpenX Shared Contracts adapter"
-description: "NeoTask and HelpenX Shared Contracts 0.4.0 mapping boundaries, contract bundle distribution, 1.x/2.x compatibility, and installation constraints."
+description: "NeoTask 1.x (current 1.13) and HelpenX Shared Contracts 0.4.0 mapping boundaries, contract bundle distribution, and installation constraints."
 slug: /helpenx-contract-adapter
 sidebar_label: "HelpenX contract adapter"
 sidebar_position: 7
@@ -8,13 +8,15 @@ sidebar_position: 7
 
 > Contract baseline: HelpenX Shared Contracts `0.4.0`
 >
+> Applies to: NeoTask 1.x (current 1.13.0 stable release).
+>
 > Ownership: implemented once by the NeoTask foundation and shipped with NeoTask. PenShot, PenGen, and other embedded agents must not duplicate status, priority, error, human-interaction, or result mapping logic.
 
 ## Use cases
 
 - An agent or upper-layer orchestrator (such as NeoFlow) needs to interact with NeoTask through HelpenX Shared Contracts.
 - You need to map native NeoTask tasks, states, errors, human interactions, execution results, and events into contract structures.
-- You need to understand how PyPI distributions bundle the contract package and where the 1.x and 2.x lines are compatible.
+- You need to understand how PyPI distributions bundle the contract package and the installation constraints for the 1.x line.
 
 ## 1. Boundaries and principles
 
@@ -106,7 +108,6 @@ Callers provide only domain input (`task_input`) and capability requirements (`r
 | `scheduled` | `SCHEDULED` |
 | `running` | `RUNNING` |
 | `waiting` | `WAITING` |
-| `paused` | `PAUSED` (NeoTask 2.0 capability; 1.x explicitly rejects reverse mapping and task-status restoration) |
 | `success` | `SUCCEEDED` |
 | `failed` | `FAILED` |
 | `cancelled` | `CANCELLED` |
@@ -160,20 +161,18 @@ Callers provide only domain input (`task_input`) and capability requirements (`r
 
 ## 5. NeoTask capability matrix
 
-| Shared Contract capability | NeoTask 1.x (current 1.13) | NeoTask 2.0 |
-| --- | --- | --- |
-| Task states `PENDING`–`CANCELLED` | Supported (`paused` readable mapping only) | Supported, including `PAUSED` |
-| `task_origin` / synthesized metadata | Adapter support | Native support |
-| Priority 0–100 | Range mapping in adapter | Native or adapter |
-| `task_group` decoupled from `batch_id` | Supported (native independent fields) | Supported |
-| Human-in-the-loop waiting signals | Supported | Supported |
-| Checkpoint / Recovery | Supported | Supported |
-| Assignment / Lease / Fencing | Not provided | Native support |
-| Durable events | Supported (v1.6+) | Supported |
-| Idempotent submission | Supported (v1.7+) | Supported |
-| `PAUSED` wire-protocol state | Not emitted | Supported |
+| Shared Contract capability | NeoTask 1.x (current 1.13) |
+| --- | --- |
+| Task states `PENDING`–`CANCELLED` | Supported |
+| `task_origin` / synthesized metadata | Adapter support |
+| Priority 0–100 | Range mapping in adapter |
+| `task_group` decoupled from `batch_id` | Supported (native independent fields) |
+| Human-in-the-loop waiting signals | Supported |
+| Checkpoint / Recovery | Supported |
+| Durable events | Supported (v1.6+) |
+| Idempotent submission | Supported (v1.7+) |
 
-1.x gap: reverse mapping of `PAUSED` is explicitly rejected. Assignment/Lease/Fencing are handled by callers through contract fallback semantics; the adapter does not fabricate those fields.
+1.x boundary: Assignment / Lease / Fencing fields are handled by callers through contract fallback semantics; the adapter does not fabricate those fields.
 
 ## 6. Usage example
 
@@ -233,10 +232,8 @@ print(bundle.version, bundle.source, profile["contract_version"], schema["$id"])
 
 Archive downloads verify `archive_sha256` in `versions.json`, per-file `SHA256SUMS`, and the version plus `community` view in `publication-community.json`. Path traversal, duplicate entries, and oversized archives are rejected.
 
-## 9. 1.x / 2.x cross-version compatibility {#version-compatibility}
+## 9. Version line installation constraints {#version-compatibility}
 
-- Both version lines share the pinned baseline `HelpenX Shared Contracts 0.4.0` and embed the same contract package in their distributions.
-- Compatibility direction: tasks, results, and durable events produced by 1.x can be read by 2.x; non-`PAUSED`, non-`neotask.flow` data produced by 2.x can be read by 1.x. Frozen cross-version samples and regression tests are maintained in the repository.
-- Capability boundary: `PAUSED` task status and the `neotask.flow` execution surface are 2.x-only additions. The 1.x adapter and task-status restoration entry point explicitly reject `PAUSED` with `ValueError` instead of silently degrading to `PENDING`.
-- Before mixed deployment or rolling back from 2.x to 1.x, drain or migrate tasks in `PAUSED` state and flow executions; 1.x will not take them over.
-- Installation constraints: pin the maintained 1.x line to `neotask>=1.13,<2` and 2.x to `neotask>=2,<3`. The two lines release independently, with version numbers decided by their own release processes.
+- Pin the maintained 1.x line to `pip install "neotask>=1.13,<2"`; the current stable release is 1.13.0 and it shares the pinned `HelpenX Shared Contracts 0.4.0` baseline.
+- 2.0 has its own documentation line and upgrade guide; switch to the [2.0 upgrade guide](/en/docs/v2.0/flow-upgrade-guide) and [2.0 contract adapter](/en/docs/v2.0/helpenx-contract-adapter#version-compatibility).
+- The 1.x and 2.x lines release independently, with version numbers decided by their own release processes.

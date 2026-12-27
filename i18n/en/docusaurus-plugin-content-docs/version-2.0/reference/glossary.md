@@ -80,23 +80,27 @@ This page unifies the task, queue, scheduling and reliability terms that recur t
 | EventBus vs durable events | The former is in-process, best effort and droppable; the latter is committed with the state in one transaction, survives restarts and guarantees at-least-once delivery. |
 | Lock vs fencing token | A lock only guarantees one holder at a time; a fencing token additionally rejects late writes from an old holder, but it does not roll back side effects that already happened. |
 
-## 2.0 execution plane terms (in development) {#flow-terms}
+## 2.0 execution plane terms (2.0.0rc1) {#flow-terms}
 
 | Term | English / identifier | Definition |
 | --- | --- | --- |
 | Execution plane integration | Flow integration | The 2.0 capability that runs NeoTask as the NeoFlow execution plane, entered through `neotask.flow.FlowIntegration` |
-| Three ports | TaskSource / EventSink / EventSource / InstanceRegistry | Transport-agnostic inbound, outbound and registry protocols; the first implementation is Redis Streams |
+| Four ports | TaskSource / EventSink / EventSource / InstanceRegistry / ExecutionChannel | Transport-agnostic inbound, outbound, registry and execution coordination protocols; Redis Streams and HTTPS Webhook adapters are provided and can be mixed |
 | TaskSource | TaskSource | Inbound port: receives task and control messages, provides `ack` / `retry` / `dead_letter` and dead-letter replay |
 | EventSink | EventSink | Outbound port: publishes events in batches and returns `PublishResult` |
 | EventSource | EventSource | Mergeable event source: the core EventStore or a sandbox event stream (D5) |
 | InstanceRegistry | InstanceRegistry | Registry port: reports instance capability, resources, usage and heartbeats |
+| ExecutionChannel | ExecutionChannel | Active execution coordination port: reports lease renewals, checkpoints and inventory, and receives responses |
 | Delivery State | Delivery State | Outbound delivery state stored per `(target_id, event_id)`: `PENDING` / `INFLIGHT` / `ACKED` / `DEAD` |
+| Multi-target outbound | Multi-target outbound | Additional targets via `FlowConfig.extra_outbounds`; each target has independent Delivery State, retries and dead-letter space |
 | Relay lease | Relay lease | Lease for claiming event records during multi-process relaying, 30 seconds by default (D7); can be taken over after expiry |
 | Execution envelope | `data.__helpenx__` | Execution context written into task `data` (`execution_id`, `assignment_id`, `assignment_generation`, `fencing_token`, lease and workflow fields, etc.) |
 | Generation fields | assignment_id / assignment_generation | Paired fields per D11; echoed in outbound events and result views, stale generations rejected by the control plane |
 | Inbound dead letter | Inbound dead letter | Snapshot of messages that cannot be handed to the execution plane (`SCHEMA_INVALID`, `CAPACITY_REJECTED`, `CONTROL_UNKNOWN_TASK`, etc.); inspectable and replayable |
-| Instance-level pause / resume | Instance pause / resume | `pause` / `resume` semantics per D9: affect only local polling and admission, never a single task |
+| Task-level pause / resume | Task pause / resume | `pause` / `resume` carrying `task_id`: the task enters non-terminal `PAUSED`, saves/reuses a checkpoint and interrupts execution; resume returns it to `PENDING` and continues from the checkpoint |
+| Instance-level pause / resume | Instance pause / resume | `pause` / `resume` without `task_id`: affects only local polling and admission, never a single task |
 | Runtime heartbeat | Runtime heartbeat | Periodic report from `RegistryReporter`, combined with registration TTL so the control plane can judge instance availability |
+| Execution report | Execution report | `ExecutionReporter` sends lease renewals, `execution.checkpoint.persisted` and `execution.inventory.reported` |
 
 ## Continue reading
 
@@ -111,10 +115,10 @@ This page unifies the task, queue, scheduling and reliability terms that recur t
 - Event replay and cursors: [Reliable durable events](../reliability/event-store.md)
 - Metric fields: [Monitoring and health checks](../reliability/monitoring.md)
 - Benchmark methodology: [Benchmarks](./benchmarks.md)
-- 2.0 execution plane integration: [NeoFlow execution plane integration](../flow/neoflow-integration.md), [Delivery semantics and the three-port model](../flow/delivery-semantics.md), [Execution plane configuration](../flow/configuration.md) and [Ports and error codes](../flow/ports-and-errors.md)
+- 2.0 execution plane integration: [2.0 upgrade guide](../flow/upgrade-guide.md), [NeoFlow execution plane integration](../flow/neoflow-integration.md), [Delivery semantics and the three-port model](../flow/delivery-semantics.md), [Execution plane configuration](../flow/configuration.md) and [Ports and error codes](../flow/ports-and-errors.md)
 
 :::note
 
-**Doc version:** this page covers the NeoTask 2.x documentation line (1.13.0 baseline + 2.0 execution plane integration, in development, 2026-12-26). Terms follow the public 1.x API unless marked 2.0; planned concepts are marked as such in the [roadmap](../roadmap.md).
+**Doc version:** this page covers the NeoTask 2.x documentation line (1.13.0 baseline + 2.0.0rc1 execution plane integration, 2026-12-26). Terms follow the public 1.x API unless marked 2.0; planned concepts are marked as such in the [roadmap](../roadmap.md).
 
 :::

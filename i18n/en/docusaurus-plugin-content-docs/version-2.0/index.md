@@ -1,6 +1,6 @@
 ---
 title: "Documentation"
-description: "NeoTask 2.x documentation entry point: NeoFlow execution plane integration (in development), 1.13 stable baseline and version paths."
+description: "NeoTask 2.x documentation entry point: 2.0.0rc1 pre-release (NeoFlow execution plane integration), 1.13 stable baseline and version paths."
 slug: /
 sidebar_label: "Documentation"
 sidebar_position: 0
@@ -10,15 +10,15 @@ NeoTask is a lightweight, asyncio-native task runtime. This page is the entry po
 
 :::warning
 
-**2.0 is in development and not released on PyPI**: the 2.x branch ships the three-port core components and the NeoFlow Redis Streams adapter, validated end-to-end against real NeoFlow 0.3 on 2026-12-21. HTTPS webhook outbound, active ports and C6 hardening are still pending. Interfaces and behavior may change; do not depend on `neotask.flow` in production yet.
+**2.0.0rc1 pre-release is published on PyPI**: this is the first Release Candidate on the 2.x line, validating the optional NeoFlow execution plane integration (four ports, Redis Streams and HTTPS Webhook adapters, multi-target outbound, task-level pause/resume and observability). `pip install neotask` still resolves to the 1.x stable line by default; install the RC explicitly with `pip install "neotask==2.0.0rc1"` or `pip install --pre "neotask>=2,<3"`, and the execution plane integration with `pip install "neotask[flow]==2.0.0rc1"`.
 
-For production, use the **1.13.0 stable** docs: [v1.x documentation](/en/docs/v1.0/) or see the [roadmap](./roadmap.md).
+For production, keep using the **1.13.0 stable** docs: [v1.x documentation](/en/docs/v1.0/) or see the [roadmap](./roadmap.md).
 
 :::
 
 :::note
 
-**Current version status**: latest stable **1.13.0** (2026-12-20) · 2.0 in development · Python **≥ 3.10** (validated on 3.10–3.13) · **Apache-2.0** license. Released, in-development, planned and deferred items are tracked in the [roadmap](./roadmap.md).
+**Current version status**: latest stable **1.13.0** (2026-12-20) · 2.0.0rc1 pre-release (2026-12-26) · Python **≥ 3.10** (validated on 3.10–3.13) · **Apache-2.0** license · Shared Contracts **0.4.0**. Released, pre-release, planned and deferred items are tracked in the [roadmap](./roadmap.md).
 
 :::
 
@@ -26,10 +26,12 @@ For production, use the **1.13.0 stable** docs: [v1.x documentation](/en/docs/v1
 
 | Goal | Guide |
 | --- | --- |
-| Understand how the three ports connect to the NeoFlow control plane | [NeoFlow execution plane integration](./flow/neoflow-integration.md) |
+| Upgrade from 1.x, install, mix transports, verify and roll back | [2.0 upgrade guide](./flow/upgrade-guide.md) |
+| Understand how the four ports connect to the NeoFlow control plane | [NeoFlow execution plane integration](./flow/neoflow-integration.md) |
 | Learn invariants, crash windows, retry classes and D1–D11 | [Delivery semantics and the three-port model](./flow/delivery-semantics.md) |
-| Configure `FlowConfig`, `NeoFlowAdapter` and lifecycle | [Execution plane configuration](./flow/configuration.md) |
+| Configure `FlowConfig`, `ExecutionConfig`, Webhook and `NeoFlowAdapter` | [Execution plane configuration](./flow/configuration.md) |
 | Look up port protocols, exception hierarchy and error codes | [Ports and error codes](./flow/ports-and-errors.md) |
+| Understand `PAUSED`, `neotask.flow` and 1.x/2.x data compatibility | [HelpenX contract adapter](./start/helpenx-contract-adapter.md#version-compatibility) |
 
 ## First steps
 
@@ -45,7 +47,7 @@ For production, use the **1.13.0 stable** docs: [v1.x documentation](/en/docs/v1
 
 ## Core concepts
 
-- [Task lifecycle](./concepts/task-lifecycle.md): states, events and terminal queries
+- [Task lifecycle](./concepts/task-lifecycle.md): states, events and terminal queries (`PAUSED` in 2.0)
 - [Priority and delayed tasks](./concepts/priority-queue.md): four priority levels, delays and scheduling
 - [Task context](./concepts/task-context.md): parent/child links, structured fields and the Blackboard
 - [Task dependencies and chains](./concepts/task-dependencies.md): single-parent dependencies, failure propagation and `submit_chain`
@@ -70,17 +72,17 @@ For production, use the **1.13.0 stable** docs: [v1.x documentation](/en/docs/v1
 
 ## Reference
 
-- [API reference](./reference/api-reference.md): public APIs, parameters and return semantics (including the 2.0 execution plane entry points)
+- [API reference](./reference/api-reference.md): public APIs, parameters and return semantics (including the 2.0 execution plane and task-level pause/resume entry points)
 - [Task explanation explain_task](./reference/task-explanation.md): queue, dependency, retry and suggestions
 - [Web console](./reference/web-console.md): inspect and drive tasks on a single node
 - [Benchmarks](./reference/benchmarks.md): throughput, latency and reproduction
 - [Glossary](./reference/glossary.md): shared terminology
 - [Developer guide](./reference/developer-guide.md): local development, testing and release
-- [Roadmap](./roadmap.md): released, in development, planned and deferred
+- [Roadmap](./roadmap.md): released, pre-release, planned and deferred
 - [Best practices](./start/best-practices.md): idempotency, retries and observability in production
 
 :::tip
 
-Docs offer both version paths and a latest alias: `/docs/latest/` always points to the newest documentation line (currently v2.x, with 2.0 in development), while `/docs/v1.0/` keeps the 1.x stable snapshot (1.13.0) and `/docs/v2.0/` keeps the 2.x snapshot. Pin `/docs/v1.0/` when you need guidance that is safe for production today.
+Docs offer both version paths and a latest alias: `/docs/latest/` always points to the newest documentation line (currently v2.x, with 2.0.0rc1 as a pre-release), while `/docs/v1.0/` keeps the 1.x stable snapshot (1.13.0) and `/docs/v2.0/` keeps the 2.x snapshot. Pin `/docs/v1.0/` when you need guidance that is safe for production today.
 
 :::

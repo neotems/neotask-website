@@ -1,12 +1,14 @@
 ---
 title: "HelpenX 共享契约适配层"
-description: "NeoTask 与 HelpenX Shared Contracts 0.4.0 的映射边界、契约包分发、1.x/2.x 跨版本兼容与安装约束。"
+description: "NeoTask 2.0.0rc1 与 HelpenX Shared Contracts 0.4.0 的映射边界、契约包分发、1.x/2.x 跨版本兼容与安装约束。"
 slug: /helpenx-contract-adapter
 sidebar_label: "HelpenX 契约适配"
 sidebar_position: 7
 ---
 
 > 契约基线：HelpenX Shared Contracts `0.4.0`
+>
+> 适用版本线：NeoTask 2.x（当前 2.0.0rc1 预发布）。1.x 适配说明见 [v1.0 文档](/docs/v1.0/helpenx-contract-adapter)。
 >
 > 归属：由 NeoTask 底座统一实现并随 NeoTask 发行。PenShot、PenGen 及其他嵌入智能体不得各自复制状态、优先级、错误、人工介入与结果映射逻辑。
 
@@ -239,4 +241,4 @@ print(bundle.version, bundle.source, profile["contract_version"], schema["$id"])
 - 兼容方向：1.x 产生的任务、结果与持久化事件可被 2.x 读取；2.x 产生的非 `PAUSED`、非 `neotask.flow` 数据可被 1.x 读取。仓库内维护了冻结的跨版本数据样本与回归测试。
 - 能力边界：`PAUSED` 任务状态与 `neotask.flow` 执行面为 2.x 增量能力。1.x 适配层与任务状态还原入口会明确拒绝 `PAUSED`（抛出 `ValueError`），不会静默降级为 `PENDING`。
 - 混合部署或从 2.x 回退到 1.x 前，必须先排空或迁移处于 `PAUSED` 状态及 flow 执行中的任务；1.x 不会接管这些任务。
-- 安装约束：1.x 维护线固定 `neotask>=1.13,<2`，2.x 固定 `neotask>=2,<3`；两条版本线独立发布，版本号由各自发布流程决定。
+- 安装约束：1.x 维护线固定 `neotask>=1.13,<2`；2.x 固定 `neotask>=2,<3`，当前 RC 需显式安装 `pip install "neotask==2.0.0rc1"` 或 `pip install --pre "neotask>=2,<3"`。两条版本线独立发布，版本号由各自发布流程决定。

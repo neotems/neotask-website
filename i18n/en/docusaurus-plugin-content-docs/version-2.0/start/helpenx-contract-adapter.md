@@ -1,12 +1,14 @@
 ---
 title: "HelpenX Shared Contracts adapter"
-description: "NeoTask and HelpenX Shared Contracts 0.4.0 mapping boundaries, contract bundle distribution, 1.x/2.x compatibility, and installation constraints."
+description: "NeoTask 2.0.0rc1 and HelpenX Shared Contracts 0.4.0 mapping boundaries, contract bundle distribution, 1.x/2.x compatibility, and installation constraints."
 slug: /helpenx-contract-adapter
 sidebar_label: "HelpenX contract adapter"
 sidebar_position: 7
 ---
 
 > Contract baseline: HelpenX Shared Contracts `0.4.0`
+>
+> Applies to: NeoTask 2.x (currently the 2.0.0rc1 pre-release). For 1.x adapter guidance see the [v1.0 docs](/en/docs/v1.0/helpenx-contract-adapter).
 >
 > Ownership: implemented once by the NeoTask foundation and shipped with NeoTask. PenShot, PenGen, and other embedded agents must not duplicate status, priority, error, human-interaction, or result mapping logic.
 
@@ -239,4 +241,4 @@ Archive downloads verify `archive_sha256` in `versions.json`, per-file `SHA256SU
 - Compatibility direction: tasks, results, and durable events produced by 1.x can be read by 2.x; non-`PAUSED`, non-`neotask.flow` data produced by 2.x can be read by 1.x. Frozen cross-version samples and regression tests are maintained in the repository.
 - Capability boundary: `PAUSED` task status and the `neotask.flow` execution surface are 2.x-only additions. The 1.x adapter and task-status restoration entry point explicitly reject `PAUSED` with `ValueError` instead of silently degrading to `PENDING`.
 - Before mixed deployment or rolling back from 2.x to 1.x, drain or migrate tasks in `PAUSED` state and flow executions; 1.x will not take them over.
-- Installation constraints: pin the maintained 1.x line to `neotask>=1.13,<2` and 2.x to `neotask>=2,<3`. The two lines release independently, with version numbers decided by their own release processes.
+- Installation constraints: pin the maintained 1.x line to `neotask>=1.13,<2` and 2.x to `neotask>=2,<3`; the current RC must be installed explicitly with `pip install "neotask==2.0.0rc1"` or `pip install --pre "neotask>=2,<3"`. The two lines release independently, with version numbers decided by their own release processes.

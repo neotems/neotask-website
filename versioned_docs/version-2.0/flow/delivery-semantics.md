@@ -6,15 +6,15 @@ sidebar_label: "投递语义与三端口"
 sidebar_position: 2
 ---
 
-> 状态：**2.0 开发中（未发布 PyPI）**
+> 状态：**2.0.0rc1 预发布（已发布 PyPI）**
 >
-> 本页对应 2.x 分支已实现并通过真实 NeoFlow 0.3 联调的执行面语义（C1–C5 核心组件 + Redis Streams 适配器）。HTTPS webhook 出站、Lease 续期 / Checkpoint / Inventory 主动端口与 C6 收口仍待后续阶段；接口可能调整。
+> 本页对应 2.0.0rc1 已实现的执行面语义：三端口 + `ExecutionChannel` 主动端口、Redis Streams 与 HTTPS Webhook 适配器、多目标出站、任务级暂停/恢复、可观测性、混沌 / 性能验证。升级与安装见 [2.0 升级指南](./upgrade-guide.md)。
 
 执行面接入要解决的核心问题是：**任务只执行一次、事件至少送达一次、状态不因崩溃或重派错乱**。2.0 用三端口把传输细节与核心调度解耦，并用一组不变量约束入站、出站与注册行为。接入方式见 [NeoFlow 执行面接入](./neoflow-integration.md)。
 
 ## 三端口模型 {#three-ports}
 
-端口均为 `@runtime_checkable` 的 `Protocol`，传输无关；2.0 首个实现是 Redis Streams（入站/出站/注册），HTTPS webhook 出站留给后续阶段。
+端口均为 `@runtime_checkable` 的 `Protocol`，传输无关；2.0.0rc1 提供 Redis Streams 适配器（入站/出站/注册/执行协调）与 HTTPS Webhook 适配器（出站与注册），四个端口可以混合使用不同传输。
 
 | 端口 | 方向 | 关键方法 | 说明 |
 | --- | --- | --- | --- |
@@ -22,6 +22,7 @@ sidebar_position: 2
 | `EventSink` | 出站 | `start` / `stop` / `publish(events, target_id)` | 批量发布事件，返回 `PublishResult` |
 | `EventSource` | 出站 | `list_after(after_sequence, limit)` / `latest_sequence()` | 可合并的事件源：核心 EventStore 或沙箱独立事件流（D5） |
 | `InstanceRegistry` | 注册 | `start` / `stop` / `report(payload)` | 上报能力、资源、用量与心跳 |
+| `ExecutionChannel` | 主动上报 | `publish_lease_renewal` / `publish_checkpoint` / `publish_inventory` / `receive_responses` / `ack_response` / `dead_letter_response` | Lease 续期、Checkpoint 与 Inventory 上报及响应回执 |
 
 核心 DTO：
 
@@ -43,7 +44,8 @@ sidebar_position: 2
 | 投递状态独立 | 每目标独立的 Delivery State 与消费者位点分离，一个目标死信不影响其他目标 |
 | 顺序按任务 | 同一任务事件带单调 `sequence`；跨任务不保证全局顺序 |
 | 三层分离 | Capability（能执行什么）、Resource（还剩多少）、Usage（已用多少）分开上报，不混为一个状态 |
-| 端口隔离 | 入站、出站、注册互不阻塞；单端口故障或降级不拖垮其他端口 |
+| 端口隔离 | 入站、出站、注册、执行协调互不阻塞；单端口故障或降级不拖垮其他端口 |
+| 主动协调 | 租约约 2/3 有效期续期；Checkpoint 保存后上报并重试至确认；Inventory 覆盖活动与窗口内终态任务 |
 
 ## 入站语义 {#inbound}
 
@@ -83,7 +85,7 @@ sidebar_position: 2
 ### 控制消息
 
 - `control.cancel`：仅对 `pending` / `running` / `waiting` 生效，语义与 `pool.cancel()` 一致；终态任务重复投递返回成功并对齐状态，不产生副作用。
-- `control.pause` / `control.resume`：按 D9 仅实例级，只影响本地拉取与准入，不取消在途任务，不需要 `task_id`；携带 `task_id` 按不支持的控制消息处理。
+- `control.pause` / `control.resume`：携带 `task_id` 时走任务级语义，将任务持久化为 `PAUSED`、确保可恢复检查点并中断当前执行，恢复时注入最近检查点、回到 `PENDING` 并按内部高优先级重新入队；省略 `task_id` 时为实例级队列暂停/恢复，只影响本地拉取与准入，不取消在途任务。任务级控制按 `assignment_id + fencing_token` 校验代次。
 - 幂等键为 `message_id`；重复投递不重复执行。
 - 单任务控制消息早到（任务尚不存在）：有界退避重试（默认最多 5 次、窗口 60 秒），超过上限进入控制死信并告警（`CONTROL_UNKNOWN_TASK`），不预写 tombstone。
 - 不支持的控制消息 ACK 后告警（`CONTROL_UNSUPPORTED`），不重投。
@@ -179,13 +181,13 @@ PENDING → INFLIGHT → ACKED
 | --- | --- |
 | D1 | 先持久化再 ACK；ACK 不等于完成，执行期不占消息租约 |
 | D2 | 入站首个适配器为 Redis Stream（消费组 + PEL + XACK），端口保持传输无关 |
-| D3 | 出站首个适配器为 HTTPS webhook（TLS 校验、防 SSRF、凭证不入载荷）——待后续阶段实现 |
+| D3 | 出站适配器包含 HTTPS webhook（TLS 校验、防 SSRF、凭证不入载荷）与 Redis Streams，可混合使用 |
 | D4 | 控制消息早到：有界退避（默认最多 5 次 / 60 秒）+ 控制死信（`CONTROL_UNKNOWN_TASK`），不预写 tombstone |
 | D5 | 沙箱事件采用方案 A：伴随组件独立持久化事件流经 `EventSource` 并入 `EventReporter`，核心 EventStore 保持 task-only |
 | D6 | `task.reclaimed` 纳入 EventStore 持久化生命周期集合（与状态同事务，只增不改；未启用 EventStore 的 1.x 行为不变） |
 | D7 | 多进程转发按 `target_id` 分片，复用 Redis 锁原语 + fence，默认租约 30 秒；SQLite 单写入者单转发器 |
 | D8 | 多节点共享执行要求共享 Redis；SQLite 仅单节点；Memory 仅进程内 / 测试 |
-| D9 | `pause` / `resume` 仅实例级，不定义任务级暂停 |
+| D9 | `pause` / `resume` 同时支持实例级与任务级：携带 `task_id` 时任务进入非终态 `PAUSED`，省略时为实例级队列暂停/恢复 |
 | D10 | 批量、压缩与重试默认值见上表 |
 | D11 | `data.__helpenx__.assignment_id`（1–255 字符）与 `assignment_generation`（int ≥ 1）成对出现；出站事件信封与结果视图原样回传，控制面拒绝旧代次；本地仍按 `task_id` 唯一 |
 
@@ -204,6 +206,24 @@ PENDING → INFLIGHT → ACKED
 - **Usage**：已占用 / 已提交的用量，与 Resource 分开上报。
 - **心跳**：启动注册 + 周期心跳，停机发送 `draining` / `stopped`。注册带 TTL（`RegistryConfig.resources_ttl_seconds`，默认 30 秒）；心跳续期注册有效期，避免控制面误判失联。
 
+## 执行协调主动端口 {#execution}
+
+`ExecutionReporter` 通过 `ExecutionChannel` 主动上报（NeoFlow Redis Streams 的 `NeoFlowExecutionChannel` 已实现，`ExecutionConfig` 可配置周期与批大小）：
+
+| 上报 | 触发与重试 | 说明 |
+| --- | --- | --- |
+| Lease 续期 | 本地任务租约有效期约 2/3 处发送；重试使用新信封 `message_id`、保持同一 `renewal_id` | 响应拒绝或租约过期时更新本地状态并告警；`PAUSED` 任务继续续期 |
+| Checkpoint 上报 | 保存新检查点版本后上报 `execution.checkpoint.persisted`，确认前按周期重试 | `message_id` 作为 `report_id`；确认后推进已上报版本 |
+| Inventory 上报 | 启动后立即上报一次，之后按 `inventory_interval_seconds` 周期上报 | 包含 `PENDING / RUNNING / WAITING / PAUSED` 以及窗口内终态任务 |
+
+`ExecutionReporter` 在组件生命周期内与 `TaskConsumer` / `EventReporter` / `RegistryReporter` 一起启动与停止；响应处理失败按通道契约记录或进入对应死信，不影响本地任务执行。字段与默认值见 [执行面配置参考](./configuration.md#config-models)。
+
+## 多目标出站与混合传输 {#mixed-transport}
+
+- `FlowConfig.outbound` 是主目标，`extra_outbounds` 追加更多目标且 `target_id` 必须唯一；每个目标拥有独立 `EventReporter`、Delivery State 与死信空间，单目标故障不影响其他目标与本地执行。
+- 端口之间没有传输绑定：入站可使用 Redis Streams，出站与注册可使用 HTTPS Webhook，执行协调可使用 NeoFlow Redis Streams 或其他 `ExecutionChannel` 实现。
+- HTTPS Webhook 默认只允许 HTTPS，校验证书链与主机名，拒绝私网/回环/链路本地/保留/组播地址并在 DNS 解析后固定到已校验地址，不自动跟随 3xx，凭证仅放请求头。详见 [NeoFlow 执行面接入](./neoflow-integration.md#adapters)。
+
 ## 部署模式 {#deployment}
 
 D8 明确不同存储后端的部署边界：
@@ -216,8 +236,8 @@ D8 明确不同存储后端的部署边界：
 
 ## 注意事项与建议
 
-- 2.0 尚未发布到 PyPI；以上语义对应 2.x 分支已实现部分，规划中的 HTTPS webhook 与主动端口不要当作现有能力使用。
+- 2.0.0rc1 为预发布版本：生产环境请继续使用 1.13.0 稳定版；RC 默认值与边界可能根据反馈调整。
 - Handler 必须幂等：重派与原节点恢复可能造成重复执行；fence 与 assignment generation 只拒绝旧结果覆盖，不回滚副作用。
 - 出站至少一次：接收方按 `event_id` 去重；状态推进按 `task_id` + 单调 `sequence`，不要依赖到达顺序。
-- 控制命令按 `assignment_id + fencing_token` 校验；实例级暂停/恢复不针对单个任务。
-- 详细字段、默认值与错误码见 [执行面配置参考](./configuration.md) 与 [端口协议与错误码](./ports-and-errors.md)。
+- 控制命令按 `assignment_id + fencing_token` 校验；任务级暂停/恢复作用于单个任务并持久化 `PAUSED`，省略 `task_id` 的实例级暂停/恢复只影响本地拉取与准入。
+- 详细字段、默认值与错误码见 [执行面配置参考](./configuration.md) 与 [端口协议与错误码](./ports-and-errors.md)；安全与回退见 [2.0 升级指南](./upgrade-guide.md)。

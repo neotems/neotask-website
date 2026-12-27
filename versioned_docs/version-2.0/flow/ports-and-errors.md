@@ -1,18 +1,18 @@
 ---
 title: "端口协议与错误码（2.0）"
-description: "NeoTask 2.0 执行面四个 Protocol 端口的方法签名、内置实现、异常层级，以及入站、出站与注册的稳定错误码。"
+description: "NeoTask 2.0 执行面 Protocol 端口的方法签名、内置实现、异常层级，以及入站、出站与注册的稳定错误码。"
 slug: /flow-ports-and-errors
 sidebar_label: "端口与错误码"
 sidebar_position: 4
 ---
 
-> 状态：**2.0 开发中（未发布 PyPI）**
+> 状态：**2.0.0rc1 预发布（已发布 PyPI）**
 >
-> 本页对应 `neotask.flow` 子包已落地的端口与错误码定义（2.x 分支）。协议细节以 Shared Contracts 0.4.0 与产品仓库 2.x 分支设计文档为准。
+> 本页对应 `neotask.flow` 子包在 2.0.0rc1 中的端口、适配器与错误码定义。协议细节以 Shared Contracts 0.4.0 与产品仓库 `docs/neotask-execution-contract.md` 第 12 节为准；升级与安装见 [2.0 升级指南](./upgrade-guide.md)。
 
 ## 端口协议 {#ports}
 
-四个端口均为 `typing.Protocol` + `@runtime_checkable`，实现方按鸭子类型接入即可，不需要继承基类。
+所有端口均为 `typing.Protocol` + `@runtime_checkable`，实现方按鸭子类型接入即可，不需要继承基类。
 
 ### TaskSource（入站）
 
@@ -76,13 +76,37 @@ class InstanceRegistry(Protocol):
     async def report(self, payload: RegistrationPayload) -> None: ...
 ```
 
+### ExecutionChannel（执行协调主动端口）
+
+```python
+@runtime_checkable
+class ExecutionChannel(Protocol):
+    async def start(self) -> None: ...
+    async def stop(self) -> None: ...
+    async def publish_lease_renewal(
+        self, payload: Mapping[str, Any], *, message_id: str
+    ) -> None: ...
+    async def publish_checkpoint(
+        self, payload: Mapping[str, Any], *, message_id: str
+    ) -> None: ...
+    async def publish_inventory(self, payload: Mapping[str, Any]) -> None: ...
+    async def receive_responses(
+        self, *, max_messages: int = 10, block_seconds: float = 0.0
+    ) -> Sequence[SourceMessage]: ...
+    async def ack_response(self, message: SourceMessage) -> None: ...
+    async def dead_letter_response(
+        self, message: SourceMessage, *, error_code: str, detail: str = ""
+    ) -> None: ...
+```
+
 ### 内置实现
 
 | 类型 | 导出名 |
 | --- | --- |
-| 测试 / 本地内存实现 | `InMemoryTaskSource`、`InMemoryEventSink`、`InMemoryEventSource`、`InMemoryInstanceRegistry` |
-| 空实现 | `NoopTaskSource`、`NoopEventSink`、`NoopEventSource`、`NoopInstanceRegistry` |
-| NeoFlow Redis Streams 适配器 | `NeoFlowAdapter`、`NeoFlowTaskSource`、`NeoFlowEventSink`、`NeoFlowInstanceRegistry`、`RedisStreamTransport` |
+| 测试 / 本地内存实现 | `InMemoryTaskSource`、`InMemoryEventSink`、`InMemoryEventSource`、`InMemoryInstanceRegistry`、`InMemoryExecutionChannel` |
+| 空实现 | `NoopTaskSource`、`NoopEventSink`、`NoopEventSource`、`NoopInstanceRegistry`、`NoopExecutionChannel` |
+| NeoFlow Redis Streams 适配器 | `NeoFlowAdapter`、`NeoFlowTaskSource`、`NeoFlowEventSink`、`NeoFlowInstanceRegistry`、`NeoFlowExecutionChannel`、`RedisStreamTransport` |
+| HTTPS Webhook 适配器 | `WebhookEventSink`、`WebhookInstanceRegistry`、`WebhookConfig` |
 
 `FlowIntegration.attach` 会校验端口方法是否齐备，缺失时直接报错，避免运行期才暴露接口不匹配。配置与生命周期见 [执行面配置参考](./configuration.md#lifecycle)。
 
@@ -110,7 +134,7 @@ TaskSchedulerError
 | `CAPACITY_REJECTED` | 本地容量或队列已满 | 退避重试，超过上限入死信 |
 | `INBOUND_RETRY_EXHAUSTED` | 入站退避重试耗尽 | 入站死信 |
 | `CONTROL_UNKNOWN_TASK` | 单任务控制消息早到且超过重试窗口（默认 5 次 / 60 秒） | 控制死信并告警 |
-| `CONTROL_UNSUPPORTED` | 不支持的控制消息（如携带 `task_id` 的 `pause` / `resume`） | ACK 后告警，不进死信、不重投 |
+| `CONTROL_UNSUPPORTED` | 不支持的消息类型或控制命令 | ACK 后告警，不进死信、不重投 |
 | `IDEMPOTENCY_CONFLICT` | 同键不同参数 | 拒绝并记录审计，不重试、不重放 |
 
 ## 出站目标错误码
@@ -147,22 +171,22 @@ TaskSchedulerError
 
 | 值 | 场景 |
 | --- | --- |
-| `COMPLETED` | 取消命令执行完成 |
-| `NOT_APPLICABLE` | 目标已达终态，取消不适用 |
+| `COMPLETED` | 取消 / 暂停 / 恢复命令执行完成（重复暂停也返回 `COMPLETED`） |
+| `NOT_APPLICABLE` | 目标已达终态，或恢复一个非 `PAUSED` 任务 |
 | `REJECTED` | 校验或代次不匹配等拒绝 |
-| `UNSUPPORTED_COMMAND` | 任务级 `pause` / `resume`（D9 仅支持实例级） |
+| `UNSUPPORTED_COMMAND` | 适配器不支持的控制命令类型 |
 | `CAPACITY_EXCEEDED` | 入站容量重试耗尽后的派发拒绝 |
 
 ## 导出清单
 
-`neotask.flow` 导出：配置（`FlowConfig`、`InboundConfig`、`OutboundConfig`、`RegistryConfig`）、接入入口（`FlowIntegration`）、运行组件（`TaskConsumer`、`EventReporter`、`RegistryReporter`）、端口协议与默认实现、模型（`SourceMessage`、`OutboundEvent`、`PublishResult`、`DeliveryRecord`、`RegistrationPayload`、`InboundDeadLetter`）、状态枚举（`DeliveryState`）与全部异常 / 错误码。
+`neotask.flow` 导出：配置（`FlowConfig`、`InboundConfig`、`OutboundConfig`、`RegistryConfig`、`ExecutionConfig`）、接入入口（`FlowIntegration`）、运行组件（`TaskConsumer`、`EventReporter`、`RegistryReporter`、`ExecutionReporter`）、端口协议与默认实现（含 `ExecutionChannel` / `NoopExecutionChannel` / `InMemoryExecutionChannel`）、模型（`SourceMessage`、`OutboundEvent`、`PublishResult`、`DeliveryRecord`、`RegistrationPayload`、`InboundDeadLetter`）、状态枚举（`DeliveryState`）、指标工具（`LatencyMeter`、`render_prometheus`）与全部异常 / 错误码。
 
-`neotask.flow.adapters` 导出：`NeoFlowAdapter`、`NeoFlowAdapterConfig`、`NeoFlowTaskSource`、`NeoFlowEventSink`、`NeoFlowInstanceRegistry`、`RedisStreamTransport`。
+`neotask.flow.adapters` 导出：`NeoFlowAdapter`、`NeoFlowAdapterConfig`、`NeoFlowTaskSource`、`NeoFlowEventSink`、`NeoFlowInstanceRegistry`、`NeoFlowExecutionChannel`、`RedisStreamTransport`、`WebhookConfig`、`WebhookEventSink`、`WebhookInstanceRegistry`。
 
 ## 注意事项与建议
 
-- 端口是传输无关的：新增传输（如 HTTPS webhook 出站，D3）实现相同 Protocol 即可，不需要改核心调度。
+- 端口是传输无关的：2.0.0rc1 已提供 Redis Streams 与 HTTPS Webhook 适配器，新增传输实现相同 Protocol 即可，不需要改核心调度。
 - 入站错误码不写入任务的 `error_info`；任务级失败仍沿用 1.13 的结构化错误模型。
 - 永久失败直接进入 `DEAD`，确认是目标侧配置或鉴权问题后再从死信重放，避免重复无效请求。
 - 注册不可用不应阻塞任务执行；`RegistryUnavailableError` 只影响调度可见性。
-- 2.0 尚未发布，错误码与异常构造签名仍可能在发布前调整。
+- 2.0.0rc1 为预发布版本，错误码与异常构造签名可能根据 RC 反馈微调，但新增字段仍保持增量兼容。

@@ -6,7 +6,7 @@ sidebar_label: "文档总览"
 sidebar_position: 0
 ---
 
-NeoTask 是一个 asyncio 原生的轻量任务运行时。本页是 1.x 稳定版文档的总览：`/docs/v1.0/` 保留 1.x 稳定版快照；`/docs/latest/` 始终指向当前最新文档线（当前为 [v2.x 文档](/docs/v2.0/)，2.0 开发中，尚未发布）。
+NeoTask 是一个 asyncio 原生的轻量任务运行时。本页是 1.x 稳定版文档的总览：`/docs/v1.0/` 保留 1.x 稳定版快照；`/docs/latest/` 始终指向最新文档线，2.0 文档线见 [v2.x 文档](/docs/v2.0/)。
 
 :::note
 
@@ -59,11 +59,11 @@ NeoTask 是一个 asyncio 原生的轻量任务运行时。本页是 1.x 稳定�
 - [性能基准](./reference/benchmarks.md)：吞吐、延迟与复现方法
 - [术语表](./reference/glossary.md)：核心术语的统一解释
 - [开发者指南](./reference/developer-guide.md)：本地开发、测试与发布
-- [版本路线图](./roadmap.md)：已交付、开发中、规划中与后移项
+- [版本路线图](./roadmap.md)：已交付、规划中与后移项
 - [最佳实践](./start/best-practices.md)：生产环境的幂等、重试与观测建议
 
 :::tip
 
-文档同时提供版本路径与 latest 别名：`/docs/latest/quickstart`、`/docs/latest/configuration` 等始终指向最新文档线（当前为 v2.x，2.0 开发中）；`/docs/v1.0/` 保留 1.x 稳定版快照，`/docs/v2.0/` 保留 2.x 快照。生产使用请固定 `/docs/v1.0/`，升级后无需更换收藏或外部链接。
+文档同时提供版本路径与 latest 别名：`/docs/latest/` 始终指向最新文档线（当前指向 v2.x 文档线）；`/docs/v1.0/` 保留 1.x 稳定版快照，`/docs/v2.0/` 保留 2.x 快照。生产使用请固定 `/docs/v1.0/`，升级后无需更换收藏或外部链接。
 
 :::

@@ -11,6 +11,7 @@ sidebar_position: 2
 ## 使用场景
 
 - 理解任务从 `pending` 到终态（`success` / `failed` / `cancelled`）的流转与触发条件。
+- 了解 2.0 任务级暂停/恢复（`paused`）与 `task.paused` / `task.resumed` 事件。
 - 用 `wait_for_result` / `wait_all` 同步等待结果，用 `on_*` 回调订阅状态事件。
 - 用 `terminal_retention_seconds` 与终态清理控制历史任务规模。
 
@@ -21,6 +22,7 @@ sidebar_position: 2
 | `pending` | 已创建，等待 Worker 出队 | 否 |
 | `running` | 已被某个节点取走并开始执行 | 否 |
 | `waiting` | 1.3 执行中主动挂起，等待外部 `signal()`；不占 Worker 槽位 | 否 |
+| `paused` | 2.0 任务级暂停：保存/复用检查点并中断当前执行；不占队列、不占 Worker 槽位，计入执行面 Inventory 与 Lease 续期 | 否 |
 | `success` | 执行完成且返回值已保存 | 是 |
 | `failed` | 执行失败且重试已耗尽、被回收器判定失败、等待超时，或执行器上报业务失败 | 是 |
 | `cancelled` | 被显式取消 | 是 |
@@ -42,6 +44,11 @@ stateDiagram-v2
     pending --> cancelled: 未开始取消
     running --> cancelled: 运行中取消
     waiting --> cancelled: 等待中取消
+    pending --> paused: pause_task() (2.0)
+    running --> paused: pause_task() (2.0)
+    waiting --> paused: pause_task() (2.0)
+    paused --> pending: resume_task() 注入检查点重新入队 (2.0)
+    paused --> cancelled: 取消暂停任务 (2.0)
     success --> [*]
     cancelled --> [*]
 ```
@@ -80,16 +87,18 @@ stateDiagram-v2
 | `event_bus.subscribe("task.waiting", handler)` | `task.waiting`（1.3） | 等待键与到期时间 |
 | `event_bus.subscribe("task.signal_received", handler)` | `task.signal_received`（1.3） | 唤醒 payload |
 | `event_bus.subscribe("task.signal_reverted", handler)` | `task.signal_reverted`（1.3） | 唤醒后入队失败的回滚原因 |
+| `event_bus.subscribe("task.paused", handler)` | `task.paused`（2.0） | `{"old_status": "running"}` |
+| `event_bus.subscribe("task.resumed", handler)` | `task.resumed`（2.0） | `{"old_status": "paused"}` |
 | `event_bus.subscribe("task.checkpointed", handler)` | `task.checkpointed` | `{"version": 3}` |
 | `event_bus.subscribe("task.cost_reported", handler)` | `task.cost_reported` | 本次上报的成本明细 |
 
 :::note
 
-**1.1 / 1.3 新增事件没有便捷方法：**`task.checkpointed`、`task.cost_reported`、`task.waiting`、`task.signal_received`、`task.signal_reverted` 只能通过 `pool.event_bus.subscribe("事件名", handler)` 订阅。
+**1.1 / 1.3 / 2.0 新增事件没有便捷方法：**`task.checkpointed`、`task.cost_reported`、`task.waiting`、`task.signal_received`、`task.signal_reverted`、`task.paused`、`task.resumed` 只能通过 `pool.event_bus.subscribe("事件名", handler)` 订阅。
 
 :::
 
-启用 [持久化事件](../reliability/event-store.md) 后，上表中的状态迁移事件会与任务状态同事务写入事件存储：`created`、`started`、`waiting`、`signal_received`、`signal_reverted`、`completed`、`failed`、`cancelled`、`retry`、`deleted` 可查询与重放；`reclaimed`、`progress`（默认）、`checkpointed`、`cost_reported` 不在持久化范围内。
+启用 [持久化事件](../reliability/event-store.md) 后，上表中的状态迁移事件会与任务状态同事务写入事件存储：`created`、`started`、`waiting`、`signal_received`、`signal_reverted`、`completed`、`failed`、`cancelled`、`retry`、`deleted` 以及 2.0 的 `paused` / `resumed` / `reclaimed` 可查询与重放；`progress`（默认）、`checkpointed`、`cost_reported` 不在持久化范围内。
 
 ```python
 import asyncio
@@ -174,8 +183,10 @@ def thread_task(data):
 
 | 操作 | 行为 | 限制 |
 | --- | --- | --- |
-| `cancel(task_id)` | 从队列移除并置为 `cancelled` | 仅 `pending` / `running` / `waiting` 可取消；正在执行的业务代码不会被强制终止 |
+| `cancel(task_id)` | 从队列移除并置为 `cancelled` | 仅 `pending` / `running` / `waiting` / `paused` 可取消；正在执行的业务代码不会被强制终止 |
 | `retry(task_id, delay=0)` | 把终态任务重置为 `pending` 并重新入队，同时注入最近一次 checkpoint | 仅 `failed` / `cancelled` 可重试；`retry_count` 保留 |
+| `pause_task(task_id)`（2.0） | 把 `pending` / `running` / `waiting` 任务持久化为 `paused`，保存/复用检查点并中断当前执行；发布 `task.paused` | 仅适用于上述非终态任务；线程 / 进程执行器只能协作中断，不强制终止 |
+| `resume_task(task_id)`（2.0） | 把 `paused` 任务恢复为 `pending`，注入最近检查点并以内部高优先级重新入队；发布 `task.resumed` | 任务必须处于 `paused`；恢复后从头重跑或从检查点续跑，副作用需幂等 |
 | `delete(task_id)` | 删除任务记录并清理等待者 | 不会停止已经开始执行的代码 |
 
 :::note
@@ -194,7 +205,8 @@ def thread_task(data):
 
 ## 注意事项与建议
 
-- 取消、重试与删除都不会强制终止已经开始执行的业务代码：`cancel()` 仅对 `pending` / `running` / `waiting` 有效，`delete()` 也不停止执行中的代码。
+- 取消、重试与删除都不会强制终止已经开始执行的业务代码：`cancel()` 仅对 `pending` / `running` / `waiting` / `paused` 有效，`delete()` 也不停止执行中的代码。
+- `TaskPool.pause()` / `resume()` 是实例级队列暂停/恢复；按任务暂停/恢复使用 `pause_task(task_id)` / `resume_task(task_id)`（同步与 `_async` 版本）。接入 2.0 执行面后，`paused` 任务仍继续 Lease 续期与 Inventory 上报。
 - 自动重试与手动重试都会注入最近一次 checkpoint；`retry()` 仅适用于 `failed` / `cancelled` 任务，且保留原有 `retry_count`。
 - 进程执行器不共享进度上下文，`report_progress()` 返回 `False`，需要进度上报时改用异步或线程执行器。
 - 设置有界事件队列后丢弃事件不会改变任务状态，但会让依赖该事件的监控或后续流程漏掉通知，可用 `event_bus.get_stats()` 观察丢弃与慢回调计数。

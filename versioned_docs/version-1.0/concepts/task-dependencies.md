@@ -147,14 +147,14 @@ if all(v is not None and v["status"] == "success" for v in views):
     child_id = pool.submit({"sources": parent_ids})
 ```
 
-- 仅进程内有效，无重启恢复、无多进程 / 多实例一致性；强一致的单父串联请用 `submit_chain()`，真正的 DAG / 多父扇入交给 2.0 或上层编排。
+- 仅进程内有效，无重启恢复、无多进程 / 多实例一致性；强一致的单父串联请用 `submit_chain()`，真正的 DAG / 多父扇入交给上层编排。
 - 需要逐条处理上游完成结果时用 1.13 的流式 `iter_results_async()` / `as_completed()`，处理逻辑见 [多任务等待与流式回收](./result-waiting.md)。
 - 完整示例见仓库 `examples/36_local_fan_in.py`。
 
 ## 边界
 
 - 单父、线性、同存储：单机多进程共享 Redis 可用，不保证跨主机；Memory 仅进程内，SQLite 单写入者。
-- 不是 DAG：多父扇入、条件边与跨节点依赖交给上层编排或 2.0。
+- 不是 DAG：多父扇入、条件边与跨节点依赖交给上层编排。
 - 延迟、周期与批量入口不接受依赖；周期任务实例不作为依赖父。
 - 单个父任务的阻塞子任务数量建议控制在合理量级，释放按父索引逐条处理。
 

@@ -32,7 +32,8 @@ NeoTask 是嵌入宿主进程的执行 SDK，不是独立服务。本页只做�
 | 按用户 / API Key 限流 | [分组限流：rate_limit_key](../concepts/group-limits.md) |
 | 结果 TTL、手动清理 | [持久化与清理](../concepts/persistence.md) |
 | cluster status / 死信 / compact | [运维与诊断](../reference/operations.md) |
-| FastAPI / LangGraph 示例 | [GitHub examples](https://github.com/neopen/neotask/tree/main/examples) |
+| 接入 NeoFlow 执行面（2.0） | [2.0 升级指南](../flow/upgrade-guide.md) · [NeoFlow 执行面接入](../flow/neoflow-integration.md) |
+| FastAPI / LangGraph 示例 | [GitHub examples](https://github.com/neopen/neotask/tree/releases/release_2.x/examples) |
 
 ## 最短示例
 

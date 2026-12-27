@@ -32,7 +32,8 @@ NeoTask is an execution SDK embedded in the host process, not a standalone servi
 | Rate limit by user / API key | [Group limits: rate_limit_key](../concepts/group-limits.md) |
 | Result TTL and manual cleanup | [Persistence and cleanup](../concepts/persistence.md) |
 | cluster status / dead letters / compact | [Operations and diagnostics](../reference/operations.md) |
-| FastAPI / LangGraph examples | [GitHub examples](https://github.com/neopen/neotask/tree/main/examples) |
+| Integrate with the NeoFlow execution plane (2.0) | [2.0 upgrade guide](../flow/upgrade-guide.md) · [NeoFlow execution plane integration](../flow/neoflow-integration.md) |
+| FastAPI / LangGraph examples | [GitHub examples](https://github.com/neopen/neotask/tree/releases/release_2.x/examples) |
 
 ## Short example
 
