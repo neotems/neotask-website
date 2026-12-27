@@ -14,6 +14,7 @@ const EN_CATEGORY_LABELS: Record<string, string> = {
   核心概念: 'Core concepts',
   可靠性: 'Reliability',
   参考: 'Reference',
+  执行面接入: 'Execution plane integration',
   路线图: 'Roadmap',
 };
 
@@ -93,13 +94,22 @@ const config: Config = {
         docs: {
           routeBasePath: 'docs',
           sidebarPath: './sidebars.ts',
-          lastVersion: '1.0',
-          onlyIncludeVersions: ['1.0'],
+          lastVersion: latestVersion,
+          onlyIncludeVersions: ['2.0', '1.0'],
           versions: {
+            '2.0': {
+              label: 'v2.x',
+              path: 'v2.0',
+              badge: true,
+              // 2.0 尚未发布，状态说明由 v2.x 文档总览与路线图明确标注
+              banner: 'none',
+            },
             '1.0': {
               label: 'v1.x',
               path: 'v1.0',
               badge: true,
+              // 1.x 是当前稳定版，不使用默认的“旧版本文档”横幅
+              banner: 'none',
             },
           },
           sidebarItemsGenerator,
@@ -148,6 +158,11 @@ const config: Config = {
             {label: '社区交流', href: `${GITHUB}/discussions`},
             {label: 'PyPI', href: PYPI},
           ],
+        },
+        {
+          type: 'docsVersionDropdown',
+          position: 'right',
+          dropdownActiveClassDisabled: true,
         },
         {type: 'localeDropdown', position: 'right'},
         {
